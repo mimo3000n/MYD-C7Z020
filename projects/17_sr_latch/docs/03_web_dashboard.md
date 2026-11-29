@@ -1,9 +1,54 @@
-# 17_sr_latch — Web-Dashboard
+# 17_sr_latch — Web-Dashboard & Backend-Architektur
 
-- **Backend (`sw/sr_latch_web.py`):** `ThreadingHTTPServer` auf `0.0.0.0:8080`, Zugriff auf `0x43C00000` über `/dev/mem` + `mmap` (`--mock` für Dry-Runs), `Cache-Control: no-store`.
-- **REST-API:** `GET /api/status`, `POST /api/ctrl`, `POST /api/inputs`.
-- **2x2-Layout (`sw/web_ui/`, `100dvh`):**
-  - **Oben links:** Live-SVG für `NOR`, `NAND` und `Gated SR` mit orthogonalen 90°-Rückkopplungspfaden (rot bei `INVALID`).
-  - **Oben rechts:** Modus- und Policy-Wahl, `S`/`R`/`EN`, `Race (11->00)`, `Prell-Demo S`/`R`, `Zähler 0`, `Soft-Reset`, LEDs und Zähler.
-  - **Unten links:** Klickbare Wahrheitstabelle zum direkten Setzen von Eingängen.
-  - **Unten rechts:** `<canvas>`-Waveform (`EN`, `S`, `R`, `Q`, `/Q`, `INV`, `RACE`) mit `ResizeObserver` und `Hold Freeze`.
+## Systemarchitektur (`sw/sr_latch_web.py` & `sw/web_ui/`)
+
+Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MYD-C7Z020-V2 (`192.168.50.2:8080`)** und bildet eine leichtgewichtige Brücke zwischen dem AXI4-Lite-Hardware-Registerraum und dem Browser:
+
+- **Backend (`sw/sr_latch_web.py`):** Multi-threaded `ThreadingHTTPServer` auf `0.0.0.0:8080`. Die Hardware-Klasse `SrLatchHw` öffnet `/dev/mem` (`os.O_RDWR | os.O_SYNC`), mappt `0x43C00000` (`AXI_SIZE = 0x10000`) per `mmap.mmap` und synchronisiert parallele HTTP-Requests über ein `threading.Lock`.
+- **Mock-Modus (`--mock`):** Bildet alle drei Modi, Race-Policies und den 8-Schritt-Prellburst in Software nach, um UI-Änderungen lokal ohne Board zu testen.
+- **Caching & Auslieferung:** Alle Antworten (JSON und statische Assets) senden `Cache-Control: no-store`. Zusätzlich nutzt `index.html` einen expliziten Cache-Buster (`/app.js?v=3`, `/style.css?v=1`).
+
+## REST-API-Spezifikation
+
+| Endpunkt | Methode | Request-Payload / Funktion | Antwort |
+| :--- | :---: | :--- | :--- |
+| `/` und `/<asset>` | `GET` | Liefert `index.html`, `style.css` und `app.js` (mit Path-Traversal-Schutz auf `ui_dir`) | Dateiinhalt (`text/html`, `text/css`, `application/javascript`) |
+| `/api/status` | `GET` | Liest `REG_CTRL`, `REG_INPUTS`, `REG_STATUS`, alle 3 Zähler und `REG_VERSION` | Dekodiertes JSON-Statusobjekt |
+| `/api/ctrl` | `POST` | JSON mit optionalen Feldern: `mode`, `race_policy`, `soft_reset`, `clear_cnt`, `sim_release`, `bounce_trig` | Aktuelles Status-JSON nach Schreibzugriff |
+| `/api/inputs` | `POST` | JSON mit optionalen Feldern: `s`, `r`, `en`, `bounce_target` | Aktuelles Status-JSON nach Schreibzugriff |
+
+### Beispielantwort `GET /api/status`
+
+~~~json
+{
+  "version": "0x17010001",
+  "mode": 0, "mode_name": "NOR",
+  "race_policy": 0, "race_policy_name": "Q0",
+  "s": 0, "r": 0, "en": 1,
+  "bounce_target": 0, "bounce_active": 0,
+  "s_eff": 0, "r_eff": 0, "en_eff": 1,
+  "q": 0, "q_n": 1, "q_prev": 0,
+  "invalid": 0, "race_flag": 0, "changed": 0,
+  "last_op": 0, "last_op_name": "INIT",
+  "event_seq": 0,
+  "change_cnt": 0, "invalid_cnt": 0, "race_cnt": 0
+}
+~~~
+
+## Responsive `100dvh` 2×2-Oberfläche (`sw/web_ui/`)
+
+Die Oberfläche ist als scrollfreies `100dvh`-Grid mit einer `42px`-Kopfzeile (`17_sr_latch`, `AXI 0x43C00000`, Version-Badge, `Seq #` und `last_op`-Pill) und vier gleichgewichteten Analyse-Karten aufgebaut. Unterhalb von `900px` Viewport-Breite stapelt das Grid automatisch einspaltig. Das Frontend pollt `/api/status` alle `120 ms`.
+
+| Quadrant | Komponente | Funktionsdetails |
+| :--- | :--- | :--- |
+| **Oben links** | **Schaltbild (Live-Pfad)** | Dynamisches SVG (`viewBox="0 0 336 178"`) für `NOR`, `NAND` und `Gated SR` (`G-NAND` + gestrichelte `EN`-Leitung). Rückkopplungen verlaufen rein **orthogonal im 90°-Winkel** (`y=84` und `y=90`) außerhalb der Gatterblöcke; `Q=1`/`/Q=1` leuchten grün (`#22c55e`), `invalid == 1` färbt beide Rückkopplungspfade rot (`#ef4444`). |
+| **Oben rechts** | **Steuerung & Status** | Moduswahl (`NOR`, `NAND`, `Gated SR`), Race-Policy (`Q=0`, `Q=1`, `LFSR`), Eingangs-Toggles (`S`, `R`, `EN`), Experiment-Aktionen (`Race (11→00)`, `Prell-Demo S`, `Prell-Demo R`), `Zähler 0`, `Soft-Reset`, 5 Status-LEDs (`Q`, `/Q`, `INVALID`, `RACE`, `EN_EFF`), Prell-Badge und 3 Live-Zähler (`Wechsel`, `Invalid`, `Race`). |
+| **Unten links** | **Klickbare Wahrheitstabelle** | Passt Spalten (`S`/`R`, `/S`/`/R` oder `EN`/`S`/`R`) und aktive Zeilenmarkierung automatisch an den Modus an. Ein Klick auf eine Zeile sendet direkt `POST /api/inputs`. |
+| **Unten rechts** | **Digital-Waveform** | HiDPI-`<canvas>` (`devicePixelRatio`) mit `ResizeObserver`, `140` Ringpuffer-Samples über 7 Spuren (`EN`, `S`, `R`, `Q`, `/Q`, `INV`, `RACE`) und `Hold Freeze`-Umschalter zum Einfrieren für Detailanalysen. |
+
+## Interaktion: Race-Experiment aus dem Browser
+
+Da sich im Browser `S` und `R` manuell nicht garantiert im selben 10-ns-FPGA-Takt umschalten lassen, führt der Button **`Race (11→00)`** eine zweistufige Sequenz aus:
+
+1. `POST /api/inputs` versetzt das Latch in den verbotenen Zustand des aktiven Modus (`s=0, r=0` bei NAND, sonst `s=1, r=1` mit `en=1`).
+2. `POST /api/ctrl` mit `{"sim_release": 1}` setzt in `axi_sr_latch.v` beide Eingänge innerhalb eines einzigen 100-MHz-Taktes auf den Haltepegel zurück und triggert die Hardware-Race-Detektion.

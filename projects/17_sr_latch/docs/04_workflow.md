@@ -1,7 +1,86 @@
-# 17_sr_latch — Workflow
+# 17_sr_latch — Build-, Test-, Deploy- & Git-Workflow
 
-1. **Simulation:** `./scripts/sim.sh` (`iverilog -Wall -g2012` + `vvp` auf `tb/tb_sr_latch.v`).
-2. **Schaltpläne:** `./scripts/gen_schematics.sh` (Yosys + `netlistsvg` -> `docs/schematics/*.svg`).
-3. **Vivado & Bootgen:** `./scripts/build.sh` (synct nach `/mnt/d/vivado_builds/17_sr_latch`, startet `vivado.bat` und `bootgen.bat` via `cmd.exe /c`; `--sw-only` überspringt den FPGA-Build).
-4. **Deploy:** `./scripts/deploy.sh` (überträgt `build/sr_latch.bit.bin` nach `/lib/firmware/sr_latch.bit.bin`, programmiert `fpga0`, kopiert SW/UI nach `/root/17_sr_latch`, beendet alte Port-8080-Prozesse, startet `sr_latch_web.py` entkoppelt via `ssh -n` und prüft `/api/status`; `--no-fpga` nur für SW/UI).
-5. **Git (`grepo`):** Nach `/home/mimo3000n/git/MYD-C7Z020/projects/17_sr_latch/` spiegeln, `grepo add --sparse`, `grepo commit`, `grepo pull --rebase` und `grepo push`.
+## Entwicklungsumgebung und Pfade
+
+| Bereich | Pfad / Adresse | Hinweis |
+| :--- | :--- | :--- |
+| **WSL2-Projektroot** | `~/FPGA/myd_c7z020_v2/17_sr_latch` | Hauptarbeitsverzeichnis (Ubuntu 24.04) |
+| **Windows-Vivado-Build** | `/mnt/d/vivado_builds/17_sr_latch` (`D:\vivado_builds\17_sr_latch`) | Vermeidet langsame WSL-Dateisystem-I/O bei Vivado |
+| **Vivado & Bootgen** | `D:\AMDDesignTools\2026.2\Vivado\bin\{vivado,bootgen}.bat` | Aus WSL2 immer via `cmd.exe /c` aufrufen |
+| **Git-Repo (`grepo`)** | `/home/mimo3000n/git/MYD-C7Z020` (`projects/17_sr_latch/`) | Sparse Checkout, Branch `main` |
+| **Target-Board** | `root@192.168.50.2` (SSH/SCP passwortlos) | Remote-Dir `/root/17_sr_latch`, Firmware `/lib/firmware/sr_latch.bit.bin`, Log `/var/log/sr_latch_web.log` |
+
+## 5-Stufen-Workflow
+
+### 1. RTL-Simulation (`./scripts/sim.sh`)
+
+Kompiliert beide RTL-Module und die AXI4-Lite-Testbench mit strikten Warnungen (`iverilog -Wall -g2012`) und führt alle 28 Prüfpunkte aus:
+
+~~~bash
+cd ~/FPGA/myd_c7z020_v2/17_sr_latch
+./scripts/sim.sh
+~~~
+
+- **Erwartetes Ergebnis:** `TB SUMMARY: 28 PASSED, 0 FAILED`, VCD unter `build/tb_sr_latch.vcd`.
+
+### 2. Schaltplan-Erzeugung (`./scripts/gen_schematics.sh`)
+
+Erstellt drei Vektor-Schaltpläne unter `docs/schematics/` mittels Yosys und `netlistsvg`:
+
+~~~bash
+./scripts/gen_schematics.sh
+~~~
+
+- `docs/schematics/sr_latch_core_rtl.svg` (RTL-Ebene, ~282 KB)
+- `docs/schematics/sr_latch_core_xilinx.svg` (7-Series Technologie-Mapping via `synth_xilinx -family xc7`, ~3,2 MB)
+- `docs/schematics/axi_sr_latch_rtl.svg` (Top-Level inkl. AXI4-Lite, ~178 KB)
+- **Wichtiger Fix:** Nach `synth_xilinx` enthält die JSON-Datei ungenutzte Xilinx-Blackbox-Module (`PS7`, `PS8`, `IOBUF*` mit `inout`-Ports), an denen `netlistsvg` scheitert. Das Skript filtert `build/sr_latch_core_xilinx.json` per Python-Einzeiler vor `netlistsvg` exakt auf `d["modules"] = {"sr_latch_core": ...}`.
+
+### 3. Vivado 2026.2 Batch-Build & Bootgen (`./scripts/build.sh`)
+
+~~~bash
+./scripts/build.sh            # Vollständiger FPGA- + Bootgen-Build
+./scripts/build.sh --sw-only  # Schneller Durchlauf ohne Vivado/Bootgen
+~~~
+
+Ablauf im Voll-Build:
+1. Synchronisiert `rtl/*.v` und `vivado/{build.tcl,myir_ps7_preset.tcl,sr_latch.bif}` nach `/mnt/d/vivado_builds/17_sr_latch`.
+2. Startet `vivado.bat -mode batch -source vivado\build.tcl` über `cmd.exe /c` (Block-Design mit `ps7` @ 100 MHz `FCLK_CLK0`, `M_AXI_GP0`, `axi_sr_latch_0` an `0x43C00000`, `proc_sys_reset`, `axi_interconnect`).
+3. Erzeugt `system_wrapper.bit.bin` über `bootgen.bat -image vivado\sr_latch.bif -arch zynq -process_bitstream bin -w on`.
+4. Kopiert `build/sr_latch.bit.bin`, `build/timing_summary.rpt` und `build/utilization.rpt` zurück nach WSL2 und gibt WNS/LUT/FF-Auszüge aus.
+
+### 4. Live-Deployment auf `192.168.50.2` (`./scripts/deploy.sh`)
+
+~~~bash
+./scripts/deploy.sh           # Bitstream + SW/UI deployen & Server starten
+./scripts/deploy.sh --no-fpga # Nur Python-Backend & UI aktualisieren
+~~~
+
+Ablauf:
+1. Überträgt (ohne `--no-fpga`) `build/sr_latch.bit.bin` nach `/lib/firmware/sr_latch.bit.bin` und programmiert den FPGA über `/sys/class/fpga_manager/fpga0/{flags,firmware}`.
+2. Kopiert `sw/sr_latch_web.py` und `sw/web_ui/{index.html,style.css,app.js}` nach `/root/17_sr_latch/`.
+3. Stoppt eventuelle Altprozesse auf Port `8080` (erst `SIGTERM`, dann `SIGKILL` via `netstat -tlnp` bzw. `ps | awk`), um `Address already in use` beim Projektwechsel zu verhindern.
+4. Setzt `chmod +x` getrennt vom Hintergrundstart und startet den Server entkoppelt via `ssh -n ... "nohup python3 /root/17_sr_latch/sr_latch_web.py --host 0.0.0.0 --port 8080 >/var/log/sr_latch_web.log 2>&1 </dev/null &"`.
+5. Führt den Health-Check gegen `http://127.0.0.1:8080/api/status` über `python3` (`urllib.request`) aus, da `curl` auf dem PetaLinux-Image nicht installiert ist.
+
+### 5. Git-Synchronisierung & Push (`grepo`)
+
+~~~bash
+GREPO_ROOT="/home/mimo3000n/git/MYD-C7Z020"
+rsync -a --delete --exclude='build/' --exclude='__pycache__/' \
+    ~/FPGA/myd_c7z020_v2/17_sr_latch/ "$GREPO_ROOT/projects/17_sr_latch/"
+
+cd "$GREPO_ROOT"
+grepo sparse-checkout add projects/17_sr_latch
+grepo add --sparse projects/17_sr_latch
+grepo commit -m "17_sr_latch: <Änderungsbeschreibung>"
+grepo pull --rebase
+grepo push
+~~~
+
+## Bekannte Fallstricke (Gotchas)
+
+- **PS7-Zellname in `vivado/build.tcl`:** Muss exakt `ps7` heißen, damit `myir_ps7_preset.tcl` alle Properties fehlerfrei anwendet.
+- **Zynq-7000 BIF-Format:** Kein `[destination_device = pl]` in `vivado/sr_latch.bif` verwenden (dieses Attribut ist ZynqMP-only); `out\system_wrapper.bit` direkt im `all: { ... }`-Block listen.
+- **SSH-Hang vermeiden:** Hintergrundprozesse auf BusyBox/PetaLinux immer mit `ssh -n` und umgeleiteten `stdout`/`stderr`/`stdin` (`>/var/log/... 2>&1 </dev/null &`) starten.
+- **Sparse Checkout bei `grepo`:** Neue Projektordner vor `grepo add` erst per `grepo sparse-checkout add projects/<name>` aufnehmen und vor `grepo push` bei Bedarf `grepo pull --rebase` ausführen.
