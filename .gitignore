@@ -1,0 +1,49 @@
+# ===== MYD-C7Z020 – nur Quellen ins Repo, keine Build-Artefakte =====
+
+# --- Projekt-Build-Ausgaben ---
+out/
+vivado_out/
+*.vcd
+*.vvp
+*.fst
+*.ghw
+
+# --- Vivado (Projekt-/Batch-Artefakte) ---
+.Xil/
+*.jou
+*.log
+*.str
+*.runs/
+*.cache/
+*.hw/
+*.gen/
+*.sim/
+*.ip_user_files/
+*.xpr
+*.dcp
+*.rpt
+webtalk*
+vivado_pid*
+usage_statistics_webtalk.*
+
+# --- Bitstreams / Hardware-Handoff (gehören in GitHub Releases, nicht ins Repo) ---
+*.bit
+*.bit.bin
+*.bin
+*.xsa
+*.elf
+BOOT.BIN
+image.ub
+
+# --- Software ---
+__pycache__/
+*.pyc
+node_modules/
+*.o
+*.a
+
+# --- Editor / OS ---
+*.swp
+*~
+.DS_Store
+Thumbs.db

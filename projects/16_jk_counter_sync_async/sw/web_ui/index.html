@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>16 · 4-Bit JK Counter: Sync vs. Async (Ripple)</title>
+  <link rel="stylesheet" href="style.css?v=2" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge-id">16</span>
+      <div>
+        <h1>4-Bit JK Counter: Synchronous vs. Asynchronous (Ripple)</h1>
+        <div class="sub">MYD-C7Z020-V2 · AXI4-Lite @ 0x43C00000 · 2×4 <code>jk_flipflop_core</code></div>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span id="pill-mode" class="pill pill-mode">COMPARE</span>
+      <span id="pill-ripple" class="pill pill-off">RIPPLE IDLE</span>
+      <span id="pill-mismatch" class="pill pill-off">SYNC = ASYNC</span>
+      <span id="pill-overrun" class="pill pill-off">NO OVERRUN</span>
+      <span id="pill-ver" class="pill pill-ver">0x16010001</span>
+    </div>
+  </header>
+
+  <main class="grid-2x2">
+    <!-- 1. TOP-LEFT: Dual Animated SVG Schematic -->
+    <section class="card card-schematic">
+      <div class="card-head">
+        <h2>Live-Schaltplan: Synchron (oben) vs. Asynchron Ripple (unten)</h2>
+        <div class="legend-inline">
+          <span><i class="dot dot-sync"></i>Sync HIGH</span>
+          <span><i class="dot dot-async"></i>Async HIGH</span>
+          <span><i class="dot dot-tpd"></i>t<sub>pd</sub> aktiv</span>
+          <span><i class="dot dot-clk"></i>CLK</span>
+        </div>
+      </div>
+      <div class="schematic-wrap">
+        <svg id="dual-svg" viewBox="0 0 780 315" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+    </section>
+
+    <!-- 2. TOP-RIGHT: Control Deck, Dual Readout & HW Glitch Trace -->
+    <section class="card card-control">
+      <div class="card-head">
+        <h2>Steuerung, Live-Vergleich &amp; Hardware-Glitch-Trace</h2>
+        <span id="lbl-clk-vis" class="clk-lamp">CLK 0</span>
+      </div>
+
+      <div class="dual-readout">
+        <div class="bank-box bank-sync" id="box-sync">
+          <div class="bank-title">SYNCHRON (Bank A) <span id="sync-rco-tag" class="mini-tag">RCO</span></div>
+          <div class="bank-vals">
+            <span class="hex-val" id="sync-hex">0x0</span>
+            <span class="dec-val" id="sync-dec">0</span>
+            <div class="bit-leds" id="sync-leds"></div>
+          </div>
+          <div class="bank-meta">J=K: <code id="sync-jk-bin">0001</code> · Next: <code id="sync-next-bin">0001</code></div>
+        </div>
+
+        <div class="bank-box bank-async" id="box-async">
+          <div class="bank-title">ASYNCHRON / RIPPLE (Bank B) <span id="async-busy-tag" class="mini-tag">BUSY</span></div>
+          <div class="bank-vals">
+            <span class="hex-val" id="async-hex">0x0</span>
+            <span class="dec-val" id="async-dec">0</span>
+            <div class="bit-leds" id="async-leds"></div>
+          </div>
+          <div class="bank-meta">Carry-Delay: <code id="tpd-pend-bin">000</code> · Last FF: <code id="last-ff-str">—</code></div>
+        </div>
+      </div>
+
+      <div class="ctrl-rows">
+        <div class="ctrl-group">
+          <label>Modus</label>
+          <div class="seg-group" id="seg-mode">
+            <button data-mode="0">SYNC</button>
+            <button data-mode="1">ASYNC</button>
+            <button data-mode="2" class="active">COMPARE</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <label>Richtung</label>
+          <div class="seg-group" id="seg-dir">
+            <button data-dir="0" class="active">UP ↑</button>
+            <button data-dir="1">DOWN ↓</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <label>Ripple t<sub>pd</sub> / Stufe</label>
+          <select id="sel-tpd">
+            <option value="0">10 ns (1 Takt · HW-Trace)</option>
+            <option value="1">100 ns (10 Takte)</option>
+            <option value="2">10 ms (kurzer Glitch)</option>
+            <option value="3">50 ms (schnelle Kaskade)</option>
+            <option value="4" selected>150 ms (Demo Default)</option>
+            <option value="5">300 ms (Zeitlupe)</option>
+            <option value="6">500 ms (Overrun-Demo)</option>
+            <option value="7">Manual Sub-Step</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="ctrl-rows">
+        <div class="ctrl-group grow">
+          <label>Takt &amp; Einzelschritt</label>
+          <div class="btn-row">
+            <button id="btn-auto" class="btn-primary">▶ Auto</button>
+            <select id="sel-speed" title="Auto-Taktfrequenz">
+              <option value="0">0.5 Hz</option>
+              <option value="1" selected>1 Hz</option>
+              <option value="2">2 Hz</option>
+              <option value="3">5 Hz</option>
+            </select>
+            <button id="btn-step" class="btn-accent">⏭ Step</button>
+            <button id="btn-substep" class="btn-warn" title="Nächste Ripple-Stufe (bei Manual Sub-Step)">↳ Sub-Step</button>
+            <button id="btn-mclk" title="Manueller Taktpegel">CLK H/L</button>
+            <button id="btn-reset" class="btn-danger">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctrl-rows">
+        <div class="ctrl-group grow">
+          <label>Worst-Case-Sprung (über PRESET/CLEAR)</label>
+          <div class="btn-row">
+            <button class="btn-jump" data-jump="7" data-dir="0">0111→1000 (UP)</button>
+            <button class="btn-jump" data-jump="8" data-dir="1">1000→0111 (DN)</button>
+            <button class="btn-jump" data-jump="15" data-dir="0">1111→0000 (UP)</button>
+            <button id="btn-preset">Preset F</button>
+            <button id="btn-clear">Clear 0</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="trace-panel">
+        <div class="trace-head">
+          <span>Hardware-Ripple-Trace (<code>REG_RIPPLE_TRACE</code>)</span>
+          <div class="counters-mini">
+            <span>CLK: <b id="cnt-clk">0</b></span>
+            <span>Glitches: <b id="cnt-glitch" class="txt-warn">0</b></span>
+            <span>Overruns: <b id="cnt-overrun" class="txt-err">0</b></span>
+            <button id="btn-clrcnt" class="btn-tiny">Clr Cnt</button>
+          </div>
+        </div>
+        <div id="trace-chain" class="trace-chain">Warte auf ersten Taktimpuls…</div>
+      </div>
+    </section>
+
+    <!-- 3. BOTTOM-LEFT: Multi-Channel Comparison Waveform -->
+    <section class="card card-wave">
+      <div class="card-head">
+        <h2>Waveform-Vergleich: SYNC (Q0..Q3) vs. ASYNC Ripple (Q0..Q3) + Glitch-Band</h2>
+        <div class="btn-row">
+          <button id="btn-hold" class="btn-tiny">⏸ Hold</button>
+          <button id="btn-clrwave" class="btn-tiny">Clear</button>
+        </div>
+      </div>
+      <div class="wave-wrap" id="wave-wrap">
+        <canvas id="wave-canvas"></canvas>
+      </div>
+    </section>
+
+    <!-- 4. BOTTOM-RIGHT: State Table & Yosys Schematics Tabs -->
+    <section class="card card-side">
+      <div class="card-head">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="states">16-Zustands-Tabelle (Klick = Load)</button>
+          <button class="tab-btn" data-tab="yosys">Yosys-Schematics (SVG)</button>
+        </div>
+        <span class="mini-note" id="fmax-note">f<sub>max,sync</sub> &gg; f<sub>max,ripple</sub></span>
+      </div>
+
+      <div id="tab-states" class="tab-pane active">
+        <div class="table-scroll">
+          <table class="state-table">
+            <thead>
+              <tr>
+                <th>DEC</th>
+                <th>HEX</th>
+                <th>Q3..Q0</th>
+                <th>Sync J=K</th>
+                <th>Hops (UP)</th>
+                <th>Ripple-Übergang (UP)</th>
+              </tr>
+            </thead>
+            <tbody id="state-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-yosys" class="tab-pane">
+        <div class="yosys-bar">
+          <select id="sel-yosys">
+            <option value="jk_counter_sync_rtl.svg">jk_counter_sync_rtl.svg (4× JK Sync)</option>
+            <option value="jk_counter_async_rtl.svg">jk_counter_async_rtl.svg (4× JK Ripple)</option>
+            <option value="jk_counter_sync_xilinx.svg">jk_counter_sync_xilinx.svg (Xilinx 7-Series)</option>
+            <option value="axi_jk_counter_rtl.svg">axi_jk_counter_rtl.svg (AXI4-Lite Top)</option>
+          </select>
+          <a id="lnk-yosys" href="/schematics/jk_counter_sync_rtl.svg" target="_blank" class="btn-tiny">Vollbild ↗</a>
+        </div>
+        <div class="yosys-view">
+          <object id="obj-yosys" type="image/svg+xml" data="/schematics/jk_counter_sync_rtl.svg"></object>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js?v=2"></script>
+</body>
+</html>
