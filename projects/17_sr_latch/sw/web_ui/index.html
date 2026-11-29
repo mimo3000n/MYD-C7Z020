@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>17_sr_latch — SR-Latch Analyse (MYD-C7Z020-V2)</title>
+  <link rel="stylesheet" href="/style.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span>17_sr_latch</span>
+        <span class="badge">AXI 0x43C00000</span>
+        <span class="badge" id="ver-badge">v17.01</span>
+      </div>
+      <div class="top-meta">
+        <span>Seq #<strong id="seq-val">0</strong></span>
+        <span class="op-pill" id="op-pill">INIT</span>
+      </div>
+    </header>
+
+    <main class="grid-2x2">
+      <!-- Oben links: Animiertes Schaltbild -->
+      <section class="card">
+        <div class="card-title">
+          <span>Schaltbild (Live-Pfad)</span>
+          <span id="mode-lbl">NOR (Active-High)</span>
+        </div>
+        <div class="svg-wrap" id="svg-container"></div>
+      </section>
+
+      <!-- Oben rechts: Steuerung & Status -->
+      <section class="card">
+        <div class="card-title">
+          <span>Steuerung &amp; Status</span>
+          <span id="bounce-lbl" style="color: var(--warn); display: none;">PRELLEN AKTIV</span>
+        </div>
+        <div class="ctrl-body">
+          <div class="row">
+            <span class="lbl">Modus</span>
+            <button data-mode="0" class="mode-btn">NOR</button>
+            <button data-mode="1" class="mode-btn">NAND</button>
+            <button data-mode="2" class="mode-btn">Gated SR</button>
+          </div>
+          <div class="row">
+            <span class="lbl">Race-Policy</span>
+            <button data-pol="0" class="pol-btn">Q=0</button>
+            <button data-pol="1" class="pol-btn">Q=1</button>
+            <button data-pol="2" class="pol-btn">LFSR</button>
+          </div>
+          <div class="row">
+            <span class="lbl">Eingänge</span>
+            <button id="btn-s">S: 0</button>
+            <button id="btn-r">R: 0</button>
+            <button id="btn-en">EN: 1</button>
+          </div>
+          <div class="row">
+            <span class="lbl">Experimente</span>
+            <button id="btn-race" class="race-btn">Race (11→00)</button>
+            <button id="btn-bounce-s" class="warn-btn">Prell-Demo S</button>
+            <button id="btn-bounce-r" class="warn-btn">Prell-Demo R</button>
+          </div>
+          <div class="row">
+            <span class="lbl">Zähler/Reset</span>
+            <button id="btn-clr">Zähler 0</button>
+            <button id="btn-rst" class="err-btn">Soft-Reset</button>
+          </div>
+
+          <div class="leds">
+            <div class="led" id="led-q"><div class="k">Q</div><div class="v">0</div></div>
+            <div class="led" id="led-qn"><div class="k">/Q</div><div class="v">1</div></div>
+            <div class="led" id="led-inv"><div class="k">INVALID</div><div class="v">0</div></div>
+            <div class="led" id="led-race"><div class="k">RACE</div><div class="v">0</div></div>
+            <div class="led" id="led-en"><div class="k">EN_EFF</div><div class="v">1</div></div>
+          </div>
+
+          <div class="counters">
+            <span>Wechsel: <strong id="cnt-chg">0</strong></span>
+            <span>Invalid: <strong id="cnt-inv">0</strong></span>
+            <span>Race: <strong id="cnt-race">0</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Unten links: Klickbare Wahrheitstabelle -->
+      <section class="card">
+        <div class="card-title">
+          <span>Wahrheitstabelle (Klick setzt Eingänge)</span>
+          <span id="tbl-hint">Active-High NOR</span>
+        </div>
+        <div style="overflow-y: auto; flex: 1;">
+          <table>
+            <thead>
+              <tr id="tbl-head"></tr>
+            </thead>
+            <tbody id="tbl-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Unten rechts: Waveform -->
+      <section class="card">
+        <div class="card-title">
+          <span>Waveform (EN, S, R, Q, /Q, INV, RACE)</span>
+          <button id="btn-freeze" style="padding: 2px 8px; font-size: 11px;">Hold Freeze</button>
+        </div>
+        <div class="wave-wrap">
+          <canvas id="wave-canvas"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js?v=3"></script>
+</body>
+</html>

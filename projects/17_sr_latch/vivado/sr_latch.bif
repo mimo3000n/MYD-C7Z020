@@ -1,0 +1,4 @@
+all:
+{
+    out\system_wrapper.bit
+}

@@ -1,0 +1,151 @@
+:root {
+  --bg: #0b1017;
+  --panel: #121a24;
+  --panel-2: #182230;
+  --border: #253347;
+  --text: #e6edf5;
+  --muted: #8fa2b8;
+  --accent: #38bdf8;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --err: #ef4444;
+  --race: #c084fc;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  font-size: 13px;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-rows: 42px 1fr;
+  height: 100dvh;
+  gap: 8px;
+  padding: 8px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 12px;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
+.top-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.op-pill {
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.grid-2x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+  min-height: 0;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.svg-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.svg-wrap svg { width: 100%; height: 100%; max-height: 100%; }
+
+.ctrl-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lbl { color: var(--muted); font-size: 11px; min-width: 68px; }
+
+button {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.active { background: #0c4a6e; border-color: var(--accent); color: #fff; }
+button.warn-btn { border-color: var(--warn); color: #fcd34d; }
+button.err-btn { border-color: var(--err); color: #fca5a5; }
+button.race-btn { border-color: var(--race); color: #e9d5ff; }
+
+.leds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.led {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.led .k { font-size: 10px; color: var(--muted); }
+.led .v { font-family: ui-monospace, monospace; font-size: 14px; font-weight: 700; margin-top: 1px; }
+.led.on-ok { border-color: var(--ok); color: var(--ok); }
+.led.on-warn { border-color: var(--warn); color: var(--warn); }
+.led.on-err { border-color: var(--err); color: var(--err); }
+.led.on-race { border-color: var(--race); color: var(--race); }
+
+.counters { display: flex; gap: 14px; font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+.counters strong { color: var(--text); }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 11px; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: var(--panel-2); }
+tr.active-row { background: #0c4a6e; }
+
+.wave-wrap { flex: 1; min-height: 0; position: relative; }
+canvas { display: block; width: 100%; height: 100%; }
+
+@media (max-width: 900px) {
+  html, body { overflow: auto; height: auto; }
+  .app-shell { height: auto; min-height: 100dvh; }
+  .grid-2x2 { grid-template-columns: 1fr; grid-template-rows: auto; }
+  .card { min-height: 250px; }
+}
