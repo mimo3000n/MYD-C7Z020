@@ -1,0 +1,318 @@
+(() => {
+  "use strict";
+
+  const OP_NAMES = ["HOLD", "RESET", "SET", "TOGGLE", "PRESET", "CLEAR", "INVALID", "INIT"];
+  const MAX_SAMPLES = 44;
+
+  let curState = null;
+  let prevSampleKey = null;
+  let prevClkCnt = null;
+  let prevSeq = null;
+  let clkFlashUntil = 0;
+  const waveBuf = [];
+
+  const $ = (id) => document.getElementById(id);
+
+  async function postJson(url, payload) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    applyState(data);
+    return data;
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch("/api/status", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      $("badge-conn").textContent = "LIVE";
+      $("badge-conn").className = "badge ok";
+      applyState(data);
+    } catch (err) {
+      $("badge-conn").textContent = "OFFLINE";
+      $("badge-conn").className = "badge err";
+    }
+  }
+
+  async function pollLoop() {
+    await poll();
+    setTimeout(pollLoop, 200);
+  }
+
+  function setWire(id, active, cls = "hi") {
+    const el = $(id);
+    if (!el) return;
+    el.classList.remove("hi", "hi-warn", "hi-err");
+    if (active) el.classList.add(cls);
+  }
+
+  function setNode(textId, val, cls = "hi") {
+    const t = $(textId);
+    if (!t) return;
+    t.textContent = String(val);
+    const c = t.parentNode ? t.parentNode.querySelector("circle") : null;
+    if (c) {
+      c.classList.remove("hi", "hi-warn", "hi-err");
+      if (val) c.classList.add(cls);
+    }
+  }
+
+  function updateSchematic(s) {
+    const now = Date.now();
+    const flash = now < clkFlashUntil;
+    const outCls = s.invalid ? "hi-err" : "hi";
+
+    setWire("w-j", s.j, "hi");
+    setWire("w-k", s.k, "hi");
+    setWire("w-pre", s.preset, s.invalid ? "hi-err" : "hi-warn");
+    setWire("w-clr", s.clear, s.invalid ? "hi-err" : "hi-warn");
+    setWire("w-q", s.q, outCls);
+    setWire("w-qn", s.q_n, outCls);
+    setWire("w-fb-q", s.q, outCls);
+    setWire("w-fb-qn", s.q_n, outCls);
+
+    const wClk = $("w-clk");
+    wClk.classList.remove("hi", "clk-flash");
+    if (flash) wClk.classList.add("clk-flash");
+    else if (s.clk_vis) wClk.classList.add("hi");
+
+    $("svg-ff-box").classList.toggle("flash", flash);
+    $("svg-ff-box").classList.toggle("invalid", !!s.invalid);
+    $("svg-clk-tri").classList.toggle("flash", flash || !!s.clk_vis);
+
+    setNode("svg-j", s.j, "hi");
+    setNode("svg-k", s.k, "hi");
+    setNode("svg-clk", flash ? "↑" : s.clk_vis, "hi-warn");
+    setNode("svg-pre", s.preset, s.invalid ? "hi-err" : "hi-warn");
+    setNode("svg-clr", s.clear, s.invalid ? "hi-err" : "hi-warn");
+    setNode("svg-q", s.q, outCls);
+    setNode("svg-qn", s.q_n, outCls);
+
+    const lastName = OP_NAMES[s.last_op] || "?";
+    const nextName = OP_NAMES[s.next_op] || "?";
+    $("svg-op").textContent = lastName;
+    $("svg-qnext").textContent = "Next: " + nextName + " -> Q=" + s.q_next_preview;
+    $("sch-op").textContent = "OP: " + lastName;
+    $("sch-op").className = s.invalid ? "pill err" : "pill";
+  }
+
+  function recordWaveform(s) {
+    const key = [s.j, s.k, s.preset, s.clear, s.manual_clk, s.q, s.q_n].join(",");
+    const clkDelta = (prevClkCnt !== null && s.clk_cnt > prevClkCnt) ? (s.clk_cnt - prevClkCnt) : 0;
+    const seqChanged = (prevSeq !== null && s.event_seq !== prevSeq);
+    const resetDetected = (prevClkCnt !== null && s.clk_cnt < prevClkCnt);
+
+    if (clkDelta > 0) clkFlashUntil = Date.now() + 280;
+
+    if (waveBuf.length === 0 || resetDetected || clkDelta > 0 || seqChanged || key !== prevSampleKey) {
+      waveBuf.push({
+        clk: s.enable ? 0 : s.manual_clk,
+        clkPulse: clkDelta > 0 && !s.manual_clk,
+        edge: clkDelta > 0 || seqChanged,
+        j: s.j,
+        k: s.k,
+        pre: s.preset,
+        clr: s.clear,
+        q: s.q,
+        qn: s.q_n,
+        inv: s.invalid,
+      });
+      if (waveBuf.length > MAX_SAMPLES) waveBuf.shift();
+      renderWaveform();
+    }
+
+    prevSampleKey = key;
+    prevClkCnt = s.clk_cnt;
+    prevSeq = s.event_seq;
+  }
+
+  function renderWaveform() {
+    const svg = $("wave-svg");
+    const wrap = svg ? svg.parentElement : null;
+    const rect = wrap ? wrap.getBoundingClientRect() : { width: 800, height: 210 };
+    const wSvg = Math.max(320, Math.floor(rect.width - 12));
+    const hSvg = Math.max(150, Math.floor(rect.height - 8));
+    svg.setAttribute("viewBox", `0 0 ${wSvg} ${hSvg}`);
+
+    const chans = [
+      { key: "clk", label: "CLK", color: "#f59e0b" },
+      { key: "j",   label: "J",   color: "#38bdf8" },
+      { key: "k",   label: "K",   color: "#a78bfa" },
+      { key: "pre", label: "PRE", color: "#fb923c" },
+      { key: "clr", label: "CLR", color: "#f87171" },
+      { key: "q",   label: "Q",   color: "#22c55e" },
+      { key: "qn",  label: "/Q",  color: "#14b8a6" },
+    ];
+
+    const x0 = 42;
+    const w = Math.max(120, wSvg - x0 - 8);
+    const padTop = 4;
+    const rowH = (hSvg - padTop * 2) / chans.length;
+    const fontSz = Math.max(10, Math.min(13, Math.floor(rowH * 0.48)));
+    const dx = w / MAX_SAMPLES;
+    let out = "";
+
+    for (let i = 0; i < waveBuf.length; i++) {
+      const x = x0 + i * dx;
+      if (waveBuf[i].edge) {
+        out += `<line x1="${x.toFixed(1)}" y1="2" x2="${x.toFixed(1)}" y2="${hSvg - 2}" stroke="#f43f5e" stroke-opacity="0.45" stroke-dasharray="3 3"/>`;
+      }
+    }
+
+    chans.forEach((ch, idx) => {
+      const yBase = padTop + idx * rowH;
+      const yHi = yBase + rowH * 0.16;
+      const yLo = yBase + rowH * 0.82;
+      const yTxt = yBase + rowH * 0.64;
+      out += `<text x="6" y="${yTxt.toFixed(1)}" fill="${ch.color}" font-size="${fontSz}" font-weight="700" font-family="monospace">${ch.label}</text>`;
+      out += `<line x1="${x0}" y1="${yLo.toFixed(1)}" x2="${x0 + w}" y2="${yLo.toFixed(1)}" stroke="#1e293b" stroke-width="1"/>`;
+
+      if (waveBuf.length > 0) {
+        let d = "";
+        for (let i = 0; i < waveBuf.length; i++) {
+          const s = waveBuf[i];
+          const x = x0 + i * dx;
+          const xMid = x + dx * 0.5;
+          const xNext = x + dx;
+          if (ch.key === "clk" && s.clkPulse) {
+            d += (i === 0 ? `M ${x.toFixed(1)} ${yLo.toFixed(1)}` : ` L ${x.toFixed(1)} ${yLo.toFixed(1)}`);
+            d += ` L ${x.toFixed(1)} ${yHi.toFixed(1)} L ${xMid.toFixed(1)} ${yHi.toFixed(1)} L ${xMid.toFixed(1)} ${yLo.toFixed(1)} L ${xNext.toFixed(1)} ${yLo.toFixed(1)}`;
+          } else {
+            const y = s[ch.key] ? yHi : yLo;
+            d += (i === 0 ? `M ${x.toFixed(1)} ${y.toFixed(1)}` : ` L ${x.toFixed(1)} ${y.toFixed(1)}`);
+            d += ` L ${xNext.toFixed(1)} ${y.toFixed(1)}`;
+          }
+        }
+        out += `<path d="${d}" fill="none" stroke="${ch.color}" stroke-width="2.2" stroke-linejoin="miter"/>`;
+      }
+    });
+
+    svg.innerHTML = out;
+    $("wave-count").textContent = waveBuf.length + " Samples";
+  }
+
+  function applyState(s) {
+    curState = s;
+    recordWaveform(s);
+    updateSchematic(s);
+
+    $("badge-ver").textContent = "HW " + (s.version || "---");
+    const modeBadge = $("badge-mode");
+    if (s.invalid) {
+      modeBadge.textContent = "INVALID";
+      modeBadge.className = "badge err";
+    } else if (s.enable) {
+      modeBadge.textContent = "AUTO RUN";
+      modeBadge.className = "badge run";
+    } else {
+      modeBadge.textContent = "HOLD / STEP";
+      modeBadge.className = "badge hold";
+    }
+
+    const btnRun = $("btn-run");
+    btnRun.textContent = s.enable ? "Auto-Takt stoppen" : "Auto-Takt starten";
+    btnRun.classList.toggle("running", !!s.enable);
+    $("sel-speed").value = String(s.speed_sel);
+
+    const btnMclk = $("btn-mclk");
+    btnMclk.textContent = "Manual CLK: " + s.manual_clk;
+    btnMclk.classList.toggle("active-clk", !!s.manual_clk);
+
+    $("btn-j").classList.toggle("on", !!s.j);       $("st-j").textContent = s.j;
+    $("btn-k").classList.toggle("on", !!s.k);       $("st-k").textContent = s.k;
+    $("btn-pre").classList.toggle("on", !!s.preset); $("st-pre").textContent = s.preset;
+    $("btn-clr").classList.toggle("on", !!s.clear);  $("st-clr").textContent = s.clear;
+
+    $("val-q").textContent = s.q;
+    $("val-qn").textContent = s.q_n;
+    $("led-q").className = "led-card" + (s.invalid ? " invalid" : (s.q ? " on" : ""));
+    $("led-qn").className = "led-card" + (s.invalid ? " invalid" : (s.q_n ? " on" : ""));
+    $("lbl-invalid").classList.toggle("hidden", !s.invalid);
+
+    $("val-last-op").textContent = OP_NAMES[s.last_op] || "?";
+    $("val-next-op").textContent = OP_NAMES[s.next_op] || "?";
+    $("val-clk-cnt").textContent = s.clk_cnt;
+    $("val-tog-cnt").textContent = s.toggle_cnt;
+    $("wave-state").textContent = s.enable ? "AUTO RUN" : "HOLD (FROZEN)";
+
+    document.querySelectorAll("#truth-table tbody tr").forEach((tr) => {
+      const op = Number(tr.dataset.op);
+      tr.classList.toggle("is-next", op === s.next_op);
+      tr.classList.toggle("is-last", op === s.last_op);
+      tr.classList.toggle("is-invalid", op === 6 && !!s.invalid);
+    });
+  }
+
+  function bindEvents() {
+    $("btn-run").addEventListener("click", () => {
+      if (!curState) return;
+      postJson("/api/ctrl", { enable: curState.enable ? 0 : 1 });
+    });
+
+    $("sel-speed").addEventListener("change", (e) => {
+      postJson("/api/ctrl", { speed_sel: Number(e.target.value) });
+    });
+
+    $("btn-step").addEventListener("click", () => {
+      clkFlashUntil = Date.now() + 300;
+      postJson("/api/ctrl", { enable: 0, step: 1 });
+    });
+
+    $("btn-mclk").addEventListener("click", async () => {
+      if (!curState) return;
+      if (curState.enable) await postJson("/api/ctrl", { enable: 0 });
+      const next = curState.manual_clk ? 0 : 1;
+      if (next === 1) clkFlashUntil = Date.now() + 300;
+      await postJson("/api/inputs", { manual_clk: next });
+    });
+
+    $("btn-clr-cnt").addEventListener("click", () => {
+      postJson("/api/ctrl", { clear_cnt: 1 });
+    });
+
+    $("btn-reset").addEventListener("click", () => {
+      waveBuf.length = 0;
+      prevSampleKey = null;
+      prevClkCnt = null;
+      prevSeq = null;
+      postJson("/api/ctrl", { soft_reset: 1 });
+    });
+
+    $("btn-wave-clr").addEventListener("click", () => {
+      waveBuf.length = 0;
+      renderWaveform();
+    });
+
+    document.querySelectorAll(".sw-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!curState) return;
+        const key = btn.dataset.key;
+        postJson("/api/inputs", { [key]: curState[key] ? 0 : 1 });
+      });
+    });
+
+    document.querySelectorAll("#truth-table tbody tr").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        postJson("/api/inputs", {
+          j: Number(tr.dataset.j),
+          k: Number(tr.dataset.k),
+          preset: Number(tr.dataset.pre),
+          clear: Number(tr.dataset.clr),
+        });
+      });
+    });
+  }
+
+  bindEvents();
+  const waveWrap = $("wave-svg").parentElement;
+  if (window.ResizeObserver && waveWrap) {
+    new ResizeObserver(() => renderWaveform()).observe(waveWrap);
+  }
+  window.addEventListener("resize", renderWaveform);
+  pollLoop();
+})();
