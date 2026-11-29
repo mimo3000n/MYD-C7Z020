@@ -17,8 +17,16 @@ for arg in "$@"; do
 done
 
 echo "[1/4] Laufende Webserver auf Port 8080 stoppen..."
-ssh "$TARGET" 'for p in $(ps | awk "/(jk_ff_web|cpu_8bit_web|counter_web)/ && !/awk/ {print \$1}"); do kill "$p" 2>/dev/null || true; done'
-sleep 0.3
+ssh -T "$TARGET" <<'REMOTE'
+for sig in -TERM -KILL; do
+    PIDS=$(netstat -tlnp 2>/dev/null | awk '/:8080[[:space:]]/ {split($NF,a,"/"); if (a[1] ~ /^[0-9]+$/) print a[1]}')
+    PIDS="$PIDS $(ps | awk '/(_web|web\.py|\/root\/[0-9][0-9]_)/ && !/awk/ && !/ssh/ {print $1}')"
+    for p in $PIDS; do
+        kill "$sig" "$p" 2>/dev/null || true
+    done
+    sleep 0.4
+done
+REMOTE
 
 if [ "$NO_FPGA" -eq 0 ]; then
     echo "[2/4] Bitstream laden (/lib/firmware/jk_flipflop.bit.bin)..."
