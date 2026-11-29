@@ -128,3 +128,5 @@ Schnelle UI-Iteration ohne FPGA-Neuladen: `./scripts/build.sh --sw-only && ./scr
 ## 7. Vorschau
 
 ![JK-Flip-Flop-Kern (RTL)](docs/schematics/jk_flipflop_core_rtl.svg)
+
+7. [07 — JK-Flip-Flop Theorie, 4-NAND-Aufbau & Praxis](docs/15_jk_flipflop_theorie_nand_aufbau_praxis.md)
