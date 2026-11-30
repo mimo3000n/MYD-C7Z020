@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+PROJ_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # RTL_CHECKSUM_GUARD
 check_rtl_version_guard() {
   case " $* " in *" --sw-only "*) return 0 ;; esac
