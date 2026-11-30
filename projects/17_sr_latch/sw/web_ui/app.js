@@ -143,7 +143,7 @@ function renderTruthTable(d) {
 
 function drawWaveform() {
   const _hist = (state && Array.isArray(state.history)) ? state.history : [];
-  const curMode = (typeof window._lastMode === "number") ? window._lastMode : (_hist.length ? _hist[_hist.length - 1].mode : 0);
+  const curMode = (state && state.last && typeof state.last.mode === "number") ? state.last.mode : (_hist.length ? _hist[_hist.length - 1].mode : 0);
   const canvas = document.getElementById("wave-canvas");
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
@@ -220,7 +220,7 @@ function drawWaveform() {
       ctx.fillStyle = "#f59e0b";
       ctx.lineWidth = 1;
       ctx.font = "10px monospace";
-      let row0RightX = -1e9;
+      const labelEnd = [-1e9, -1e9];
       for (let i = 1; i < mN; i++) {
         if (state.history[i].mode !== undefined && state.history[i - 1].mode !== undefined &&
             state.history[i].mode !== state.history[i - 1].mode) {
@@ -230,8 +230,12 @@ function drawWaveform() {
           ctx.lineTo(mx, h - 2);
           ctx.stroke();
           const _mw = Math.max(ctx.measureText ? ctx.measureText(MODE_TAGS[state.history[i].mode] || "").width : 0, String(MODE_TAGS[state.history[i].mode] || "").length * 6) + 4;
-          let _my = 11;
-          if ((Math.min(mx + 3, w - 38)) < row0RightX + 4) { _my = 22; } else { row0RightX = (Math.min(mx + 3, w - 38)) + _mw; }
+          let _row = 0;
+          if ((Math.min(mx + 3, w - 38)) >= labelEnd[0] + 2) _row = 0;
+          else if ((Math.min(mx + 3, w - 38)) >= labelEnd[1] + 2) _row = 1;
+          else _row = labelEnd[0] <= labelEnd[1] ? 0 : 1;
+          const _my = _row === 0 ? 11 : 22;
+          labelEnd[_row] = (Math.min(mx + 3, w - 38)) + _mw;
           ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), _my);
         }
       }
@@ -248,7 +252,6 @@ function setLed(id, val, cls) {
 }
 
 function applyData(d) {
-  window._lastMode = d.mode;
   state.last = d;
   const hwBadge = document.getElementById("ver-badge");
   hwBadge.textContent = `HW ${d.version}`;
@@ -305,13 +308,11 @@ function applyData(d) {
   }
   drawWaveform();
 
-  const wfT = document.getElementById("waveform-title") || (document.querySelectorAll ? [...document.querySelectorAll(".panel-title,.card-title,h2,h3,span,div")] : []).find(e => e.children.length === 0 && /^WAVEFORM\s*\(/i.test(e.textContent.trim()));
+  const wfT = document.getElementById("waveform-title");
   if (wfT) wfT.textContent = d.mode === 1 ? "WAVEFORM (EN, /S, /R, Q, /Q, INV, RACE)" : "WAVEFORM (EN, S, R, Q, /Q, INV, RACE)";
   const isBounceLocked = (d.mode === 2 && !d.en_eff);
-  const btns = (document.querySelectorAll ? [...document.querySelectorAll("button")] : []);
-  const bS = document.getElementById("btn-bounce-s") || btns.find(b => /Prell-Demo\s+\/?S\b/.test(b.textContent));
-  const bR = document.getElementById("btn-bounce-r") || btns.find(b => /Prell-Demo\s+\/?R\b/.test(b.textContent));
-  for (const [b, sig] of [[bS, "S"], [bR, "R"]]) {
+  for (const [id, sig] of [["btn-bounce-s", "S"], ["btn-bounce-r", "R"]]) {
+    const b = document.getElementById(id);
     if (!b) continue;
     b.textContent = d.mode === 1 ? `Prell-Demo /${sig}` : (isBounceLocked ? `Prell-Demo ${sig} (gesperrt)` : `Prell-Demo ${sig}`);
     b.classList.toggle("locked", isBounceLocked);
