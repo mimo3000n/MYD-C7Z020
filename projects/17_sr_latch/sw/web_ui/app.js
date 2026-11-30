@@ -158,7 +158,12 @@ function applyData(d) {
   $("mode-lbl").textContent = (MODE_META[d.mode] || MODE_META[0]).name;
   $("bounce-lbl").style.display = d.bounce_active ? "inline" : "none";
   document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", Number(b.dataset.mode) === d.mode));
-  document.querySelectorAll(".pol-btn").forEach((b) => b.classList.toggle("active", Number(b.dataset.pol) === d.race_policy));
+  document.querySelectorAll(".pol-btn").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.pol) === d.race_policy);
+    b.disabled = isDlatch;
+    b.classList.toggle("locked", isDlatch);
+    b.title = isDlatch ? "Im D-Latch-Modus gibt es keinen S/R-Race-Zustand." : "";
+  });
   $("btn-s").textContent = `${isDlatch ? "D" : (isNand ? "/S" : "S")}: ${d.s}`;
   $("btn-r").style.display = isDlatch ? "none" : "inline-block";
   $("btn-r").textContent = `${isNand ? "/R" : "R"}: ${d.r}`;
@@ -355,7 +360,7 @@ async function poll() {
 }
 
 document.querySelectorAll(".mode-btn").forEach((b) => b.addEventListener("click", () => postJson("/api/ctrl", { mode: Number(b.dataset.mode) })));
-document.querySelectorAll(".pol-btn").forEach((b) => b.addEventListener("click", () => postJson("/api/ctrl", { race_policy: Number(b.dataset.pol) })));
+document.querySelectorAll(".pol-btn").forEach((b) => b.addEventListener("click", () => { if (!b.disabled) postJson("/api/ctrl", { race_policy: Number(b.dataset.pol) }); }));
 $("btn-s").addEventListener("click", () => state.data && postJson("/api/inputs", { s: state.data.s ? 0 : 1 }));
 $("btn-r").addEventListener("click", () => state.data && postJson("/api/inputs", { r: state.data.r ? 0 : 1 }));
 $("btn-en").addEventListener("click", () => state.data && postJson("/api/inputs", { en: state.data.en ? 0 : 1 }));

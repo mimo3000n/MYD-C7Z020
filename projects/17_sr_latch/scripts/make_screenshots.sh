@@ -34,7 +34,7 @@ if [[ ! -x "$PW_VENV/bin/python" ]] || ! "$PW_VENV/bin/python" -c "import playwr
     "$PW_VENV/bin/python" -m pip install -q --upgrade pip playwright
     "$PW_VENV/bin/python" -m playwright install chromium
 fi
-ldconfig -p | grep -q libnspr4.so || sudo "$PW_VENV/bin/python" -m playwright install-deps chromium
+dpkg -s libnspr4 libnss3 libgbm1 >/dev/null 2>&1 || sudo "$PW_VENV/bin/python" -m playwright install-deps chromium
 
 if [[ "$MOCK" -eq 1 ]]; then
     python3 "$PROJ_DIR/sw/sr_latch_web.py" --mock >/tmp/sr_latch_mock.log 2>&1 &

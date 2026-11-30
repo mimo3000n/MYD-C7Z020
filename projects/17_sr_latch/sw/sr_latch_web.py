@@ -1,3 +1,4 @@
+import sys
 #!/usr/bin/env python3
 import argparse
 import json
@@ -212,9 +213,17 @@ class SrLatchHw:
             return cnt
 
     def _poll_loop(self) -> None:
+        last_err, last_log = "", 0.0
         while not self._stop_evt.is_set():
-            try: self.drain_hw_fifo()
-            except Exception: pass
+            try:
+                self.drain_hw_fifo()
+                last_err = ""
+            except Exception as exc:
+                msg = f"{type(exc).__name__}: {exc}"
+                now = time.monotonic()
+                if msg != last_err or (now - last_log) >= 10.0:
+                    print(f"[sr_latch_web] _poll_loop error: {msg}", file=sys.stderr, flush=True)
+                    last_err, last_log = msg, now
             self._stop_evt.wait(0.025)
 
     def read_events(self, since_id: int = 0, limit: int = 500) -> dict:

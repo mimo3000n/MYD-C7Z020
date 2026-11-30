@@ -20,9 +20,13 @@ jobs:
           node-version: "20"
       - name: Install Icarus Verilog & Playwright Chromium
         run: |
-          sudo apt-get update && sudo apt-get install -y iverilog
-          python3 -m pip install --upgrade pip playwright
-          python3 -m playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y iverilog python3-venv
+          PW_VENV="$RUNNER_TEMP/pw-venv"
+          python3 -m venv "$PW_VENV"
+          "$PW_VENV/bin/python" -m pip install --upgrade pip playwright
+          "$PW_VENV/bin/playwright" install --with-deps chromium
+          echo "PW_VENV=$PW_VENV" >> "$GITHUB_ENV"
+          echo "$PW_VENV/bin" >> "$GITHUB_PATH"
       - name: Run RTL simulation
         run: ./scripts/sim.sh
       - name: Run SW & Canvas UI tests
