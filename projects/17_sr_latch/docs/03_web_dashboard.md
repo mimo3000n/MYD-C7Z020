@@ -23,7 +23,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 {
   "version": "0x17010003",
   "hw_version_expected": "0x17010003",
-  "sw_version": "1.0.9",
+  "sw_version": "1.0.12",
   "build_ts_raw": "0xF5B49121",
   "build_ts": "2026-11-30 09:04:33",
   "mode": 0, "mode_name": "NOR",
@@ -68,3 +68,9 @@ Da sich im Browser mehrere Eingänge manuell nicht garantiert im selben 10-ns-FP
 - **NOR-Modus & Live-Schaltbild:** ![NOR-Modus](images/01_nor_overview.png)
 - **Gated-SR-Modus (`EN 1→0` Race):** ![Gated-SR-Race](images/02_gated_sr_race.png)
 - **Waveform mit Moduswechsel-Markierungen & Prell-Demos:** ![Waveform-Moduswechsel](images/03_waveform_mode_markers.png)
+
+## UI-Details (K1–K3)
+
+- **Zweizeilige Moduswechsel-Markierungen (K1):** Eng aufeinanderfolgende Moduswechsel weichen in der Waveform von `y = 11` auf `y = 22` aus.
+- **Active-Low-Labels im NAND-Modus (K2):** Bei `mode == 1` (`NAND`) zeigen Schaltbild (`/S=…`, `/R=…`), Waveform-Spuren und Panel-Titel (`/S`, `/R`) die invertierte Notation.
+- **Gesperrte Prell-Demos bei `EN=0` (K3):** Im `Gated SR`-Modus mit `EN = 0` erhalten die Prell-Buttons `.locked`, `(gesperrt)` und einen Tooltip, bleiben aber klickbar.

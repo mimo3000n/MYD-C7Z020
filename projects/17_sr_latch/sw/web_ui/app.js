@@ -60,8 +60,8 @@ function renderSchematic(d) {
 
   document.getElementById("svg-container").innerHTML = `
     <svg viewBox="0 0 336 178" xmlns="http://www.w3.org/2000/svg">
-      <text x="18" y="45" fill="#e6edf5" font-size="12" font-weight="600">S=${d.s_eff}</text>
-      <text x="18" y="137" fill="#e6edf5" font-size="12" font-weight="600">R=${d.r_eff}</text>
+      <text x="18" y="45" fill="#e6edf5" font-size="12" font-weight="600">${d.mode === 1 ? "/" : ""}S=${d.s_eff}</text>
+      <text x="18" y="137" fill="#e6edf5" font-size="12" font-weight="600">${d.mode === 1 ? "/" : ""}R=${d.r_eff}</text>
 
       <!-- Primaere Eingaenge S / R -->
       <line x1="48" y1="41" x2="130" y2="41" stroke="${d.s_eff ? "#38bdf8" : "#64748b"}" stroke-width="2"/>
@@ -142,6 +142,8 @@ function renderTruthTable(d) {
 }
 
 function drawWaveform() {
+  const _hist = (state && Array.isArray(state.history)) ? state.history : [];
+  const curMode = (typeof window._lastMode === "number") ? window._lastMode : (_hist.length ? _hist[_hist.length - 1].mode : 0);
   const canvas = document.getElementById("wave-canvas");
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
@@ -159,8 +161,8 @@ function drawWaveform() {
 
   const channels = [
     { key: "en_eff", label: "EN", color: "#38bdf8" },
-    { key: "s_eff", label: "S", color: "#22c55e" },
-    { key: "r_eff", label: "R", color: "#f59e0b" },
+    { key: "s_eff", label: (curMode === 1 ? "/S" : "S"), color: "#22c55e" },
+    { key: "r_eff", label: (curMode === 1 ? "/R" : "R"), color: "#f59e0b" },
     { key: "q", label: "Q", color: "#34d399" },
     { key: "q_n", label: "/Q", color: "#60a5fa" },
     { key: "invalid", label: "INV", color: "#ef4444" },
@@ -218,6 +220,7 @@ function drawWaveform() {
       ctx.fillStyle = "#f59e0b";
       ctx.lineWidth = 1;
       ctx.font = "10px monospace";
+      let row0RightX = -1e9;
       for (let i = 1; i < mN; i++) {
         if (state.history[i].mode !== undefined && state.history[i - 1].mode !== undefined &&
             state.history[i].mode !== state.history[i - 1].mode) {
@@ -226,7 +229,10 @@ function drawWaveform() {
           ctx.moveTo(mx, 2);
           ctx.lineTo(mx, h - 2);
           ctx.stroke();
-          ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), 11);
+          const _mw = Math.max(ctx.measureText ? ctx.measureText(MODE_TAGS[state.history[i].mode] || "").width : 0, String(MODE_TAGS[state.history[i].mode] || "").length * 6) + 4;
+          let _my = 11;
+          if ((Math.min(mx + 3, w - 38)) < row0RightX + 4) { _my = 22; } else { row0RightX = (Math.min(mx + 3, w - 38)) + _mw; }
+          ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), _my);
         }
       }
     } finally {
@@ -242,6 +248,7 @@ function setLed(id, val, cls) {
 }
 
 function applyData(d) {
+  window._lastMode = d.mode;
   state.last = d;
   const hwBadge = document.getElementById("ver-badge");
   hwBadge.textContent = `HW ${d.version}`;
@@ -297,6 +304,19 @@ function applyData(d) {
     if (state.history.length > state.maxSamples) state.history.shift();
   }
   drawWaveform();
+
+  const wfT = document.getElementById("waveform-title") || (document.querySelectorAll ? [...document.querySelectorAll(".panel-title,.card-title,h2,h3,span,div")] : []).find(e => e.children.length === 0 && /^WAVEFORM\s*\(/i.test(e.textContent.trim()));
+  if (wfT) wfT.textContent = d.mode === 1 ? "WAVEFORM (EN, /S, /R, Q, /Q, INV, RACE)" : "WAVEFORM (EN, S, R, Q, /Q, INV, RACE)";
+  const isBounceLocked = (d.mode === 2 && !d.en_eff);
+  const btns = (document.querySelectorAll ? [...document.querySelectorAll("button")] : []);
+  const bS = document.getElementById("btn-bounce-s") || btns.find(b => /Prell-Demo\s+\/?S\b/.test(b.textContent));
+  const bR = document.getElementById("btn-bounce-r") || btns.find(b => /Prell-Demo\s+\/?R\b/.test(b.textContent));
+  for (const [b, sig] of [[bS, "S"], [bR, "R"]]) {
+    if (!b) continue;
+    b.textContent = d.mode === 1 ? `Prell-Demo /${sig}` : (isBounceLocked ? `Prell-Demo ${sig} (gesperrt)` : `Prell-Demo ${sig}`);
+    b.classList.toggle("locked", isBounceLocked);
+    b.title = isBounceLocked ? `EN=0: Latch gesperrt (LOCKED) – das Prellen ist an ${sig} sichtbar, ändert Q aber nicht` : "";
+  }
 }
 
 function bindEvents() {

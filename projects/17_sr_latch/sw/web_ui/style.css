@@ -149,3 +149,8 @@ canvas { display: block; width: 100%; height: 100%; }
   .grid-2x2 { grid-template-columns: 1fr; grid-template-rows: auto; }
   .card { min-height: 250px; }
 }
+
+button.locked, .locked {
+  opacity: .55;
+  border-style: dashed;
+}
