@@ -171,9 +171,10 @@ assert.ok(texts.includes("NAND") && texts.includes("GATED"));
 (async () => {
   calls.length = 0;
   await makeEl("btn-race").listeners.click[0]();
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.deepEqual(calls[0], { url: "/api/inputs", body: { s: 1, r: 1, en: 1 } });
   assert.deepEqual(calls[1], { url: "/api/inputs", body: { en: 0 } });
+  assert.deepEqual(calls[2], { url: "/api/inputs", body: { s: 0, r: 0 } });
   console.log("NODE RUNTIME & CANVAS TEST: OK");
 })();
 NODE

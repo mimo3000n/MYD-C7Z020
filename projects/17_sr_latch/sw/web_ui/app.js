@@ -322,7 +322,8 @@ function bindEvents() {
     const mode = state.last ? state.last.mode : 0;
     if (mode === 2) {
       await api.inputs({ s: 1, r: 1, en: 1 });
-      applyData(await api.inputs({ en: 0 }));
+      await api.inputs({ en: 0 });
+      applyData(await api.inputs({ s: 0, r: 0 }));
       return;
     }
     const invLvl = mode === 1 ? 0 : 1;

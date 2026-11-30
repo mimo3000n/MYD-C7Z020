@@ -23,7 +23,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 {
   "version": "0x17010003",
   "hw_version_expected": "0x17010003",
-  "sw_version": "1.0.8",
+  "sw_version": "1.0.9",
   "build_ts_raw": "0xF5B49121",
   "build_ts": "2026-11-30 09:04:33",
   "mode": 0, "mode_name": "NOR",
@@ -46,16 +46,21 @@ Die Oberfläche ist als scrollfreies `100dvh`-Grid mit einer `42px`-Kopfzeile (`
 | Quadrant | Komponente | Funktionsdetails |
 | :--- | :--- | :--- |
 | **Oben links** | **Schaltbild (Live-Pfad)** | Dynamisches SVG (`viewBox="0 0 336 178"`) für `NOR`, `NAND` und `Gated SR` (`G-NAND` + gestrichelte `EN`-Leitung). Rückkopplungen verlaufen rein **orthogonal im 90°-Winkel** (`y=84` und `y=90`) außerhalb der Gatterblöcke; `Q=1`/`/Q=1` leuchten grün (`#22c55e`), `invalid == 1` färbt beide Rückkopplungspfade rot (`#ef4444`). |
-| **Oben rechts** | **Steuerung & Status** | Moduswahl (`NOR`, `NAND`, `Gated SR`), Race-Policy (`Q=0`, `Q=1`, `LFSR`), Eingangs-Toggles (`S`, `R`, `EN`), Experiment-Aktionen (`Race (11→00)`, `Prell-Demo S`, `Prell-Demo R`), `Zähler 0`, `Soft-Reset`, 5 Status-LEDs (`Q`, `/Q`, `INVALID`, `RACE`, `EN_EFF`), Prell-Badge und 3 Live-Zähler (`Wechsel`, `Invalid`, `Race`). |
+| **Oben rechts** | **Steuerung & Status** | Moduswahl (`NOR`, `NAND`, `Gated SR`), Race-Policy (`Q=0`, `Q=1`, `LFSR`), Eingangs-Toggles (`S`, `R`, `EN`), Experiment-Aktionen (`Race (11→00)` / `Race (00→11)` / `Race (EN 1→0)`, `Prell-Demo S`/`/S`, `Prell-Demo R`/`/R`), `Zähler 0`, `Soft-Reset`, 5 Status-LEDs (`Q`, `/Q`, `INVALID`, `RACE`, `EN_EFF`), Prell-Badge und 3 Live-Zähler (`Wechsel`, `Invalid`, `Race`). |
 | **Unten links** | **Klickbare Wahrheitstabelle** | Passt Spalten (`S`/`R`, `/S`/`/R` oder `EN`/`S`/`R`) und aktive Zeilenmarkierung automatisch an den Modus an. Ein Klick auf eine Zeile sendet direkt `POST /api/inputs`. |
 | **Unten rechts** | **Digital-Waveform** | HiDPI-`<canvas>` (`devicePixelRatio`) mit `ResizeObserver`, `140` Ringpuffer-Samples über 7 Spuren (`EN`, `S`, `R`, `Q`, `/Q`, `INV`, `RACE`) und `Hold Freeze`-Umschalter zum Einfrieren für Detailanalysen. |
 
 ## Interaktion: Race-Experiment aus dem Browser
 
-Da sich im Browser `S` und `R` manuell nicht garantiert im selben 10-ns-FPGA-Takt umschalten lassen, führt der Button **`Race (11→00)`** eine zweistufige Sequenz aus:
+Da sich im Browser mehrere Eingänge manuell nicht garantiert im selben 10-ns-FPGA-Takt umschalten lassen, führt der Race-Button je nach Modus eine atomar getaktete Sequenz aus:
 
-1. `POST /api/inputs` versetzt das Latch in den verbotenen Zustand des aktiven Modus (`s=0, r=0` bei NAND, sonst `s=1, r=1` mit `en=1`).
-2. `POST /api/ctrl` mit `{"sim_release": 1}` setzt in `axi_sr_latch.v` beide Eingänge innerhalb eines einzigen 100-MHz-Taktes auf den Haltepegel zurück und triggert die Hardware-Race-Detektion.
+- **NOR (`Race (11→00)`) & NAND (`Race (00→11)`):**
+  1. `POST /api/inputs` versetzt das Latch in den verbotenen Zustand (`s=0, r=0` bei NAND, sonst `s=1, r=1`).
+  2. `POST /api/ctrl` mit `{"sim_release": 1}` setzt in `axi_sr_latch.v` beide Eingänge innerhalb eines einzigen 100-MHz-Taktes auf den Haltepegel zurück und triggert die Hardware-Race-Detektion.
+- **Gated SR (`Race (EN 1→0)`):**
+  1. `POST /api/inputs` mit `{"s": 1, "r": 1, "en": 1}` aktiviert beide Gated-NAND-Zweige gleichzeitig (`INVALID`).
+  2. `POST /api/inputs` mit `{"en": 0}` sperrt beide Eingänge gleichzeitig über das `EN`-Gate und löst `RACE` aus.
+  3. `POST /api/inputs` mit `{"s": 0, "r": 0}` setzt die Dateneingänge bei gesperrtem Gate (`EN=0`) zurück, sodass `Q`, `/Q` und `RACE=1` erhalten bleiben, ein späteres Einschalten von `EN: 1` aber sauber in `HOLD` statt erneut in `INVALID` wechselt.
 
 
 ## Live-Screenshots (`docs/images/`)
