@@ -87,6 +87,7 @@ finally:
 # 4. JS-Regressionstest
 js = Path("sw/web_ui/app.js").read_text(encoding="utf-8")
 assert "state.history[i].mode" in js and "leftPad + i * stepX" in js
+assert js.index("const stepX =") < js.index("channels.forEach")
 assert "history[i].mode" not in js.replace("state.history[i].mode", "")
 print("SW/UI TEST SUMMARY: ALL CHECKS PASSED")
 PY

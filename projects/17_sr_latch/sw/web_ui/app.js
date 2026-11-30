@@ -169,6 +169,7 @@ function drawWaveform() {
 
   const leftPad = 38;
   const plotW = Math.max(20, w - leftPad - 8);
+  const stepX = plotW / Math.max(1, state.maxSamples - 1);
   const laneH = h / channels.length;
   const samples = state.history;
 
@@ -189,7 +190,6 @@ function drawWaveform() {
       ctx.strokeStyle = ch.color;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      const stepX = plotW / Math.max(1, state.maxSamples - 1);
       samples.forEach((pt, i) => {
         const val = pt[ch.key] ? 1 : 0;
         const yHigh = y0 + 5;
@@ -211,17 +211,27 @@ function drawWaveform() {
   const MODE_TAGS = ["NOR", "NAND", "GATED"];
   const mN = state.history.length;
   if (mN > 1) {
-    ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = "#f59e0b"; ctx.fillStyle = "#f59e0b";
-    ctx.lineWidth = 1; ctx.font = "10px monospace";
-    for (let i = 1; i < mN; i++) {
-      if (state.history[i].mode !== undefined && state.history[i - 1].mode !== undefined &&
-          state.history[i].mode !== state.history[i - 1].mode) {
-        const mx = leftPad + i * stepX;
-        ctx.beginPath(); ctx.moveTo(mx, 2); ctx.lineTo(mx, h - 2); ctx.stroke();
-        ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), 11);
+    ctx.save();
+    try {
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.fillStyle = "#f59e0b";
+      ctx.lineWidth = 1;
+      ctx.font = "10px monospace";
+      for (let i = 1; i < mN; i++) {
+        if (state.history[i].mode !== undefined && state.history[i - 1].mode !== undefined &&
+            state.history[i].mode !== state.history[i - 1].mode) {
+          const mx = leftPad + i * stepX;
+          ctx.beginPath();
+          ctx.moveTo(mx, 2);
+          ctx.lineTo(mx, h - 2);
+          ctx.stroke();
+          ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), 11);
+        }
       }
+    } finally {
+      ctx.restore();
     }
-    ctx.restore();
   }
 }
 
