@@ -1,5 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# RTL_CHECKSUM_GUARD
+check_rtl_version_guard() {
+  case " $* " in *" --sw-only "*) return 0 ;; esac
+  python3 - "$PROJ_DIR" "$1" <<'PY'
+import glob, hashlib, pathlib, sys
+root, mode = pathlib.Path(sys.argv[1]), sys.argv[2]
+ver = dict(l.split("=", 1) for l in (root / "VERSION").read_text().splitlines() if "=" in l)
+hw = (int(ver["HW_PROJ"]), int(ver["HW_MAJOR"]), int(ver["HW_PATCH"]))
+h = hashlib.sha256()
+for f in sorted(glob.glob(str(root / "rtl/*.v"))):
+    pf = pathlib.Path(f); h.update(pf.name.encode()); h.update(pf.read_bytes())
+sha, sf = h.hexdigest(), root / ".rtl_sha256"
+if mode == "write" or not sf.exists():
+    sf.write_text(f"RTL_SHA256={sha}\nHW_VER={hw[0]}.{hw[1]}.{hw[2]}\n")
+    if mode == "check": print(f"INFO: RTL-Prüfsumme initialisiert ({sha[:12]} @ HW {hw[0]}.{hw[1]}.{hw[2]})")
+    sys.exit(0)
+prev = dict(l.split("=", 1) for l in sf.read_text().splitlines() if "=" in l)
+phw = tuple(int(x) for x in prev.get("HW_VER", "0.0.0").split("."))
+if sha != prev.get("RTL_SHA256") and hw[:2] == phw[:2] and hw[2] <= phw[2]:
+    print(f"FEHLER: rtl/*.v wurde geändert, aber HW_PATCH nicht erhöht (aktuell HW {hw[0]}.{hw[1]}.{hw[2]}).")
+    print("Bitte zuerst './scripts/bump_version.sh hw patch' ausführen.")
+    sys.exit(1)
+PY
+}
+check_rtl_version_guard check "$@"
+
 cd "$(dirname "$0")/.."
 
 SW_ONLY=0
@@ -39,3 +65,4 @@ else
 fi
 
 echo ">>> Build abgeschlossen."
+check_rtl_version_guard write "$@"

@@ -1,5 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# PRE_DEPLOY_TEST_GATE
+SKIP_TESTS=0
+_DEPLOY_ARGS=()
+for _arg in "$@"; do
+  [ "$_arg" = "--skip-tests" ] && SKIP_TESTS=1 || _DEPLOY_ARGS+=("$_arg")
+done
+set -- "${_DEPLOY_ARGS[@]}"
+if [ "$SKIP_TESTS" -eq 0 ]; then
+  echo ">>> Pre-Deploy-Check 1/2: ./scripts/sim.sh ..."
+  "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sim.sh" || { echo "FEHLER: sim.sh fehlgeschlagen – Deploy abgebrochen."; exit 1; }
+  echo ">>> Pre-Deploy-Check 2/2: ./scripts/test_sw.sh ..."
+  "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test_sw.sh" || { echo "FEHLER: test_sw.sh fehlgeschlagen – Deploy abgebrochen."; exit 1; }
+fi
+
 cd "$(dirname "$0")/.."
 
 NO_FPGA=0
