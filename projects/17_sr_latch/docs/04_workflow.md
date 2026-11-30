@@ -112,4 +112,4 @@ Mit `./scripts/make_screenshots.sh` (Playwright + Headless-Chromium in eigener `
 
 ### Aktueller Stand (`HW 0x17020000` / `SW v1.1.0`)
 
-- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind synthetisiert, auf `192.168.50.2` deployt und durch `./scripts/test_sw.sh` sowie `./scripts/make_screenshots.sh` (Bilder `01`–`05`) verifiziert.
+- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind synthetisiert, auf `192.168.50.2` deployt; Live-Screenshots (`01`–`05`) werden mit `./scripts/make_screenshots.sh --live` direkt vom Board erfasst.

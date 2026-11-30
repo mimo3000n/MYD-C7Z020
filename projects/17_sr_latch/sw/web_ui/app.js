@@ -17,28 +17,83 @@ const $ = (id) => document.getElementById(id);
 const bitCol = (v, warn = false) => (warn ? "#f59e0b" : (v ? "#22c55e" : "#64748b"));
 
 function renderSvg(d) {
-  const isNand = d.mode === 1, isDlatch = d.mode === 3;
-  const sSig = d.s_eff ?? d.s, rSig = d.r_eff ?? d.r, enSig = d.en_eff ?? d.en;
+  const isNand = d.mode === 1, isGated = d.mode === 2, isDlatch = d.mode === 3;
+  const sSig = (d.s_eff ?? d.s) ? 1 : 0;
+  const rSig = (d.r_eff ?? d.r) ? 1 : 0;
+  const enSig = (d.en_eff ?? d.en) ? 1 : 0;
+  const qVal = d.q ? 1 : 0;
+  const qnVal = d.q_n ? 1 : 0;
   const sLbl = isNand ? `/S=${sSig}` : (isDlatch ? `D=${sSig}` : `S=${sSig}`);
   const rLbl = isNand ? `/R=${rSig}` : `R=${rSig}`;
   const invLbl = isNand ? "(1,1)" : "(0,0)";
-  const qCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(d.q));
-  const qnCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(d.q_n));
-  const gate1 = isDlatch ? `<rect x="112" y="42" width="44" height="24" rx="5" fill="#182230" stroke="#38bdf8" stroke-width="1.5"/>
-    <text x="134" y="58" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">NOT</text>`
-    : `<rect x="112" y="42" width="44" height="24" rx="5" fill="#182230" stroke="${bitCol(enSig)}" stroke-width="1.5"/>
-    <text x="134" y="58" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">${isNand ? "NAND" : "AND"}</text>`;
-  const gate2 = isDlatch
-    ? `<rect x="112" y="128" width="44" height="24" rx="5" fill="#182230" stroke="#38bdf8" stroke-width="1.5"/>
-       <text x="134" y="144" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">NOT</text>`
-    : `<rect x="112" y="128" width="44" height="24" rx="5" fill="#182230" stroke="${bitCol(enSig)}" stroke-width="1.5"/>
-       <text x="134" y="144" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">${isNand ? "NAND" : "AND"}</text>`;
-  const rRow = isDlatch ? "" : `<text x="18" y="144" fill="${bitCol(rSig)}" font-size="12" font-weight="700">${rLbl}</text>
-    <line x1="62" y1="140" x2="112" y2="140" stroke="${bitCol(rSig)}" stroke-width="2.5"/>`;
-  const enRow = (d.mode === 2 || isDlatch)
-    ? `<text x="18" y="96" fill="${bitCol(enSig)}" font-size="12" font-weight="700">EN=${enSig}</text>
-       <path d="M 62 92 L 88 92 L 88 58 L 112 58 M 88 92 L 88 144 L 112 144" fill="none" stroke="${bitCol(enSig)}" stroke-width="2"/>` : "";
-  $("svg-container").innerHTML = `<svg viewBox="0 0 380 190" xmlns="http://www.w3.org/2000/svg"> <text x="18" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text> <line x1="62" y1="54" x2="112" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.5"/> ${rRow}${enRow} <rect x="184" y="38" width="76" height="36" rx="6" fill="#182230" stroke="${qCol}" stroke-width="2"/> <text x="222" y="60" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="700">${isNand ? "NAND" : "NOR"} A</text> <rect x="184" y="116" width="76" height="36" rx="6" fill="#182230" stroke="${qnCol}" stroke-width="2"/> <text x="222" y="138" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="700">${isNand ? "NAND" : "NOR"} B</text> ${gate1}${gate2} <line x1="156" y1="54" x2="184" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.5"/> <line x1="156" y1="140" x2="184" y2="140" stroke="${bitCol(isDlatch ? (1 - sSig) : rSig)}" stroke-width="2.5"/> <line x1="260" y1="56" x2="326" y2="56" stroke="${qCol}" stroke-width="2.5"/> <text x="332" y="60" fill="${qCol}" font-size="12" font-weight="700">Q=${d.q}</text> <line x1="260" y1="134" x2="326" y2="134" stroke="${qnCol}" stroke-width="2.5"/> <text x="332" y="138" fill="${qnCol}" font-size="12" font-weight="700">/Q=${d.q_n}</text> <path d="M 278 56 L 292 56 L 292 100 L 172 124 L 172 130 L 184 130" fill="none" stroke="${qCol}" stroke-width="1.6" stroke-dasharray="4 2"/> <path d="M 278 134 L 292 134 L 292 90 L 172 66 L 172 62 L 184 62" fill="none" stroke="${qnCol}" stroke-width="1.6" stroke-dasharray="4 2"/> <text x="190" y="176" text-anchor="middle" fill="${d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : "#8fa2b8")}" font-size="11">${d.invalid ? `INVALID ${invLbl}` : (d.race_flag ? `RACE (${d.race_policy_name})` : `Op: ${d.last_op_name}`)}</text>
+  const qCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(qVal));
+  const qnCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(qnVal));
+  const topGateName = isNand ? "NAND A" : (isGated ? "NAND A" : "NOR A");
+  const botGateName = isNand ? "NAND B" : (isGated ? "NAND B" : "NOR B");
+
+  let leftStage = "";
+  if (isDlatch) {
+    const dToA = sSig & enSig ? 1 : 0;
+    const dToB = ((1 - sSig) & enSig) ? 1 : 0;
+    leftStage = `
+      <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
+      <line x1="60" y1="54" x2="96" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <line x1="96" y1="54" x2="96" y2="140" stroke="${bitCol(sSig)}" stroke-width="2"/>
+      <line x1="96" y1="140" x2="112" y2="140" stroke="${bitCol(sSig)}" stroke-width="2"/>
+      <rect x="112" y="128" width="32" height="24" rx="4" fill="#182230" stroke="${bitCol(1 - sSig)}" stroke-width="1.5"/>
+      <text x="128" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NOT</text>
+      <text x="16" y="96" fill="${bitCol(enSig)}" font-size="12" font-weight="700">EN=${enSig}</text>
+      <path d="M 60 92 L 150 92 L 150 62 L 158 62 M 150 92 L 150 132 L 158 132" fill="none" stroke="${bitCol(enSig)}" stroke-width="1.8"/>
+      <line x1="96" y1="54" x2="158" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <rect x="158" y="42" width="34" height="24" rx="4" fill="#182230" stroke="${bitCol(dToA)}" stroke-width="1.5"/>
+      <text x="175" y="58" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">AND</text>
+      <line x1="144" y1="140" x2="158" y2="140" stroke="${bitCol(1 - sSig)}" stroke-width="2"/>
+      <rect x="158" y="128" width="34" height="24" rx="4" fill="#182230" stroke="${bitCol(dToB)}" stroke-width="1.5"/>
+      <text x="175" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">AND</text>
+      <line x1="192" y1="54" x2="206" y2="54" stroke="${bitCol(dToA)}" stroke-width="2.2"/>
+      <line x1="192" y1="140" x2="206" y2="140" stroke="${bitCol(dToB)}" stroke-width="2.2"/>
+    `;
+  } else if (isGated) {
+    const gA = sSig & enSig ? 1 : 0;
+    const gB = rSig & enSig ? 1 : 0;
+    leftStage = `
+      <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
+      <line x1="60" y1="54" x2="158" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <rect x="158" y="42" width="36" height="24" rx="4" fill="#182230" stroke="${bitCol(gA)}" stroke-width="1.5"/>
+      <text x="176" y="58" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NAND</text>
+      <text x="16" y="144" fill="${bitCol(rSig)}" font-size="12" font-weight="700">${rLbl}</text>
+      <line x1="60" y1="140" x2="158" y2="140" stroke="${bitCol(rSig)}" stroke-width="2.2"/>
+      <rect x="158" y="128" width="36" height="24" rx="4" fill="#182230" stroke="${bitCol(gB)}" stroke-width="1.5"/>
+      <text x="176" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NAND</text>
+      <text x="16" y="96" fill="${bitCol(enSig)}" font-size="12" font-weight="700">EN=${enSig}</text>
+      <path d="M 60 92 L 146 92 L 146 62 L 158 62 M 146 92 L 146 132 L 158 132" fill="none" stroke="${bitCol(enSig)}" stroke-width="1.8"/>
+      <line x1="194" y1="54" x2="206" y2="54" stroke="${bitCol(gA)}" stroke-width="2.2"/>
+      <line x1="194" y1="140" x2="206" y2="140" stroke="${bitCol(gB)}" stroke-width="2.2"/>
+    `;
+  } else {
+    const topIn = isNand ? sSig : rSig;
+    const botIn = isNand ? rSig : sSig;
+    leftStage = `
+      <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
+      <path d="M 60 54 L ${isNand ? 206 : 114} 54 ${isNand ? "" : "L 114 140 L 206 140"}" fill="none" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <text x="16" y="144" fill="${bitCol(rSig)}" font-size="12" font-weight="700">${rLbl}</text>
+      <path d="M 60 140 L ${isNand ? 206 : 102} 140 ${isNand ? "" : "L 102 54 L 206 54"}" fill="none" stroke="${bitCol(rSig)}" stroke-width="2.2"/>
+    `;
+  }
+
+  $("svg-container").innerHTML = `<svg viewBox="0 0 390 192" xmlns="http://www.w3.org/2000/svg">
+    ${leftStage}
+    <rect x="206" y="38" width="76" height="36" rx="6" fill="#182230" stroke="${qCol}" stroke-width="2"/>
+    <text x="244" y="60" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="700">${topGateName}</text>
+    <rect x="206" y="116" width="76" height="36" rx="6" fill="#182230" stroke="${qnCol}" stroke-width="2"/>
+    <text x="244" y="138" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="700">${botGateName}</text>
+    <line x1="282" y1="56" x2="342" y2="56" stroke="${qCol}" stroke-width="2.5"/>
+    <text x="348" y="60" fill="${qCol}" font-size="12" font-weight="700">Q=${qVal}</text>
+    <line x1="282" y1="134" x2="342" y2="134" stroke="${qnCol}" stroke-width="2.5"/>
+    <text x="348" y="138" fill="${qnCol}" font-size="12" font-weight="700">/Q=${qnVal}</text>
+    <path d="M 304 56 L 304 102 L 198 102 L 198 130 L 206 130" fill="none" stroke="${qCol}" stroke-width="1.6" stroke-dasharray="4 2"/>
+    <path d="M 316 134 L 316 88 L 194 88 L 194 62 L 206 62" fill="none" stroke="${qnCol}" stroke-width="1.6" stroke-dasharray="4 2"/>
+    <text x="195" y="178" text-anchor="middle" fill="${d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : "#8fa2b8")}" font-size="11">${d.invalid ? `INVALID ${invLbl}` : (d.race_flag ? `RACE (${d.race_policy_name})` : `Op: ${d.last_op_name}`)}</text>
   </svg>`;
 }
 
@@ -196,23 +251,53 @@ function drawEventTimeline() {
   if (!c || typeof c.getContext !== "function") return;
   const ctx = c.getContext("2d");
   if (!ctx) return;
-  const rect = c.parentElement ? c.parentElement.getBoundingClientRect() : { width: 520, height: 84 };
-  const w = Math.max(160, rect.width || 520), h = Math.max(64, rect.height || 84);
+  const rect = c.parentElement ? c.parentElement.getBoundingClientRect() : { width: 520, height: 112 };
+  const w = Math.max(160, rect.width || 520), h = Math.max(96, rect.height || 112);
   const dpr = window.devicePixelRatio || 1;
   c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const latestUs = state.events.length ? state.events[state.events.length - 1].t_us : 0;
-  const startUs = Math.max(0, latestUs - state.evtWindowUs / 1000);
-  const spanUs = Math.max(1, state.evtWindowUs / 1000);
+  const startUs = Math.max(0, latestUs - state.evtWindowUs);
+  const spanUs = Math.max(1, state.evtWindowUs);
+  const plotLeft = 36, plotW = Math.max(40, w - plotLeft - 12);
+  const xOf = (t) => plotLeft + ((Math.max(startUs, Math.min(latestUs, t)) - startUs) / spanUs) * plotW;
+
   ctx.fillStyle = "#8fa2b8"; ctx.font = "10px monospace";
   ctx.fillText(`Fenster: ${(state.evtWindowUs / 1e6).toFixed(0)}s · ${state.events.length} Einträge`, 8, 12);
-  for (const ev of state.events) {
-    if (ev.t_us < startUs) continue;
-    const x = 10 + ((ev.t_us - startUs) / spanUs) * (w - 20);
+
+  const lanes = [
+    { lbl: "S/D", base: 34, col: "#38bdf8", val: (e) => (e.s ? 1 : 0) },
+    { lbl: "R",   base: 56, col: "#f59e0b", val: (e) => (e.mode === 3 ? 0 : (e.r ? 1 : 0)) },
+    { lbl: "Q",   base: 78, col: "#22c55e", val: (e) => (e.q ? 1 : 0) },
+  ];
+  const winEvs = state.events.filter((e) => e.t_us >= startUs);
+  for (const ln of lanes) {
+    ctx.fillStyle = ln.col;
+    ctx.fillText(ln.lbl, 8, ln.base - 2);
+    ctx.strokeStyle = "#243042"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(plotLeft, ln.base); ctx.lineTo(plotLeft + plotW, ln.base); ctx.stroke();
+    if (winEvs.length) {
+      ctx.strokeStyle = ln.col; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      let prevY = ln.base - (ln.val(winEvs[0]) ? 11 : 0);
+      ctx.moveTo(plotLeft, prevY);
+      for (const ev of winEvs) {
+        const x = xOf(ev.t_us);
+        const y = ln.base - (ln.val(ev) ? 11 : 0);
+        if (y !== prevY) { ctx.lineTo(x, prevY); prevY = y; }
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(plotLeft + plotW, prevY);
+      ctx.stroke();
+    }
+  }
+
+  for (const ev of winEvs) {
+    const x = xOf(ev.t_us);
     ctx.strokeStyle = OP_COLORS[ev.op] || "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, h - 10); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, h - 8); ctx.stroke();
   }
 }
 
