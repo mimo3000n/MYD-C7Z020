@@ -55,6 +55,27 @@ assert (regs[mod.REG_CTRL] & 0x3) == 1 and (regs[mod.REG_CTRL] & 0x10) == 0, hex
 restarted.write_inputs({"s": 0})  # /S=0 klicken -> /R=1 muss aus HW erhalten bleiben!
 assert regs[mod.REG_INPUTS] == 0x6, hex(regs[mod.REG_INPUTS])
 
+
+# 2b. Event-Log 32-Bit-Wraparound-Test (0xFFFFFF00 -> 0x00000100 = +5.12 us)
+wrap_hw = mod.SrLatchHw(mock=True, start_poller=False)
+wrap_hw._push_ring_event(0xFFFFFF00, (1 << 16) | (2 << 6) | 0x1, 0xFFFFFF80)
+wrap_hw._push_ring_event(0x00000100, (2 << 16) | (3 << 6) | 0x2, 0x00000120)
+evs = wrap_hw.read_events(since_id=0)["events"]
+assert len(evs) == 2 and abs(evs[1]["dt_us"] - 5.12) < 0.01, evs
+wrap_hw.close()
+
+# 2c. FakeBoardHw inkl. FIFO-Drain (TS -> DATA -> POP)
+class FakeFifoHw(mod.SrLatchHw):
+    def __init__(self, r):
+        super().__init__(mock=True, start_poller=False); self.mock = False; self.r = r; self.popped = 0
+    def _rd32(self, off): return self.r.get(off, 0)
+    def _wr32(self, off, val):
+        if off == mod.REG_EVT_CTRL and (val & 1): self.popped += 1; self.r[mod.REG_EVT_STATUS] &= ~0x7F
+fh = FakeFifoHw({mod.REG_EVT_STATUS: 0x00028001, mod.REG_EVT_TS: 1000, mod.REG_EVT_DATA: (5<<16)|(2<<6)|1, mod.REG_TIME_NOW: 1050})
+f_res = fh.read_events()
+assert fh.popped == 1 and f_res["events"][0]["op"] == "SET" and f_res["overflow"] == 1 and f_res["dropped"] == 2, f_res
+fh.close()
+
 # 3. HTTP-API-Integrationstest gegen sr_latch_web.py --mock
 proc = subprocess.Popen([sys.executable, "sw/sr_latch_web.py", "--mock", "--port", "18080"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -80,6 +101,15 @@ try:
     post("/api/inputs", {"s": 1, "r": 1, "en": 1})
     res = post("/api/ctrl", {"sim_release": 1})
     assert res["race_flag"] == 1 and res["race_cnt"] == 1, res
+
+    post("/api/ctrl", {"mode": 3, "clear_events": 1})
+    d1 = post("/api/inputs", {"d": 1, "en": 1})
+    assert d1["mode"] == 3 and d1["mode_name"] == "DLATCH" and d1["q"] == 1 and d1["invalid"] == 0, d1
+    d0 = post("/api/inputs", {"d": 0, "en": 0})
+    assert d0["q"] == 1 and d0["last_op_name"] == "LOCKED", d0
+    with urllib.request.urlopen("http://127.0.0.1:18080/api/events?since=0&limit=500", timeout=1.0) as r:
+        evp = json.loads(r.read())
+        assert len(evp["events"]) >= 2 and "t_us" in evp["events"][-1], evp
 finally:
     proc.terminate()
     proc.wait(timeout=3)

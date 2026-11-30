@@ -50,6 +50,14 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 - Nutzt `aw_en` zur sauberen Synchronisierung von Write-Address- und Write-Data-Handshake (`slv_reg_wren = axi_wready && S_AXI_WVALID && axi_awready && S_AXI_AWVALID`).
 - Unterstützt byte-selektives Schreiben über `S_AXI_WSTRB[0]` und antwortet mit `BRESP = 2'b00` (`OKAY`) sowie `RRESP = 2'b00`.
 
+### Register-Map (`0x43C00000`, erweitert auf `0x00`–`0x30` in `0x17020000`)
+
+- `0x20` `EVT_STATUS`: FIFO-Füllstand, `OVERFLOW`-Flag und `DROPPED`-Zähler.
+- `0x24` `EVT_TS`: 32-Bit-Zeitstempel des Kopf-Eintrags (nicht-destruktiv).
+- `0x28` `EVT_DATA`: Gepackte Ereignisdaten (`op`, `mode`, `s/d`, `r`, `en`, `q`, `q_n`, `invalid`, `race_flag`).
+- `0x2C` `EVT_CTRL`: Bit 0 = `POP` (Kopf-Eintrag entnehmen), Bit 1 = `CLR_LOG`.
+- `0x30` `TIME_NOW`: Aktueller 32-Bit-100-MHz-Freilaufzähler.
+
 ### Register-Map (`0x43C00000`)
 
 | Offset | Wortindex | Register | Zugriff | Belegung |
@@ -73,3 +81,7 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 - Instanziiert `axi_sr_latch` mit `SIM_MODE = 1` und 100-MHz-Takt (`always #5 aclk = ~aclk`) und schreibt eine VCD-Datei nach `build/tb_sr_latch.vcd`.
 - Kommuniziert ausschließlich über die Tasks `axi_write` und `axi_read` wie das echte PS7-Interface.
 - Deckt Versions- und Timestamp-Prüfung (`` `SR_LATCH_HW_VERSION `` + `0x1C`), Reset, NOR (`SET`/`HOLD`/`RESET`/`INVALID`), alle drei Race-Policies (`Q0`, `Q1`, `LFSR`), NAND (`Active-Low` + `00 -> 11` Race), Gated-SR (`EN=0` Sperre + `EN 1 -> 0` Race aus `INVALID`), Prell-Demo auf `S` und `R` (inkl. Prüfung, dass `s_eff` prellt während `Q` exakt einmal kippt) sowie `clear_cnt` mit **33 automatisierten Checks** ab.
+
+## Modul 3: `rtl/evt_log.v`
+
+Ereignis-FIFO in verteiltem LUTRAM (64 Tiefe) gekoppelt an den 100-MHz-Tickzähler. Jeder relevante Zustands- oder Ereigniswechsel wird mit 32-Bit-Timestamp abgelegt; das Auslesen erfolgt nicht-destruktiv (`EVT_TS` und `EVT_DATA` lesen, erst `EVT_CTRL[0]` poppt den Eintrag).

@@ -3,13 +3,13 @@
 
 module tb_sr_latch;
 
-    localparam [4:0] REG_CTRL        = 5'h00;
-    localparam [4:0] REG_INPUTS      = 5'h04;
-    localparam [4:0] REG_STATUS      = 5'h08;
-    localparam [4:0] REG_CHANGE_CNT  = 5'h0C;
-    localparam [4:0] REG_INVALID_CNT = 5'h10;
-    localparam [4:0] REG_RACE_CNT    = 5'h14;
-    localparam [4:0] REG_VERSION     = 5'h18;
+    localparam [5:0] REG_CTRL        = 6'h00;
+    localparam [5:0] REG_INPUTS      = 6'h04;
+    localparam [5:0] REG_STATUS      = 6'h08;
+    localparam [5:0] REG_CHANGE_CNT  = 6'h0C;
+    localparam [5:0] REG_INVALID_CNT = 6'h10;
+    localparam [5:0] REG_RACE_CNT    = 6'h14;
+    localparam [5:0] REG_VERSION     = 6'h18;
 
     localparam [2:0] OP_INIT    = 3'd0;
     localparam [2:0] OP_HOLD    = 3'd1;
@@ -22,7 +22,7 @@ module tb_sr_latch;
     reg         aclk    = 1'b0;
     reg         aresetn = 1'b0;
 
-    reg  [4:0]  awaddr  = 5'd0;
+    reg  [5:0]  awaddr  = 6'd0;
     reg         awvalid = 1'b0;
     wire        awready;
     reg  [31:0] wdata   = 32'd0;
@@ -33,7 +33,7 @@ module tb_sr_latch;
     wire        bvalid;
     reg         bready  = 1'b0;
 
-    reg  [4:0]  araddr  = 5'd0;
+    reg  [5:0]  araddr  = 6'd0;
     reg         arvalid = 1'b0;
     wire        arready;
     wire [31:0] rdata;
@@ -45,7 +45,7 @@ module tb_sr_latch;
 
     axi_sr_latch #(
         .C_S_AXI_DATA_WIDTH (32),
-        .C_S_AXI_ADDR_WIDTH (5),
+        .C_S_AXI_ADDR_WIDTH (6),
         .SIM_MODE           (1)
     ) dut (
         .S_AXI_ACLK    (aclk),
@@ -73,13 +73,13 @@ module tb_sr_latch;
 
     integer pass_cnt = 0;
     integer fail_cnt = 0;
-    reg [31:0] rd;
+    reg [31:0] rd, t0, t1, t2, d1, d2;
     reg [31:0] cnt_before;
     integer    k;
     integer    saw_bounce_low;
     integer    q_dropped;
 
-    task axi_write(input [4:0] addr, input [31:0] data);
+    task axi_write(input [5:0] addr, input [31:0] data);
         begin
             @(posedge aclk);
             awaddr  <= addr;
@@ -98,7 +98,7 @@ module tb_sr_latch;
         end
     endtask
 
-    task axi_read(input [4:0] addr, output [31:0] data);
+    task axi_read(input [5:0] addr, output [31:0] data);
         begin
             @(posedge aclk);
             araddr  <= addr;
@@ -138,7 +138,7 @@ module tb_sr_latch;
         // 1. Version & Reset-Zustand
         axi_read(REG_VERSION, rd);
         check(rd == `SR_LATCH_HW_VERSION, "REG_VERSION == SR_LATCH_HW_VERSION");
-        axi_read(5'h1C, rd);
+        axi_read(6'h1C, rd);
         check(rd == {5'd30, 4'd11, 6'd26, 5'd12, 6'd34, 6'd56}, "REG_BUILD_TS == SIM fallback");
 
         axi_read(REG_STATUS, rd);
@@ -294,25 +294,87 @@ module tb_sr_latch;
 
 
         // Regressionstest: Atomarer Moduswechsel ohne Phantom-INVALID / Phantom-RACE
-        axi_write(5'h00, 32'h0000_0030);
+        axi_write(6'h00, 32'h0000_0030);
         @(posedge aclk); @(posedge aclk);
-        axi_write(5'h00, 32'h0000_0001); // NOR -> NAND
+        axi_write(6'h00, 32'h0000_0001); // NOR -> NAND
         @(posedge aclk); @(posedge aclk);
-        axi_read(5'h08, rd);
+        axi_read(6'h08, rd);
         check(rd[0]===0 && rd[1]===1 && rd[3]===0 && rd[8:6]===3'd0 && rd[12]===1 && rd[13]===1, "NOR->NAND: INIT + 11");
-        axi_read(5'h10, rd);
+        axi_read(6'h10, rd);
         check(rd == 32'd0, "NOR->NAND: invalid_cnt == 0");
-        axi_write(5'h00, 32'h0000_0000); // NAND -> NOR
+        axi_write(6'h00, 32'h0000_0000); // NAND -> NOR
         @(posedge aclk); @(posedge aclk);
-        axi_read(5'h14, rd);
+        axi_read(6'h14, rd);
         check(rd == 32'd0, "NAND->NOR: race_cnt == 0");
-        axi_write(5'h00, 32'h0000_0001); @(posedge aclk);
-        axi_write(5'h04, 32'h0000_0004); @(posedge aclk); @(posedge aclk); // NAND INVALID
-        axi_write(5'h00, 32'h0000_0000); @(posedge aclk); @(posedge aclk); // -> NOR
-        axi_read(5'h14, rd);
+        axi_write(6'h00, 32'h0000_0001); @(posedge aclk);
+        axi_write(6'h04, 32'h0000_0004); @(posedge aclk); @(posedge aclk); // NAND INVALID
+        axi_write(6'h00, 32'h0000_0000); @(posedge aclk); @(posedge aclk); // -> NOR
+        axi_read(6'h14, rd);
         check(rd == 32'd0, "NAND INVALID->NOR: race_cnt == 0");
         $display("========================================");
-        $display("TB SUMMARY: %0d PASSED, %0d FAILED", pass_cnt, fail_cnt);
+        
+    
+    // --- D-Latch Tests (Modus 3) ---
+    axi_write(6'h00, 32'h0000_0023); // mode=3 (DLATCH) + clear_cnt
+    axi_read(6'h08, rd);
+    check(rd[0] == 1'b0 && rd[14] == 1'b1 && rd[10:9] == 2'd3 && (rd[8:6] == 3'd0 || rd[8:6] == 3'd3), "DLATCH: Mode=3, Q=0, EN=1");
+    axi_write(6'h04, 32'h0000_0007); // EN=1, D=1, R=1 (R ignoriert)
+    axi_read(6'h08, rd);
+    check(rd[0] == 1'b1 && rd[1] == 1'b0 && rd[8:6] == 3'd2, "DLATCH: EN=1, D=1 -> Q=1, SET");
+    axi_write(6'h04, 32'h0000_0004); // EN=1, D=0
+    axi_read(6'h08, rd);
+    check(rd[0] == 1'b0 && rd[8:6] == 3'd3, "DLATCH: EN=1, D=0 -> Q=0, RESET");
+    axi_write(6'h04, 32'h0000_0001); // EN=0, D=1 -> LOCKED
+    axi_read(6'h08, rd);
+    check(rd[0] == 1'b0 && rd[8:6] == 3'd6, "DLATCH: EN=0, D=1 -> Q=0 gehalten, LOCKED");
+    axi_read(6'h10, rd); check(rd == 32'd0, "DLATCH: invalid_cnt bleibt 0");
+    axi_read(6'h14, rd); check(rd == 32'd0, "DLATCH: race_cnt bleibt 0");
+    axi_write(6'h00, 32'h0000_0023); // clear_cnt, mode=3
+    axi_write(6'h04, 32'h0000_0004); // EN=1, D=0, bounce_target=0 (D)
+    axi_write(6'h00, 32'h0000_0083); // bounce_trig=1
+    repeat (40) @(posedge aclk);
+    axi_read(6'h0C, rd);
+    check(rd >= 32'd4, "DLATCH: Prell-Demo auf D laesst Q mehrfach kippen");
+    // DLATCH_TESTS_DONE
+
+    // --- Event-Log Tests (E: 0x20..0x30) ---
+    axi_write(6'h2C, 32'h0000_0002); // clear FIFO
+    axi_read(6'h20, rd);
+    check(rd == 32'd0, "EVTLOG: FIFO nach Clear/Reset leer");
+    axi_read(6'h30, rd); t0 = rd;
+    repeat (5) @(posedge aclk);
+    axi_read(6'h30, rd);
+    check(rd > t0, "EVTLOG: REG_TIME_NOW laeuft hoch");
+    axi_write(6'h00, 32'h0000_0000); // NOR
+    repeat (2) @(posedge aclk);
+    axi_write(6'h2C, 32'h0000_0002); // clear
+    axi_write(6'h04, 32'h0000_0001); // SET (S=1)
+    axi_read(6'h20, rd);
+    check(rd[6:0] == 7'd1, "EVTLOG: SET erzeugt 1 Eintrag");
+    axi_read(6'h24, t1); axi_read(6'h28, d1); axi_read(6'h28, rd);
+    check(d1 == rd && d1[0] == 1'b1 && d1[8:6] == 3'd2, "EVTLOG: Nicht-destruktives Lesen & SET-Bits");
+    axi_write(6'h2C, 32'h0000_0001); // POP
+    axi_read(6'h20, rd);
+    check(rd[6:0] == 7'd0, "EVTLOG: POP entfernt aeltesten Eintrag");
+    axi_write(6'h04, 32'h0000_0002); // RESET
+    axi_write(6'h04, 32'h0000_0003); // INVALID
+    axi_write(6'h00, 32'h0000_0040); // sim_release -> RACE
+    axi_read(6'h20, rd);
+    check(rd[6:0] >= 7'd3, "EVTLOG: Folge RESET->INVALID->RACE aufgezeichnet");
+    axi_read(6'h24, t0); axi_write(6'h2C, 32'h0000_0001);
+    axi_read(6'h24, t1); axi_read(6'h28, d1); axi_write(6'h2C, 32'h0000_0001);
+    axi_read(6'h24, t2); axi_read(6'h28, d2); axi_write(6'h2C, 32'h0000_0001);
+    check(d1[8:6] == 3'd4 && d2[8:6] == 3'd5 && (t2 > t1), "EVTLOG: INVALID->RACE Reihenfolge & Zeitstempel");
+    axi_write(6'h2C, 32'h0000_0002); // clear
+    for (k = 0; k < 70; k = k + 1) axi_write(6'h04, (k[0] ? 32'h0000_0001 : 32'h0000_0002));
+    axi_read(6'h20, rd);
+    check(rd[6:0] == 7'd64 && rd[15] == 1'b1 && rd[31:16] > 16'd0, "EVTLOG: Overflow bei >64 Eintraegen");
+    axi_write(6'h2C, 32'h0000_0002);
+    axi_read(6'h20, rd);
+    check(rd == 32'd0, "EVTLOG: Clear setzt count/overflow/dropped zurueck");
+    // EVTLOG_TESTS_DONE
+
+    $display("TB SUMMARY: %0d PASSED, %0d FAILED", pass_cnt, fail_cnt);
         $display("========================================");
         if (fail_cnt != 0)
             $fatal(1, "Simulation failed!");

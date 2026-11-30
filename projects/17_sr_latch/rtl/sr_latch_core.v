@@ -54,11 +54,12 @@ module sr_latch_core #(
     reg [23:0] b_div_cnt;
 
     wire b_bit = BOUNCE_PATTERN[b_idx];
-    wire is_nand  = (mode == 2'd1);
-    wire is_gated = (mode == 2'd2);
+    wire is_nand   = (mode == 2'd1);
+    wire is_gated  = (mode == 2'd2);
+    wire is_dlatch = (mode == 2'd3);
 
     assign bounce_active = b_active;
-    assign en_eff        = is_gated ? en_in : 1'b1;
+    assign en_eff        = (is_gated || is_dlatch) ? en_in : 1'b1;
 
     // Effektive Eingaenge inkl. optionalem Prellburst
     assign s_eff = b_active
@@ -70,16 +71,16 @@ module sr_latch_core #(
         : r_in;
 
     // Normierte interne Anforderungssignale
-    wire gate_en = is_gated ? en_in : 1'b1;
-    wire set_req = is_nand  ? ~s_eff : (gate_en & s_eff);
-    wire rst_req = is_nand  ? ~r_eff : (gate_en & r_eff);
+    wire gate_en = (is_gated || is_dlatch) ? en_in : 1'b1;
+    wire set_req = is_nand ? ~s_eff : (gate_en & s_eff);
+    wire rst_req = is_nand ? ~r_eff : (gate_en & (is_dlatch ? ~s_eff : r_eff));
 
     // Aufloesung nach Race-Condition
     wire race_q_next = (race_policy == 2'd1) ? 1'b1 :
                        (race_policy == 2'd2) ? lfsr[0] : 1'b0;
 
     // Verbotener Ausgangspegel: NOR -> (0,0), NAND & 4-NAND Gated SR -> (1,1)
-    wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
+    wire inv_out_level = (is_nand || (is_gated || is_dlatch)) ? 1'b1 : 1'b0;
 
     always @(posedge clk) begin
         if (!rst_n) begin

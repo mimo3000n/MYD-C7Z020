@@ -109,3 +109,7 @@ Mit `./scripts/make_screenshots.sh` (Playwright + Headless-Chromium in eigener `
 - **Pre-Deploy-Gate (`scripts/deploy.sh`):** Führt vor dem Board-Transfer zwingend `./scripts/sim.sh` und `./scripts/test_sw.sh` aus (`--skip-tests` als Notfall-Override).
 - **GitHub Actions (`.github/workflows/17_sr_latch_ci.yml`):** Prüft `sim.sh`, `test_sw.sh` und `make_screenshots.sh --mock` automatisiert bei Änderungen unter `projects/17_sr_latch/`.
 
+
+### Aktueller Stand (`HW 0x17020000` / `SW v1.1.0`)
+
+- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind synthetisiert, auf `192.168.50.2` deployt und durch `./scripts/test_sw.sh` sowie `./scripts/make_screenshots.sh` (Bilder `01`–`05`) verifiziert.

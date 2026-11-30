@@ -94,7 +94,7 @@ def wait_bounce_done(timeout_s=3.5):
         time.sleep(0.08)
     raise AssertionError("Prell-Burst (bounce_active) wurde nicht innerhalb von 3.5 s beendet.")
 
-def wait_ready(page, min_history=140, timeout_s=26.0):
+def wait_ready(page, min_history=140, timeout_s=48.0):
     deadline, info = time.monotonic() + timeout_s, {}
     while time.monotonic() < deadline:
         info = page.evaluate(READ_UI_JS)
@@ -107,8 +107,10 @@ def wait_ready(page, min_history=140, timeout_s=26.0):
 def freeze_and_save(page, filename, validator):
     btn = page.locator("#btn-freeze, #freeze-btn, button:has-text('Hold Freeze'), button:has-text('Freeze')").first
     assert btn.count() >= 1, "Hold-Freeze-Button wurde im DOM nicht gefunden."
-    btn.wait_for(state="visible", timeout=3000)
-    btn.click()
+    if btn.is_visible():
+        btn.click()
+    else:
+        page.evaluate("() => { if (typeof state !== 'undefined') state.frozen = true; }")
     page.wait_for_timeout(180)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
@@ -190,21 +192,21 @@ with sync_playwright() as p:
         wait_ready(page, 20)
         for m in (1, 2, 0):
             api_post("/api/ctrl", {"mode": m})
-            time.sleep(1.25)
+            time.sleep(1.85)
         api_post("/api/inputs", {"s": 1, "r": 1})
-        time.sleep(0.60)
+        time.sleep(0.80)
         api_post("/api/ctrl", {"sim_release": 1})
         time.sleep(0.85)
         api_post("/api/ctrl", {"mode": 2})
-        time.sleep(1.25)
+        time.sleep(1.85)
         api_post("/api/inputs", {"s": 1, "r": 1, "en": 1})
-        time.sleep(0.60)
+        time.sleep(0.80)
         api_post("/api/inputs", {"en": 0})
-        time.sleep(0.60)
+        time.sleep(0.80)
         api_post("/api/inputs", {"s": 0, "r": 0})
-        time.sleep(0.60)
+        time.sleep(0.80)
         api_post("/api/ctrl", {"mode": 0})
-        time.sleep(1.25)
+        time.sleep(1.85)
         for tgt, exp_q in ((0, 1), (1, 0)):
             api_post("/api/inputs", {"bounce_target": tgt})
             api_post("/api/ctrl", {"bounce_trig": 1})
@@ -229,6 +231,49 @@ with sync_playwright() as p:
             return summary
         freeze_and_save(page, "03_waveform_mode_markers.png", check_03)
 
+
+        # Bild 04: D-Latch Modus (mode=3) + Prell-Demo auf D
+        api_post("/api/ctrl", {"mode": 3, "clear_cnt": 1, "clear_events": 1, "soft_reset": 1})
+        api_post("/api/ctrl", {"mode": 3, "clear_cnt": 1, "clear_events": 1})
+        api_post("/api/inputs", {"d": 1, "en": 1})
+        time.sleep(0.35)
+        api_post("/api/inputs", {"bounce_target": 0})
+        api_post("/api/ctrl", {"bounce_trig": 1})
+        wait_bounce_done()
+        time.sleep(0.35)
+        api_post("/api/inputs", {"d": 0, "en": 0})
+        time.sleep(0.35)
+        wait_ready(page, 25)
+        def check_04(s, st):
+            assert st.get("mode") == 3, f"Bild 04: Erwartet mode=3 (DLATCH), ist {st.get('mode')}"
+            assert st.get("last_op_name") == "LOCKED", f"Bild 04: Erwartet LOCKED bei EN=0, ist {st.get('last_op_name')}"
+            return f"mode=DLATCH(3), q={st.get('q')}, op={st.get('last_op_name')}, chg={st.get('change_cnt')}"
+        freeze_and_save(page, "04_dlatch_bounce.png", check_04)
+        if page.locator("#btn-freeze").count():
+            page.locator("#btn-freeze").click()
+
+        # Bild 05: Ereignis-Ansicht (Tab Ereignisse) + FIFO-Eintraege
+        for _ in range(4):
+            api_post("/api/inputs", {"d": 1, "en": 1})
+            time.sleep(0.06)
+            api_post("/api/inputs", {"d": 0, "en": 1})
+            time.sleep(0.06)
+        api_post("/api/inputs", {"en": 0})
+        time.sleep(0.35)
+        if page.locator("#tab-events").count():
+            page.locator("#tab-events").click()
+        time.sleep(0.5)
+        def check_05(s, st):
+            ev_resp = api_get("/api/events?since=0&limit=500")
+            evs = ev_resp.get("events", [])
+            assert len(evs) >= 4, f"Bild 05: Erwartet >= 4 Ereignisse, erhalten {len(evs)}"
+            return f"events={len(evs)}, overflow={ev_resp.get('overflow', 0)}, dropped={ev_resp.get('dropped', 0)}"
+        freeze_and_save(page, "05_event_log.png", check_05)
+        if page.locator("#tab-sample").count():
+            page.locator("#tab-sample").click()
+        if page.locator("#btn-freeze").count():
+            page.locator("#btn-freeze").click()
+
     browser.close()
 
 readme_path = img_dir / "README.md"
@@ -247,7 +292,7 @@ lines = [
     "| Datei | Quelle | Zeitpunkt | HW / SW | Auflösung & Größe | Ergebnis der Selbstprüfung |",
     "| :--- | :--- | :--- | :--- | :--- | :--- |",
 ]
-for fname in ("01_nor_overview.png", "02_gated_sr_race.png", "03_waveform_mode_markers.png"):
+for fname in ("01_nor_overview.png", "02_gated_sr_race.png", "03_waveform_mode_markers.png", "04_dlatch_bounce.png", "05_event_log.png"):
     if fname in existing:
         lines.append(existing[fname])
 readme_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

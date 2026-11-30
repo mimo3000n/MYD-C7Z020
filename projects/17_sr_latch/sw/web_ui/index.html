@@ -44,6 +44,7 @@
             <button data-mode="0" class="mode-btn">NOR</button>
             <button data-mode="1" class="mode-btn">NAND</button>
             <button data-mode="2" class="mode-btn">Gated SR</button>
+            <button data-mode="3" class="mode-btn">D-Latch</button>
           </div>
           <div class="row">
             <span class="lbl">Race-Policy</span>
@@ -101,14 +102,48 @@
         </div>
       </section>
 
-      <!-- Unten rechts: Waveform -->
+      <!-- Unten rechts: Waveform & Ereignis-Log -->
       <section class="card">
         <div class="card-title">
-          <span id="waveform-title">Waveform (EN, S, R, Q, /Q, INV, RACE)</span>
-          <button id="btn-freeze" style="padding: 2px 8px; font-size: 11px;">Hold Freeze</button>
+          <div class="view-switch">
+            <button id="tab-sample" class="active" style="padding: 2px 8px; font-size: 11px;">Abtastung</button>
+            <button id="tab-events" style="padding: 2px 8px; font-size: 11px;">Ereignisse</button>
+            <span id="waveform-title" style="margin-left: 4px;">Waveform (EN, S, R, Q, /Q, INV, RACE)</span>
+          </div>
+          <div id="sample-controls" style="display: flex; gap: 4px; align-items: center;">
+            <button id="btn-freeze" style="padding: 2px 8px; font-size: 11px;">Hold Freeze</button>
+          </div>
+          <div id="events-controls" style="display: none; gap: 4px; align-items: center;">
+            <button data-win="1000000" class="win-btn active" style="padding: 2px 6px; font-size: 11px;">1 s</button>
+            <button data-win="5000000" class="win-btn" style="padding: 2px 6px; font-size: 11px;">5 s</button>
+            <button data-win="20000000" class="win-btn" style="padding: 2px 6px; font-size: 11px;">20 s</button>
+            <button id="btn-evt-clr" class="warn-btn" style="padding: 2px 6px; font-size: 11px;">Log 0</button>
+          </div>
         </div>
-        <div class="wave-wrap">
+        <div id="evt-warn" class="evt-warn" style="display: none;"></div>
+        <div class="wave-wrap" id="sample-view">
           <canvas id="wave-canvas"></canvas>
+        </div>
+        <div id="events-view" class="events-view" style="display: none;">
+          <div class="evt-timeline-wrap">
+            <canvas id="evt-canvas"></canvas>
+          </div>
+          <div class="evt-list-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>t (ms)</th>
+                  <th>Δt (µs)</th>
+                  <th>Op</th>
+                  <th>Mode</th>
+                  <th>Pin</th>
+                  <th>Q</th>
+                </tr>
+              </thead>
+              <tbody id="evt-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>

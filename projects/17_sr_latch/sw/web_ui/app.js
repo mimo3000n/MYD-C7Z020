@@ -1,385 +1,302 @@
+const MAX_SAMPLES = 180;
+const MODE_META = {
+  0: { name: "NOR (Active-High)", hint: "Active-High NOR (1,1 = INVALID)", invOut: 0 },
+  1: { name: "NAND (Active-Low)", hint: "Active-Low NAND (0,0 = INVALID)", invOut: 1 },
+  2: { name: "Gated SR (EN-gesteuert)", hint: "EN=1: wie NOR · EN=0: gesperrt", invOut: 1 },
+  3: { name: "D-Latch (Transparent)", hint: "EN=1: Q folgt D · EN=0: Q gehalten", invOut: 0 },
+};
+const OP_COLORS = {
+  INIT: "#8fa2b8", HOLD: "#38bdf8", SET: "#22c55e", RESET: "#22c55e",
+  INVALID: "#ef4444", RACE: "#c084fc", LOCKED: "#f59e0b",
+};
 const state = {
-  frozen: false,
-  history: [],
-  maxSamples: 140,
-  last: null,
+  data: null, history: [], frozen: false, events: [],
+  evtView: false, evtWindowUs: 1000000, evtOverflow: 0, evtDropped: 0, lastEvtId: 0,
 };
+const $ = (id) => document.getElementById(id);
+const bitCol = (v, warn = false) => (warn ? "#f59e0b" : (v ? "#22c55e" : "#64748b"));
 
-const api = {
-  async status() {
-    const r = await fetch("/api/status", { cache: "no-store" });
-    return r.json();
-  },
-  async ctrl(payload) {
-    const r = await fetch("/api/ctrl", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    return r.json();
-  },
-  async inputs(payload) {
-    const r = await fetch("/api/inputs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    return r.json();
-  },
-};
-
-function renderSchematic(d) {
-  const strokeQ = d.q ? "#22c55e" : "#64748b";
-  const strokeQn = d.q_n ? "#22c55e" : "#64748b";
-  const fbFromQ = d.invalid ? "#ef4444" : strokeQ;
-  const fbFromQn = d.invalid ? "#ef4444" : strokeQn;
-  const gateName = d.mode === 0 ? "NOR" : "NAND";
-
-  let gateBlock = `
-    <rect x="130" y="32" width="72" height="38" rx="8" fill="#182230" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="166" y="55" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="600">${gateName}</text>
-    <rect x="130" y="104" width="72" height="38" rx="8" fill="#182230" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="166" y="127" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="600">${gateName}</text>
-  `;
-
-  if (d.mode === 2) {
-    const enCol = d.en ? "#22c55e" : "#64748b";
-    gateBlock = `
-      <line x1="62" y1="162" x2="112" y2="162" stroke="${enCol}" stroke-width="2"/>
-      <text x="36" y="166" text-anchor="middle" fill="${enCol}" font-size="11" font-weight="600">EN=${d.en}</text>
-      <line x1="112" y1="48" x2="112" y2="162" stroke="${enCol}" stroke-width="1.5" stroke-dasharray="3 2"/>
-      <line x1="112" y1="48" x2="130" y2="48" stroke="${enCol}" stroke-width="1.5"/>
-      <line x1="112" y1="120" x2="130" y2="120" stroke="${enCol}" stroke-width="1.5"/>
-      <circle cx="112" cy="120" r="2.6" fill="${enCol}"/>
-      <rect x="130" y="32" width="72" height="38" rx="8" fill="#182230" stroke="#38bdf8" stroke-width="1.8"/>
-      <text x="166" y="55" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="600">G-NAND</text>
-      <rect x="130" y="104" width="72" height="38" rx="8" fill="#182230" stroke="#38bdf8" stroke-width="1.8"/>
-      <text x="166" y="127" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="600">G-NAND</text>
-    `;
-  }
-
-  document.getElementById("svg-container").innerHTML = `
-    <svg viewBox="0 0 336 178" xmlns="http://www.w3.org/2000/svg">
-      <text x="18" y="45" fill="#e6edf5" font-size="12" font-weight="600">${d.mode === 1 ? "/" : ""}S=${d.s_eff}</text>
-      <text x="18" y="137" fill="#e6edf5" font-size="12" font-weight="600">${d.mode === 1 ? "/" : ""}R=${d.r_eff}</text>
-
-      <!-- Primaere Eingaenge S / R -->
-      <line x1="48" y1="41" x2="130" y2="41" stroke="${d.s_eff ? "#38bdf8" : "#64748b"}" stroke-width="2"/>
-      <line x1="48" y1="133" x2="130" y2="133" stroke="${d.r_eff ? "#38bdf8" : "#64748b"}" stroke-width="2"/>
-
-      <!-- Ausgaenge Q / /Q -->
-      <line x1="202" y1="51" x2="288" y2="51" stroke="${strokeQ}" stroke-width="2.2"/>
-      <line x1="202" y1="123" x2="288" y2="123" stroke="${strokeQn}" stroke-width="2.2"/>
-
-      <!-- Rueckkopplung Q -> unteres Gatter (oben im Mittelkanal, ohne Block-Ueberlappung) -->
-      <circle cx="246" cy="51" r="3" fill="${fbFromQ}"/>
-      <polyline points="246,51 246,84 96,84 96,113 130,113" fill="none" stroke="${fbFromQ}" stroke-width="1.7"/>
-
-      <!-- Rueckkopplung /Q -> oberes Gatter (unten im Mittelkanal, ohne Block-Ueberlappung) -->
-      <circle cx="230" cy="123" r="3" fill="${fbFromQn}"/>
-      <polyline points="230,123 230,90 84,90 84,61 130,61" fill="none" stroke="${fbFromQn}" stroke-width="1.7"/>
-
-      ${gateBlock}
-
-      <text x="295" y="55" fill="${strokeQ}" font-size="12" font-weight="700">Q=${d.q}</text>
-      <text x="295" y="127" fill="${strokeQn}" font-size="12" font-weight="700">/Q=${d.q_n}</text>
-    </svg>
-  `;
+function renderSvg(d) {
+  const isNand = d.mode === 1, isDlatch = d.mode === 3;
+  const sSig = d.s_eff ?? d.s, rSig = d.r_eff ?? d.r, enSig = d.en_eff ?? d.en;
+  const sLbl = isNand ? `/S=${sSig}` : (isDlatch ? `D=${sSig}` : `S=${sSig}`);
+  const rLbl = isNand ? `/R=${rSig}` : `R=${rSig}`;
+  const invLbl = isNand ? "(1,1)" : "(0,0)";
+  const qCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(d.q));
+  const qnCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(d.q_n));
+  const gate1 = isDlatch ? `<rect x="112" y="42" width="44" height="24" rx="5" fill="#182230" stroke="#38bdf8" stroke-width="1.5"/>
+    <text x="134" y="58" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">NOT</text>`
+    : `<rect x="112" y="42" width="44" height="24" rx="5" fill="#182230" stroke="${bitCol(enSig)}" stroke-width="1.5"/>
+    <text x="134" y="58" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">${isNand ? "NAND" : "AND"}</text>`;
+  const gate2 = isDlatch
+    ? `<rect x="112" y="128" width="44" height="24" rx="5" fill="#182230" stroke="#38bdf8" stroke-width="1.5"/>
+       <text x="134" y="144" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">NOT</text>`
+    : `<rect x="112" y="128" width="44" height="24" rx="5" fill="#182230" stroke="${bitCol(enSig)}" stroke-width="1.5"/>
+       <text x="134" y="144" text-anchor="middle" fill="#e6edf5" font-size="11" font-weight="700">${isNand ? "NAND" : "AND"}</text>`;
+  const rRow = isDlatch ? "" : `<text x="18" y="144" fill="${bitCol(rSig)}" font-size="12" font-weight="700">${rLbl}</text>
+    <line x1="62" y1="140" x2="112" y2="140" stroke="${bitCol(rSig)}" stroke-width="2.5"/>`;
+  const enRow = (d.mode === 2 || isDlatch)
+    ? `<text x="18" y="96" fill="${bitCol(enSig)}" font-size="12" font-weight="700">EN=${enSig}</text>
+       <path d="M 62 92 L 88 92 L 88 58 L 112 58 M 88 92 L 88 144 L 112 144" fill="none" stroke="${bitCol(enSig)}" stroke-width="2"/>` : "";
+  $("svg-container").innerHTML = `<svg viewBox="0 0 380 190" xmlns="http://www.w3.org/2000/svg"> <text x="18" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text> <line x1="62" y1="54" x2="112" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.5"/> ${rRow}${enRow} <rect x="184" y="38" width="76" height="36" rx="6" fill="#182230" stroke="${qCol}" stroke-width="2"/> <text x="222" y="60" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="700">${isNand ? "NAND" : "NOR"} A</text> <rect x="184" y="116" width="76" height="36" rx="6" fill="#182230" stroke="${qnCol}" stroke-width="2"/> <text x="222" y="138" text-anchor="middle" fill="#e6edf5" font-size="12" font-weight="700">${isNand ? "NAND" : "NOR"} B</text> ${gate1}${gate2} <line x1="156" y1="54" x2="184" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.5"/> <line x1="156" y1="140" x2="184" y2="140" stroke="${bitCol(isDlatch ? (1 - sSig) : rSig)}" stroke-width="2.5"/> <line x1="260" y1="56" x2="326" y2="56" stroke="${qCol}" stroke-width="2.5"/> <text x="332" y="60" fill="${qCol}" font-size="12" font-weight="700">Q=${d.q}</text> <line x1="260" y1="134" x2="326" y2="134" stroke="${qnCol}" stroke-width="2.5"/> <text x="332" y="138" fill="${qnCol}" font-size="12" font-weight="700">/Q=${d.q_n}</text> <path d="M 278 56 L 292 56 L 292 100 L 172 124 L 172 130 L 184 130" fill="none" stroke="${qCol}" stroke-width="1.6" stroke-dasharray="4 2"/> <path d="M 278 134 L 292 134 L 292 90 L 172 66 L 172 62 L 184 62" fill="none" stroke="${qnCol}" stroke-width="1.6" stroke-dasharray="4 2"/> <text x="190" y="176" text-anchor="middle" fill="${d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : "#8fa2b8")}" font-size="11">${d.invalid ? `INVALID ${invLbl}` : (d.race_flag ? `RACE (${d.race_policy_name})` : `Op: ${d.last_op_name}`)}</text>
+  </svg>`;
 }
 
-function renderTruthTable(d) {
-  const head = document.getElementById("tbl-head");
-  const body = document.getElementById("tbl-body");
-  const hint = document.getElementById("tbl-hint");
-
-  let rows = [];
-  if (d.mode === 0) {
-    hint.textContent = "Active-High NOR";
-    head.innerHTML = "<th>S</th><th>R</th><th>Wirkung</th><th>Q</th><th>/Q</th>";
-    rows = [
-      { s: 0, r: 0, en: d.en, act: "HOLD", q: d.q, qn: d.q_n },
-      { s: 1, r: 0, en: d.en, act: "SET", q: 1, qn: 0 },
-      { s: 0, r: 1, en: d.en, act: "RESET", q: 0, qn: 1 },
-      { s: 1, r: 1, en: d.en, act: "INVALID", q: 0, qn: 0 },
+function renderTable(d) {
+  const isNand = d.mode === 1, isDlatch = d.mode === 3;
+  $("tbl-hint").textContent = (MODE_META[d.mode] || MODE_META[0]).hint;
+  if (isDlatch) {
+    $("tbl-head").innerHTML = "<th>EN</th><th>D</th><th>Q</th><th>/Q</th><th>Funktion</th>";
+    const rows = [
+      { en: 1, d: 0, q: "0", qn: "1", fn: "Transparent (RESET)" },
+      { en: 1, d: 1, q: "1", qn: "0", fn: "Transparent (SET)" },
+      { en: 0, d: 0, q: "Q", qn: "/Q", fn: "Gespeichert (LOCKED)" },
+      { en: 0, d: 1, q: "Q", qn: "/Q", fn: "Gespeichert (LOCKED)" },
     ];
-  } else if (d.mode === 1) {
-    hint.textContent = "Active-Low NAND";
-    head.innerHTML = "<th>/S</th><th>/R</th><th>Wirkung</th><th>Q</th><th>/Q</th>";
-    rows = [
-      { s: 1, r: 1, en: d.en, act: "HOLD", q: d.q, qn: d.q_n },
-      { s: 0, r: 1, en: d.en, act: "SET", q: 1, qn: 0 },
-      { s: 1, r: 0, en: d.en, act: "RESET", q: 0, qn: 1 },
-      { s: 0, r: 0, en: d.en, act: "INVALID", q: 1, qn: 1 },
-    ];
-  } else {
-    hint.textContent = "Gated SR (EN-gesteuert)";
-    head.innerHTML = "<th>EN</th><th>S</th><th>R</th><th>Wirkung</th><th>Q</th>";
-    rows = [
-      { s: d.s, r: d.r, en: 0, act: "LOCKED", q: d.q, qn: d.q_n },
-      { s: 0, r: 0, en: 1, act: "HOLD", q: d.q, qn: d.q_n },
-      { s: 1, r: 0, en: 1, act: "SET", q: 1, qn: 0 },
-      { s: 0, r: 1, en: 1, act: "RESET", q: 0, qn: 1 },
-      { s: 1, r: 1, en: 1, act: "INVALID", q: 1, qn: 1 },
-    ];
+    $("tbl-body").innerHTML = rows.map((r) => {
+      const act = d.en === r.en && d.s === r.d;
+      return `<tr class="clickable ${act ? "active-row" : ""}" data-en="${r.en}" data-s="${r.d}" data-r="0">
+        <td>${r.en}</td><td>${r.d}</td><td>${r.q}</td><td>${r.qn}</td><td>${r.fn}</td></tr>`;
+    }).join("");
+    return;
   }
-
-  body.innerHTML = "";
-  for (const row of rows) {
-    const isMatch =
-      row.s === d.s && row.r === d.r && (d.mode !== 2 || row.en === d.en);
-    const tr = document.createElement("tr");
-    tr.className = "clickable" + (isMatch ? " active-row" : "");
-    tr.innerHTML =
-      d.mode === 2
-        ? `<td>${row.en}</td><td>${row.s}</td><td>${row.r}</td><td>${row.act}</td><td>${row.q}</td>`
-        : `<td>${row.s}</td><td>${row.r}</td><td>${row.act}</td><td>${row.q}</td><td>${row.qn}</td>`;
-    tr.addEventListener("click", async () => {
-      const next = await api.inputs({ s: row.s, r: row.r, en: row.en });
-      applyData(next);
-    });
-    body.appendChild(tr);
-  }
-}
-
-function drawWaveform() {
-  const _hist = (state && Array.isArray(state.history)) ? state.history : [];
-  const curMode = (state && state.last && typeof state.last.mode === "number") ? state.last.mode : (_hist.length ? _hist[_hist.length - 1].mode : 0);
-  const canvas = document.getElementById("wave-canvas");
-  const rect = canvas.parentElement.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(120, Math.floor(rect.width));
-  const h = Math.max(80, Math.floor(rect.height));
-
-  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-  }
-
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-
-  const channels = [
-    { key: "en_eff", label: "EN", color: "#38bdf8" },
-    { key: "s_eff", label: (curMode === 1 ? "/S" : "S"), color: "#22c55e" },
-    { key: "r_eff", label: (curMode === 1 ? "/R" : "R"), color: "#f59e0b" },
-    { key: "q", label: "Q", color: "#34d399" },
-    { key: "q_n", label: "/Q", color: "#60a5fa" },
-    { key: "invalid", label: "INV", color: "#ef4444" },
-    { key: "race_flag", label: "RACE", color: "#c084fc" },
+  const sHdr = isNand ? "/S" : "S", rHdr = isNand ? "/R" : "R";
+  $("tbl-head").innerHTML = `<th>${sHdr}</th><th>${rHdr}</th><th>Q</th><th>/Q</th><th>Funktion</th>`;
+  const rows = isNand ? [
+    { s: 1, r: 1, q: "Q", qn: "/Q", fn: "Speichern (Hold)" },
+    { s: 0, r: 1, q: "1", qn: "0", fn: "Setzen (Set)" },
+    { s: 1, r: 0, q: "0", qn: "1", fn: "Rücksetzen (Reset)" },
+    { s: 0, r: 0, q: "1", qn: "1", fn: "Ungültig (Invalid)" },
+  ] : [
+    { s: 0, r: 0, q: "Q", qn: "/Q", fn: "Speichern (Hold)" },
+    { s: 1, r: 0, q: "1", qn: "0", fn: "Setzen (Set)" },
+    { s: 0, r: 1, q: "0", qn: "1", fn: "Rücksetzen (Reset)" },
+    { s: 1, r: 1, q: "0", qn: "0", fn: "Ungültig (Invalid)" },
   ];
-
-  const leftPad = 38;
-  const plotW = Math.max(20, w - leftPad - 8);
-  const stepX = plotW / Math.max(1, state.maxSamples - 1);
-  const laneH = h / channels.length;
-  const samples = state.history;
-
-  channels.forEach((ch, idx) => {
-    const y0 = idx * laneH;
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(leftPad, y0 + laneH - 2);
-    ctx.lineTo(w - 6, y0 + laneH - 2);
-    ctx.stroke();
-
-    ctx.fillStyle = ch.color;
-    ctx.font = "10px ui-monospace, monospace";
-    ctx.fillText(ch.label, 4, y0 + laneH * 0.65);
-
-    if (samples.length > 1) {
-      ctx.strokeStyle = ch.color;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      samples.forEach((pt, i) => {
-        const val = pt[ch.key] ? 1 : 0;
-        const yHigh = y0 + 5;
-        const yLow = y0 + laneH - 6;
-        const y = val ? yHigh : yLow;
-        const x = leftPad + i * stepX;
-        if (i === 0) {
-          ctx.moveTo(x, y);
-        } else {
-          const prevVal = samples[i - 1][ch.key] ? 1 : 0;
-          if (prevVal !== val) ctx.lineTo(x, samples[i - 1][ch.key] ? yHigh : yLow);
-          ctx.lineTo(x, y);
-        }
-      });
-      ctx.stroke();
-    }
-  });
-
-  const MODE_TAGS = ["NOR", "NAND", "GATED"];
-  const mN = state.history.length;
-  if (mN > 1) {
-    ctx.save();
-    try {
-      ctx.setLineDash([3, 3]);
-      ctx.strokeStyle = "#f59e0b";
-      ctx.fillStyle = "#f59e0b";
-      ctx.lineWidth = 1;
-      ctx.font = "10px monospace";
-      const labelEnd = [-1e9, -1e9];
-      for (let i = 1; i < mN; i++) {
-        if (state.history[i].mode !== undefined && state.history[i - 1].mode !== undefined &&
-            state.history[i].mode !== state.history[i - 1].mode) {
-          const mx = leftPad + i * stepX;
-          ctx.beginPath();
-          ctx.moveTo(mx, 2);
-          ctx.lineTo(mx, h - 2);
-          ctx.stroke();
-          const _mw = Math.max(ctx.measureText ? ctx.measureText(MODE_TAGS[state.history[i].mode] || "").width : 0, String(MODE_TAGS[state.history[i].mode] || "").length * 6) + 4;
-          let _row = 0;
-          if ((Math.min(mx + 3, w - 38)) >= labelEnd[0] + 2) _row = 0;
-          else if ((Math.min(mx + 3, w - 38)) >= labelEnd[1] + 2) _row = 1;
-          else _row = labelEnd[0] <= labelEnd[1] ? 0 : 1;
-          const _my = _row === 0 ? 11 : 22;
-          labelEnd[_row] = (Math.min(mx + 3, w - 38)) + _mw;
-          ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), _my);
-        }
-      }
-    } finally {
-      ctx.restore();
-    }
-  }
+  $("tbl-body").innerHTML = rows.map((r) => {
+    const act = d.s === r.s && d.r === r.r;
+    return `<tr class="clickable ${act ? "active-row" : ""}" data-s="${r.s}" data-r="${r.r}">
+      <td>${r.s}</td><td>${r.r}</td><td>${r.q}</td><td>${r.qn}</td><td>${r.fn}</td></tr>`;
+  }).join("");
 }
 
 function setLed(id, val, cls) {
-  const el = document.getElementById(id);
-  el.querySelector(".v").textContent = String(val);
-  el.className = "led" + (val ? ` ${cls}` : "");
+  const el = $(id);
+  el.querySelector(".v").textContent = val;
+  el.className = "led" + (cls ? " " + cls : "");
 }
 
 function applyData(d) {
-  state.last = d;
-  const hwBadge = document.getElementById("ver-badge");
-  hwBadge.textContent = `HW ${d.version}`;
-  const mismatch = d.hw_version_expected && d.version !== d.hw_version_expected;
-  hwBadge.style.borderColor = mismatch ? "var(--warn)" : "";
-  hwBadge.style.color = mismatch ? "var(--warn)" : "";
-  hwBadge.title = mismatch ? `Erwartet ${d.hw_version_expected} (Vivado-Build ausstehend)` : "Bitstream aktuell";
-  const rb = document.getElementById("btn-race"); if (rb) rb.textContent = d.mode === 1 ? "Race (00→11)" : d.mode === 2 ? "Race (EN 1→0)" : "Race (11→00)";
-  const swBadge = document.getElementById("sw-ver-badge");
-  if (swBadge) swBadge.textContent = d.sw_version ? `SW v${d.sw_version}` : "SW n/a";
-  const tsBadge = document.getElementById("build-ts-badge");
-  if (tsBadge && d.build_ts) {
-    tsBadge.textContent = `Build ${d.build_ts}`;
-    tsBadge.title = `USR_ACCESSE2 @ 0x1C = ${d.build_ts_raw || ""}`;
+  state.data = d;
+  const isNand = d.mode === 1, isDlatch = d.mode === 3;
+  $("ver-badge").textContent = `HW ${d.version}`;
+  if (d.sw_version) $("sw-ver-badge").textContent = `SW v${d.sw_version}`;
+  if (d.build_ts) $("build-ts-badge").textContent = `Build ${d.build_ts}`;
+  $("seq-val").textContent = d.event_seq;
+  const pill = $("op-pill");
+  pill.textContent = d.last_op_name;
+  pill.style.color = OP_COLORS[d.last_op_name] || "#e6edf5";
+  $("mode-lbl").textContent = (MODE_META[d.mode] || MODE_META[0]).name;
+  $("bounce-lbl").style.display = d.bounce_active ? "inline" : "none";
+  document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", Number(b.dataset.mode) === d.mode));
+  document.querySelectorAll(".pol-btn").forEach((b) => b.classList.toggle("active", Number(b.dataset.pol) === d.race_policy));
+  $("btn-s").textContent = `${isDlatch ? "D" : (isNand ? "/S" : "S")}: ${d.s}`;
+  $("btn-r").style.display = isDlatch ? "none" : "inline-block";
+  $("btn-r").textContent = `${isNand ? "/R" : "R"}: ${d.r}`;
+  $("btn-en").textContent = `EN: ${d.en}`;
+  $("btn-en").classList.toggle("active", d.en === 1);
+  const raceBtn = $("btn-race");
+  raceBtn.disabled = isDlatch;
+  raceBtn.classList.toggle("locked", isDlatch);
+  raceBtn.textContent = isDlatch ? "Race (n/a im D-Latch)" : (d.mode === 2 ? "Race (EN 1→0)" : (isNand ? "Race (00→11)" : "Race (11→00)"));
+  raceBtn.title = isDlatch ? "Im D-Latch-Modus gibt es keinen S/R-Race-Zustand." : "";
+  const locked = (d.mode === 2 || isDlatch) && d.en === 0;
+  for (const [id, base, tgt] of [["btn-bounce-s", isDlatch ? "Prell-Demo D" : "Prell-Demo S", 0], ["btn-bounce-r", "Prell-Demo R", 1]]) {
+    const b = $(id);
+    if (isDlatch && tgt === 1) { b.style.display = "none"; continue; }
+    b.style.display = "inline-block";
+    b.classList.toggle("locked", locked);
+    b.textContent = locked ? `${base} (gesperrt)` : base;
+    b.title = locked ? "Gesperrt: EN=0 (LOCKED). Erst EN=1 setzen." : "";
   }
-  document.getElementById("seq-val").textContent = d.event_seq;
-  document.getElementById("op-pill").textContent = d.last_op_name;
-  document.getElementById("mode-lbl").textContent =
-    d.mode === 0 ? "NOR (Active-High)" : d.mode === 1 ? "NAND (Active-Low)" : "Gated SR (EN)";
-  document.getElementById("bounce-lbl").style.display = d.bounce_active ? "inline" : "none";
-
-  document.querySelectorAll(".mode-btn").forEach((b) => {
-    b.classList.toggle("active", Number(b.dataset.mode) === d.mode);
-  });
-  document.querySelectorAll(".pol-btn").forEach((b) => {
-    b.classList.toggle("active", Number(b.dataset.pol) === d.race_policy);
-  });
-
-  document.getElementById("btn-s").textContent = `${d.mode === 1 ? "/S" : "S"}: ${d.s}`;
-  document.getElementById("btn-r").textContent = `${d.mode === 1 ? "/R" : "R"}: ${d.r}`;
-  document.getElementById("btn-en").textContent = `EN: ${d.en}`;
-  document.getElementById("btn-s").classList.toggle("active", Boolean(d.s));
-  document.getElementById("btn-r").classList.toggle("active", Boolean(d.r));
-  document.getElementById("btn-en").classList.toggle("active", Boolean(d.en));
-
-  setLed("led-q", d.q, "on-ok");
-  setLed("led-qn", d.q_n, "on-ok");
-  setLed("led-inv", d.invalid, "on-err");
-  setLed("led-race", d.race_flag, "on-race");
-  setLed("led-en", d.en_eff, "on-warn");
-
-  document.getElementById("cnt-chg").textContent = d.change_cnt;
-  document.getElementById("cnt-inv").textContent = d.invalid_cnt;
-  document.getElementById("cnt-race").textContent = d.race_cnt;
-
-  renderSchematic(d);
-  renderTruthTable(d);
-
+  setLed("led-q", d.q, d.invalid ? "on-err" : (d.race_flag ? "on-race" : (d.q ? "on-ok" : "")));
+  setLed("led-qn", d.q_n, d.invalid ? "on-err" : (d.race_flag ? "on-race" : (d.q_n ? "on-ok" : "")));
+  setLed("led-inv", d.invalid, d.invalid ? "on-err" : "");
+  setLed("led-race", d.race_flag, d.race_flag ? "on-race" : "");
+  setLed("led-en", d.en_eff ?? d.en, (d.en_eff ?? d.en) ? "on-ok" : "on-warn");
+  $("cnt-chg").textContent = d.change_cnt;
+  $("cnt-inv").textContent = d.invalid_cnt;
+  $("cnt-race").textContent = d.race_cnt;
   if (!state.frozen) {
-    state.history.push(d);
-    if (state.history.length > state.maxSamples) state.history.shift();
+    state.history.push({ mode: d.mode, en: d.en_eff ?? d.en, s: d.s_eff ?? d.s, r: d.r_eff ?? d.r, q: d.q, q_n: d.q_n, inv: d.invalid, race: d.race_flag });
+    if (state.history.length > MAX_SAMPLES) state.history.shift();
   }
+  renderSvg(d);
+  renderTable(d);
   drawWaveform();
+}
 
-  const wfT = document.getElementById("waveform-title");
-  if (wfT) wfT.textContent = d.mode === 1 ? "WAVEFORM (EN, /S, /R, Q, /Q, INV, RACE)" : "WAVEFORM (EN, S, R, Q, /Q, INV, RACE)";
-  const isBounceLocked = (d.mode === 2 && !d.en_eff);
-  for (const [id, sig] of [["btn-bounce-s", "S"], ["btn-bounce-r", "R"]]) {
-    const b = document.getElementById(id);
-    if (!b) continue;
-    b.textContent = d.mode === 1 ? `Prell-Demo /${sig}` : (isBounceLocked ? `Prell-Demo ${sig} (gesperrt)` : `Prell-Demo ${sig}`);
-    b.classList.toggle("locked", isBounceLocked);
-    b.title = isBounceLocked ? `EN=0: Latch gesperrt (LOCKED) – das Prellen ist an ${sig} sichtbar, ändert Q aber nicht` : "";
+function drawWaveform() {
+  const c = $("wave-canvas");
+  if (!c || typeof c.getContext !== "function") return;
+  const ctx = c.getContext("2d");
+  if (!ctx) return;
+  const rect = c.parentElement ? c.parentElement.getBoundingClientRect() : { width: 640, height: 220 };
+  const w = Math.max(200, rect.width || 640), h = Math.max(120, rect.height || 220);
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const hist = state.history;
+  if (!hist.length) return;
+  const isNand = (state.data?.mode ?? hist[hist.length - 1].mode) === 1;
+  const isDlatch = (state.data?.mode ?? hist[hist.length - 1].mode) === 3;
+  const sLbl = isDlatch ? "D" : (isNand ? "/S" : "S"), rLbl = isNand ? "/R" : "R";
+  if ($("waveform-title")) $("waveform-title").textContent = isDlatch ? "Waveform (EN, D, Q, /Q, RACE)" : `Waveform (EN, ${sLbl}, ${rLbl}, Q, /Q, INV, RACE)`;
+  const traces = isDlatch
+    ? [{ k: "en", lbl: "EN", col: "#38bdf8" }, { k: "s", lbl: "D", col: "#fbbf24" }, { k: "q", lbl: "Q", col: "#22c55e" }, { k: "q_n", lbl: "/Q", col: "#34d399" }, { k: "race", lbl: "RACE", col: "#c084fc" }]
+    : [{ k: "en", lbl: "EN", col: "#38bdf8" }, { k: "s", lbl: sLbl, col: "#fbbf24" }, { k: "r", lbl: rLbl, col: "#fb923c" }, { k: "q", lbl: "Q", col: "#22c55e" }, { k: "q_n", lbl: "/Q", col: "#34d399" }, { k: "inv", lbl: "INV", col: "#ef4444" }, { k: "race", lbl: "RACE", col: "#c084fc" }];
+  const topPad = 24, botPad = 10, leftPad = 42, plotW = Math.max(40, w - leftPad - 10), rowH = Math.max(16, (h - topPad - botPad) / traces.length);
+  const stepX = plotW / Math.max(1, MAX_SAMPLES - 1), xOff = leftPad + Math.max(0, MAX_SAMPLES - hist.length) * stepX;
+  let mStagger = 0;
+  for (let i = 1; i < hist.length; i++) {
+    if (hist[i].mode !== hist[i - 1].mode) {
+      const mx = xOff + i * stepX, mName = hist[i].mode === 1 ? "NAND" : (hist[i].mode === 2 ? "GATED" : (hist[i].mode === 3 ? "DLATCH" : "NOR"));
+      const my = 11 + (mStagger % 2) * 11; mStagger++;
+      ctx.save(); ctx.strokeStyle = "#475569"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(mx, topPad - 6); ctx.lineTo(mx, h - botPad); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = "#38bdf8"; ctx.font = "10px monospace"; ctx.fillText(mName, mx + 3, my); ctx.restore();
+    }
+  }
+  traces.forEach((tr, idx) => {
+    const baseY = topPad + idx * rowH + rowH * 0.72, amp = Math.max(6, rowH * 0.52);
+    ctx.fillStyle = tr.col; ctx.font = "10px monospace"; ctx.fillText(tr.lbl, 6, baseY);
+    ctx.strokeStyle = tr.col; ctx.lineWidth = 1.8; ctx.beginPath();
+    hist.forEach((pt, i) => {
+      const px = xOff + i * stepX, py = baseY - (pt[tr.k] ? amp : 0);
+      if (i === 0) ctx.moveTo(px, py);
+      else { const prevY = baseY - (hist[i - 1][tr.k] ? amp : 0); if (prevY !== py) ctx.lineTo(px, prevY); ctx.lineTo(px, py); }
+    });
+    ctx.stroke();
+  });
+}
+
+function updateEvtWarn() {
+  const el = $("evt-warn");
+  if (!el) return;
+  if (state.evtOverflow || state.evtDropped > 0) {
+    el.style.display = "block";
+    el.textContent = `FIFO-Überlauf: ${state.evtDropped} Ereignisse verworfen (64-Einträge-LUTRAM-FIFO).`;
+  } else {
+    el.style.display = "none";
   }
 }
 
-function bindEvents() {
-  document.querySelectorAll(".mode-btn").forEach((b) => {
-    b.addEventListener("click", async () => applyData(await api.ctrl({ mode: Number(b.dataset.mode) })));
-  });
-  document.querySelectorAll(".pol-btn").forEach((b) => {
-    b.addEventListener("click", async () => applyData(await api.ctrl({ race_policy: Number(b.dataset.pol) })));
-  });
-  document.getElementById("btn-s").addEventListener("click", async () => {
-    const cur = state.last ? state.last.s : 0;
-    applyData(await api.inputs({ s: cur ? 0 : 1 }));
-  });
-  document.getElementById("btn-r").addEventListener("click", async () => {
-    const cur = state.last ? state.last.r : 0;
-    applyData(await api.inputs({ r: cur ? 0 : 1 }));
-  });
-  document.getElementById("btn-en").addEventListener("click", async () => {
-    const cur = state.last ? state.last.en : 1;
-    applyData(await api.inputs({ en: cur ? 0 : 1 }));
-  });
-  document.getElementById("btn-race").addEventListener("click", async () => {
-    const mode = state.last ? state.last.mode : 0;
-    if (mode === 2) {
-      await api.inputs({ s: 1, r: 1, en: 1 });
-      await api.inputs({ en: 0 });
-      applyData(await api.inputs({ s: 0, r: 0 }));
-      return;
-    }
-    const invLvl = mode === 1 ? 0 : 1;
-    await api.inputs({ s: invLvl, r: invLvl, en: 1 });
-    applyData(await api.ctrl({ sim_release: 1 }));
-  });
-  document.getElementById("btn-bounce-s").addEventListener("click", async () => {
-    await api.inputs({ bounce_target: 0 });
-    applyData(await api.ctrl({ bounce_trig: 1 }));
-  });
-  document.getElementById("btn-bounce-r").addEventListener("click", async () => {
-    await api.inputs({ bounce_target: 1 });
-    applyData(await api.ctrl({ bounce_trig: 1 }));
-  });
-  document.getElementById("btn-clr").addEventListener("click", async () => {
-    applyData(await api.ctrl({ clear_cnt: 1 }));
-  });
-  document.getElementById("btn-rst").addEventListener("click", async () => {
-    applyData(await api.ctrl({ soft_reset: 1 }));
-  });
-  document.getElementById("btn-freeze").addEventListener("click", (e) => {
-    state.frozen = !state.frozen;
-    e.target.classList.toggle("active", state.frozen);
-    e.target.textContent = state.frozen ? "Frozen" : "Hold Freeze";
-  });
-
-  const ro = new ResizeObserver(() => drawWaveform());
-  ro.observe(document.getElementById("wave-canvas").parentElement);
+function drawEventTimeline() {
+  const c = $("evt-canvas");
+  if (!c || typeof c.getContext !== "function") return;
+  const ctx = c.getContext("2d");
+  if (!ctx) return;
+  const rect = c.parentElement ? c.parentElement.getBoundingClientRect() : { width: 520, height: 84 };
+  const w = Math.max(160, rect.width || 520), h = Math.max(64, rect.height || 84);
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const latestUs = state.events.length ? state.events[state.events.length - 1].t_us : 0;
+  const startUs = Math.max(0, latestUs - state.evtWindowUs / 1000);
+  const spanUs = Math.max(1, state.evtWindowUs / 1000);
+  ctx.fillStyle = "#8fa2b8"; ctx.font = "10px monospace";
+  ctx.fillText(`Fenster: ${(state.evtWindowUs / 1e6).toFixed(0)}s · ${state.events.length} Einträge`, 8, 12);
+  for (const ev of state.events) {
+    if (ev.t_us < startUs) continue;
+    const x = 10 + ((ev.t_us - startUs) / spanUs) * (w - 20);
+    ctx.strokeStyle = OP_COLORS[ev.op] || "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, h - 10); ctx.stroke();
+  }
 }
 
-async function poll() {
+function renderEventList() {
+  const tb = $("evt-tbody");
+  if (!tb) return;
+  const mShort = { 0: "NOR", 1: "NAND", 2: "GATED", 3: "DLATCH" };
+  const recent = state.events.slice(-60).reverse();
+  tb.innerHTML = recent.map((e) => {
+    const pin = (e.mode === 3 ? `D=${e.s}` : `S=${e.s}/R=${e.r}`) + ` E=${e.en}`;
+    return `<tr><td>#${e.id}</td><td>${(e.t_us / 1000).toFixed(2)}</td><td>${e.dt_us}</td><td>${e.op}</td><td>${mShort[e.mode] || "NOR"}</td><td>${pin}</td><td>${e.q}</td></tr>`;
+  }).join("");
+  updateEvtWarn();
+  drawEventTimeline();
+}
+
+async function pollEvents() {
+  if (typeof fetch !== "function") return;
   try {
-    const d = await api.status();
-    applyData(d);
+    const r = await fetch(`/api/events?since=${state.lastEvtId}&limit=500`);
+    if (!r.ok) return;
+    const p = await r.json();
+    state.evtOverflow = p.overflow || 0;
+    state.evtDropped = p.dropped || 0;
+    for (const ev of (p.events || [])) {
+      state.events.push(ev);
+      if (ev.id > state.lastEvtId) state.lastEvtId = ev.id;
+    }
+    if (state.events.length > 2000) state.events = state.events.slice(-2000);
+    if (state.evtView) renderEventList();
   } catch (_) {}
 }
 
-bindEvents();
+function setEvtView(active) {
+  state.evtView = active;
+  if ($("tab-sample")) $("tab-sample").classList.toggle("active", !active);
+  if ($("tab-events")) $("tab-events").classList.toggle("active", active);
+  if ($("sample-view")) $("sample-view").style.display = active ? "none" : "block";
+  if ($("sample-controls")) $("sample-controls").style.display = active ? "none" : "flex";
+  if ($("events-view")) $("events-view").style.display = active ? "flex" : "none";
+  if ($("events-controls")) $("events-controls").style.display = active ? "flex" : "none";
+  if (active) { pollEvents(); renderEventList(); }
+}
+
+async function postJson(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.ok) applyData(await r.json());
+}
+async function poll() {
+  try { const r = await fetch("/api/status"); if (r.ok) applyData(await r.json()); } catch (_) {}
+}
+
+document.querySelectorAll(".mode-btn").forEach((b) => b.addEventListener("click", () => postJson("/api/ctrl", { mode: Number(b.dataset.mode) })));
+document.querySelectorAll(".pol-btn").forEach((b) => b.addEventListener("click", () => postJson("/api/ctrl", { race_policy: Number(b.dataset.pol) })));
+$("btn-s").addEventListener("click", () => state.data && postJson("/api/inputs", { s: state.data.s ? 0 : 1 }));
+$("btn-r").addEventListener("click", () => state.data && postJson("/api/inputs", { r: state.data.r ? 0 : 1 }));
+$("btn-en").addEventListener("click", () => state.data && postJson("/api/inputs", { en: state.data.en ? 0 : 1 }));
+$("btn-race").addEventListener("click", async () => {
+  const m = state.data ? state.data.mode : 0;
+  if (m === 3) return;
+  if (m === 2) { await postJson("/api/inputs", { s: 1, r: 1, en: 1 }); await postJson("/api/inputs", { en: 0 }); await postJson("/api/inputs", { s: 0, r: 0 }); return; }
+  const p = m === 1 ? 0 : 1;
+  await postJson("/api/inputs", { s: p, r: p, en: 1 }); await postJson("/api/ctrl", { sim_release: 1 });
+});
+$("btn-bounce-s").addEventListener("click", async () => { await postJson("/api/inputs", { bounce_target: 0 }); await postJson("/api/ctrl", { bounce_trig: 1 }); });
+$("btn-bounce-r").addEventListener("click", async () => { await postJson("/api/inputs", { bounce_target: 1 }); await postJson("/api/ctrl", { bounce_trig: 1 }); });
+$("btn-clr").addEventListener("click", () => postJson("/api/ctrl", { clear_cnt: 1 }));
+$("btn-rst").addEventListener("click", () => postJson("/api/ctrl", { soft_reset: 1 }));
+$("btn-freeze").addEventListener("click", () => { state.frozen = !state.frozen; $("btn-freeze").classList.toggle("active", state.frozen); $("btn-freeze").textContent = state.frozen ? "Unfreeze" : "Hold Freeze"; });
+$("tab-sample")?.addEventListener("click", () => setEvtView(false));
+$("tab-events")?.addEventListener("click", () => setEvtView(true));
+document.querySelectorAll(".win-btn").forEach((b) => b.addEventListener("click", () => {
+  state.evtWindowUs = Number(b.dataset.win);
+  document.querySelectorAll(".win-btn").forEach((x) => x.classList.toggle("active", x === b));
+  renderEventList();
+}));
+$("btn-evt-clr")?.addEventListener("click", async () => {
+  state.events = []; state.lastEvtId = 0; state.evtOverflow = 0; state.evtDropped = 0;
+  await postJson("/api/ctrl", { clear_events: 1 });
+  renderEventList();
+});
+
+if (typeof ResizeObserver !== "undefined" && $("svg-container")) {
+  new ResizeObserver(() => { drawWaveform(); if (state.evtView) drawEventTimeline(); }).observe($("svg-container"));
+}
+if (typeof setInterval === "function") { setInterval(poll, 250); setInterval(pollEvents, 250); }
 poll();
-setInterval(poll, 120);

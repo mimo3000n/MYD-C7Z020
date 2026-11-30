@@ -63,6 +63,10 @@ Da sich im Browser mehrere Eingänge manuell nicht garantiert im selben 10-ns-FP
   3. `POST /api/inputs` mit `{"s": 0, "r": 0}` setzt die Dateneingänge bei gesperrtem Gate (`EN=0`) zurück, sodass `Q`, `/Q` und `RACE=1` erhalten bleiben, ein späteres Einschalten von `EN: 1` aber sauber in `HOLD` statt erneut in `INVALID` wechselt.
 
 
+### Endpunkt `GET /api/events`
+
+Liefert entkoppelte Ereignisse aus dem Ringpuffer (`since`, `limit`) mit entpacktem 32-Bit-Zeitstempel (`t_us`), Delta (`dt_us`), `op`, `mode`, Pin-Zustand und `q` sowie `overflow`/`dropped`-Zählern (SW `v1.1.0`).
+
 ## Live-Screenshots (`docs/images/`)
 
 - **NOR-Modus & Live-Schaltbild:** ![NOR-Modus](images/01_nor_overview.png)
@@ -74,3 +78,6 @@ Da sich im Browser mehrere Eingänge manuell nicht garantiert im selben 10-ns-FP
 - **Zweizeilige Moduswechsel-Markierungen (K1):** Eng aufeinanderfolgende Moduswechsel weichen in der Waveform von `y = 11` auf `y = 22` aus.
 - **Active-Low-Labels im NAND-Modus (K2):** Bei `mode == 1` (`NAND`) zeigen Schaltbild (`/S=…`, `/R=…`), Waveform-Spuren und Panel-Titel (`/S`, `/R`) die invertierte Notation.
 - **Gesperrte Prell-Demos bei `EN=0` (K3):** Im `Gated SR`-Modus mit `EN = 0` erhalten die Prell-Buttons `.locked`, `(gesperrt)` und einen Tooltip, bleiben aber klickbar.
+
+- **D-Latch & Prell-Demo:** ![D-Latch Prell-Demo](images/04_dlatch_bounce.png)
+- **Ereignis-Log & Timeline:** ![Ereignis-Log](images/05_event_log.png)

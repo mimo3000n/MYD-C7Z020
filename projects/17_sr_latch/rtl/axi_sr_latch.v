@@ -3,7 +3,7 @@
 
 module axi_sr_latch #(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
-    parameter integer C_S_AXI_ADDR_WIDTH = 5,
+    parameter integer C_S_AXI_ADDR_WIDTH = 6,
     parameter integer SIM_MODE           = 0
 ) (
     input  wire                          S_AXI_ACLK,
@@ -119,6 +119,23 @@ module axi_sr_latch #(
         .race_cnt      (race_cnt_w)
     );
 
+
+    wire [6:0]  evt_count;
+    wire        evt_overflow;
+    wire [15:0] evt_dropped;
+    wire [31:0] evt_ts;
+    wire [31:0] evt_data;
+    wire [31:0] time_now;
+    reg         evt_pop_p;
+    reg         evt_clr_p;
+
+    evt_log u_evt_log (
+        .clk(S_AXI_ACLK), .rst_n(S_AXI_ARESETN),
+        .status_15(status_word[14:0]), .event_seq(status_word[31:16]),
+        .evt_pop(evt_pop_p), .evt_clear(evt_clr_p),
+        .evt_count(evt_count), .evt_overflow(evt_overflow), .evt_dropped(evt_dropped),
+        .evt_ts(evt_ts), .evt_data(evt_data), .time_now(time_now)
+    );
     wire slv_reg_wren = axi_wready && S_AXI_WVALID && axi_awready && S_AXI_AWVALID;
     wire slv_reg_rden = axi_arready && S_AXI_ARVALID && ~axi_rvalid;
 
@@ -194,15 +211,19 @@ module axi_sr_latch #(
             soft_reset_pulse  <= 1'b0;
             clear_cnt_pulse   <= 1'b0;
             bounce_trig_pulse <= 1'b0;
+            evt_pop_p         <= 1'b0;
+            evt_clr_p         <= 1'b0;
         end else begin
             // W1P automatisch loeschen
             soft_reset_pulse  <= 1'b0;
             clear_cnt_pulse   <= 1'b0;
             bounce_trig_pulse <= 1'b0;
+            evt_pop_p         <= 1'b0;
+            evt_clr_p         <= 1'b0;
 
             if (slv_reg_wren && S_AXI_WSTRB[0]) begin
-                case (axi_awaddr[4:2])
-                    3'd0: begin // 0x00 REG_CTRL
+                case (axi_awaddr[5:2])
+                    4'd0: begin // 0x00 REG_CTRL
                         mode_reg        <= S_AXI_WDATA[1:0];
                         race_policy_reg <= S_AXI_WDATA[3:2];
                         clear_cnt_pulse <= S_AXI_WDATA[5];
@@ -214,6 +235,8 @@ module axi_sr_latch #(
                             r_reg             <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
                             en_reg            <= 1'b1;
                             bounce_trig_pulse <= 1'b0;
+            evt_pop_p         <= 1'b0;
+            evt_clr_p         <= 1'b0;
                         end else begin
                             if (S_AXI_WDATA[6]) begin
                                 // sim_release: S & R in 1 Takt auf HOLD setzen
@@ -223,11 +246,15 @@ module axi_sr_latch #(
                             bounce_trig_pulse <= S_AXI_WDATA[7];
                         end
                     end
-                    3'd1: begin // 0x04 REG_INPUTS
+                    4'd1: begin // 0x04 REG_INPUTS
                         s_reg             <= S_AXI_WDATA[0];
                         r_reg             <= S_AXI_WDATA[1];
                         en_reg            <= S_AXI_WDATA[2];
                         bounce_target_reg <= S_AXI_WDATA[3];
+                    end
+                    4'd11: begin // 0x2C REG_EVT_CTRL (W1P)
+                        evt_pop_p <= S_AXI_WDATA[0];
+                        evt_clr_p <= S_AXI_WDATA[1];
                     end
                     default: ;
                 endcase
@@ -277,15 +304,20 @@ module axi_sr_latch #(
             if (slv_reg_rden) begin
                 axi_rvalid <= 1'b1;
                 axi_rresp  <= 2'b00;
-                case (axi_araddr[4:2])
-                    3'd0:    axi_rdata <= {28'd0, race_policy_reg, mode_reg};
-                    3'd1:    axi_rdata <= {28'd0, bounce_target_reg, en_reg, r_reg, s_reg};
-                    3'd2:    axi_rdata <= status_word;
-                    3'd3:    axi_rdata <= change_cnt_w;
-                    3'd4:    axi_rdata <= invalid_cnt_w;
-                    3'd5:    axi_rdata <= race_cnt_w;
-                    3'd6:    axi_rdata <= REG_VERSION_VAL;
-                    3'd7: axi_rdata <= build_ts_data;
+                case (axi_araddr[5:2])
+                    4'd0:    axi_rdata <= {28'd0, race_policy_reg, mode_reg};
+                    4'd1:    axi_rdata <= {28'd0, bounce_target_reg, en_reg, r_reg, s_reg};
+                    4'd2:    axi_rdata <= status_word;
+                    4'd3:    axi_rdata <= change_cnt_w;
+                    4'd4:    axi_rdata <= invalid_cnt_w;
+                    4'd5:    axi_rdata <= race_cnt_w;
+                    4'd6:    axi_rdata <= REG_VERSION_VAL;
+                    4'd7: axi_rdata <= build_ts_data;
+                    4'd8 : axi_rdata <= {evt_dropped, evt_overflow, 8'd0, evt_count};
+                    4'd9 : axi_rdata <= evt_ts;
+                    4'd10: axi_rdata <= evt_data;
+                    4'd11: axi_rdata <= 32'd0;
+                    4'd12: axi_rdata <= time_now;
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (axi_rvalid && S_AXI_RREADY) begin

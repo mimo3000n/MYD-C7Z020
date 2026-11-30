@@ -42,3 +42,14 @@
   applyData({ ...st, mode: 2, mode_name: "GATED", en: 1, en_eff: 1, invalid: 0, last_op: 1, last_op_name: "HOLD" });
   if (bS.classList.contains("locked") || bS.textContent.includes("(gesperrt)")) throw new Error("K3: .locked bei EN=1 nicht entfernt");
 })();
+  const st = { version: "0x17020000", hw_version_expected: "0x17020000", sw_version: "1.1.0", build_ts_raw: "0xF5B4C8B8", build_ts: "2026-11-30 17:43:00", race_policy: 0, race_policy_name: "Q0", bounce_target: 0, q_prev: 0, changed: 0, event_seq: 1, change_cnt: 0, invalid_cnt: 0, race_cnt: 0, bounce_active: 0 };
+  applyData({ ...st, mode: 3, mode_name: "DLATCH", s: 1, r: 0, en: 1, en_eff: 1, invalid: 0, last_op: 2, last_op_name: "SET", q: 1, q_n: 0 });
+  if (!document.getElementById("svg-container").innerHTML.includes("D=1") || !document.getElementById("btn-race").disabled) {
+    throw new Error("D-Latch: Schaltbild-Pin D=1 oder deaktivierter Race-Button fehlt");
+  }
+  state.events = [{ id: 1, t_us: 1200, dt_us: 50, op: "SET", mode: 3, s: 1, r: 0, en: 1, q: 1 }];
+  setEvtView(true);
+  if (!document.getElementById("evt-tbody").innerHTML.includes("#1")) {
+    throw new Error("Ereignis-Log: Tabellenzeile #1 fehlt");
+  }
+  setEvtView(false);

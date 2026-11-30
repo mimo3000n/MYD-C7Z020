@@ -3,8 +3,11 @@ import argparse
 import json
 import mmap
 import os
+import collections
 import struct
 import threading
+import time
+from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -19,8 +22,13 @@ REG_INVALID_CNT = 0x10
 REG_RACE_CNT = 0x14
 REG_VERSION = 0x18
 REG_BUILD_TS = 0x1C
+REG_EVT_STATUS = 0x20
+REG_EVT_TS = 0x24
+REG_EVT_DATA = 0x28
+REG_EVT_CTRL = 0x2C
+REG_TIME_NOW = 0x30
 
-MODE_NAMES = {0: "NOR", 1: "NAND", 2: "GATED"}
+MODE_NAMES = {0: "NOR", 1: "NAND", 2: "GATED", 3: "DLATCH"}
 POLICY_NAMES = {0: "Q0", 1: "Q1", 2: "LFSR"}
 OP_NAMES = {
     0: "INIT",
@@ -67,7 +75,7 @@ def load_version_info(base_dir: Path) -> dict:
     }
 
 class SrLatchHw:
-    def __init__(self, base_addr: int = AXI_BASE, mock: bool = False, ver_info: dict = None):
+    def __init__(self, base_addr: int = AXI_BASE, mock: bool = False, ver_info: dict = None, start_poller: bool = True):
         self.base_addr = base_addr
         self.mock = mock
         self.ver_info = ver_info or {"sw_version": None, "hw_version_expected": None}
@@ -89,6 +97,21 @@ class SrLatchHw:
         self._m_inv_cnt = 0
         self._m_race_cnt = 0
         self._m_bounce_rem = 0
+        self._m_t0 = time.monotonic()
+        self._m_fifo = collections.deque(maxlen=64)
+        self._m_overflow = 0
+        self._m_dropped = 0
+        self._m_mon_prev = None
+        self._events = collections.deque(maxlen=4096)
+        self._next_evt_id = 1
+        self._evt_overflow = 0
+        self._evt_dropped = 0
+        self._ts_base = None
+        self._ts_last = None
+        self._ts_wrap_offset = 0
+        self._prev_evt_ticks = None
+        self._stop_evt = threading.Event()
+        self._poller = None
 
         if not mock:
             self._fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
@@ -99,6 +122,9 @@ class SrLatchHw:
                 mmap.PROT_READ | mmap.PROT_WRITE,
                 offset=base_addr,
             )
+        if start_poller:
+            self._poller = threading.Thread(target=self._poll_loop, daemon=True)
+            self._poller.start()
 
     def _rd32(self, offset: int) -> int:
         if self.mock:
@@ -110,6 +136,90 @@ class SrLatchHw:
         if self.mock:
             return
         self._mem[offset : offset + 4] = struct.pack("<I", val & 0xFFFFFFFF)
+
+    def close(self) -> None:
+        self._stop_evt.set()
+        if self._poller and self._poller.is_alive():
+            self._poller.join(timeout=0.5)
+        if self._mem is not None:
+            self._mem.close(); self._mem = None
+        if self._fd is not None:
+            os.close(self._fd); self._fd = None
+
+    def _unwrap_ticks(self, ts32: int, now32: int) -> int:
+        ts32 &= 0xFFFFFFFF; now32 &= 0xFFFFFFFF
+        if self._ts_last is None:
+            self._ts_base = ts32; self._ts_last = now32
+        else:
+            if now32 < self._ts_last:
+                self._ts_wrap_offset += 1 << 32
+            self._ts_last = now32
+        abs_ts = self._ts_wrap_offset + ts32
+        if ts32 > now32 and (ts32 - now32) > (1 << 31):
+            abs_ts -= 1 << 32
+        return max(0, abs_ts - self._ts_base)
+
+    def _push_ring_event(self, ts32: int, data32: int, now32: int) -> None:
+        abs_ticks = self._unwrap_ticks(ts32, now32)
+        dt_ticks = 0 if (self._prev_evt_ticks is None or abs_ticks < self._prev_evt_ticks) else (abs_ticks - self._prev_evt_ticks)
+        self._prev_evt_ticks = abs_ticks
+        op_code = (data32 >> 6) & 0x7
+        self._events.append({
+            "id": self._next_evt_id, "t_us": round(abs_ticks * 0.01, 2), "dt_us": round(dt_ticks * 0.01, 2),
+            "q": data32 & 1, "q_n": (data32 >> 1) & 1, "invalid": (data32 >> 3) & 1, "race": (data32 >> 4) & 1,
+            "op": OP_NAMES.get(op_code, "HOLD"), "mode": (data32 >> 9) & 3,
+            "s": (data32 >> 12) & 1, "r": (data32 >> 13) & 1, "en": (data32 >> 14) & 1,
+            "bounce": (data32 >> 11) & 1, "seq": (data32 >> 16) & 0xFFFF,
+        })
+        self._next_evt_id += 1
+
+    def _mock_record(self, s_eff: int, r_eff: int, en_eff: int) -> None:
+        mode = self._m_ctrl & 3; b_act = 1 if self._m_bounce_rem > 0 else 0
+        mon = (en_eff, r_eff, s_eff, b_act, mode, self._m_op, self._m_race, self._m_invalid, self._m_qn, self._m_q)
+        if self._m_mon_prev is not None and mon == self._m_mon_prev:
+            return
+        self._m_mon_prev = mon
+        st15 = ((self._m_q & 1) | ((self._m_qn & 1) << 1) | ((self._m_q_prev & 1) << 2) | ((self._m_invalid & 1) << 3)
+                | ((self._m_race & 1) << 4) | ((self._m_changed & 1) << 5) | ((self._m_op & 7) << 6)
+                | ((mode & 3) << 9) | ((b_act & 1) << 11) | ((s_eff & 1) << 12) | ((r_eff & 1) << 13) | ((en_eff & 1) << 14))
+        ts32 = int((time.monotonic() - self._m_t0) * 100_000_000) & 0xFFFFFFFF
+        if len(self._m_fifo) >= 64:
+            self._m_overflow = 1; self._m_dropped += 1
+        else:
+            self._m_fifo.append((ts32, ((self._m_seq & 0xFFFF) << 16) | st15))
+
+    def drain_hw_fifo(self) -> int:
+        with self._lock:
+            if self.mock:
+                if self._m_bounce_rem > 0:
+                    self._mock_step()
+                now32 = int((time.monotonic() - self._m_t0) * 100_000_000) & 0xFFFFFFFF
+                self._evt_overflow, self._evt_dropped = self._m_overflow, self._m_dropped
+                n = len(self._m_fifo)
+                while self._m_fifo:
+                    ts32, d32 = self._m_fifo.popleft()
+                    self._push_ring_event(ts32, d32, now32)
+                return n
+            st = self._rd32(REG_EVT_STATUS); cnt = st & 0x7F
+            self._evt_overflow = (st >> 15) & 1; self._evt_dropped = (st >> 16) & 0xFFFF
+            now32 = self._rd32(REG_TIME_NOW)
+            for _ in range(cnt):
+                ts32 = self._rd32(REG_EVT_TS); d32 = self._rd32(REG_EVT_DATA)
+                self._wr32(REG_EVT_CTRL, 0x1)
+                self._push_ring_event(ts32, d32, now32)
+            return cnt
+
+    def _poll_loop(self) -> None:
+        while not self._stop_evt.is_set():
+            try: self.drain_hw_fifo()
+            except Exception: pass
+            self._stop_evt.wait(0.025)
+
+    def read_events(self, since_id: int = 0, limit: int = 500) -> dict:
+        self.drain_hw_fifo()
+        with self._lock:
+            items = [e for e in self._events if e["id"] > since_id][-max(1, min(2000, int(limit))):]
+            return {"events": items, "overflow": self._evt_overflow, "dropped": self._evt_dropped}
 
     def _mock_step(self) -> None:
         mode = self._m_ctrl & 0x3
@@ -129,9 +239,9 @@ class SrLatchHw:
             else:
                 r_eff = (1 - pat) if mode == 1 else pat
 
-        gate_en = en_in if mode == 2 else 1
+        gate_en = en_in if mode in (2, 3) else 1
         set_req = (1 - s_eff) if mode == 1 else (gate_en & s_eff)
-        rst_req = (1 - r_eff) if mode == 1 else (gate_en & r_eff)
+        rst_req = (1 - r_eff) if mode == 1 else (gate_en & ((1 - s_eff) if mode == 3 else r_eff))
         prev_q = self._m_q
 
         if not gate_en:
@@ -199,12 +309,18 @@ class SrLatchHw:
                 if not self._m_race and self._m_op != 0:
                     self._m_op = 1
 
+        self._mock_record(s_eff, r_eff, gate_en)
+
     def write_ctrl(self, payload: dict) -> None:
         with self._lock:
             soft_reset = 1 if payload.get("soft_reset") else 0
             clear_cnt = 1 if payload.get("clear_cnt") else 0
             sim_release = 1 if payload.get("sim_release") else 0
             bounce_trig = 1 if payload.get("bounce_trig") else 0
+            if payload.get("clear_events"):
+                self._events.clear(); self._evt_overflow = 0; self._evt_dropped = 0; self._prev_evt_ticks = None
+                if self.mock: self._m_fifo.clear(); self._m_overflow = 0; self._m_dropped = 0
+                else: self._wr32(REG_EVT_CTRL, 0x2)
 
             if not self.mock:
                 cur = self._rd32(REG_CTRL)
@@ -255,7 +371,7 @@ class SrLatchHw:
     def write_inputs(self, payload: dict) -> None:
         with self._lock:
             cur = self._m_inputs if self.mock else self._rd32(REG_INPUTS)
-            s_in = int(payload.get("s", cur & 0x1)) & 0x1
+            s_in = int(payload.get("d", payload.get("s", cur & 0x1))) & 0x1
             r_in = int(payload.get("r", (cur >> 1) & 0x1)) & 0x1
             en_in = int(payload.get("en", (cur >> 2) & 0x1)) & 0x1
             b_tgt = int(payload.get("bounce_target", (cur >> 3) & 0x1)) & 0x1
@@ -295,7 +411,7 @@ class SrLatchHw:
                     "bounce_active": 1 if self._m_bounce_rem > 0 else 0,
                     "s_eff": s_in,
                     "r_eff": r_in,
-                    "en_eff": en_in if mode == 2 else 1,
+                    "en_eff": en_in if mode in (2, 3) else 1, "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
                     "q": self._m_q,
                     "q_n": self._m_qn,
                     "q_prev": self._m_q_prev,
@@ -352,7 +468,7 @@ class SrLatchHw:
                 "event_seq": (status >> 16) & 0xFFFF,
                 "change_cnt": chg_cnt,
                 "invalid_cnt": inv_cnt,
-                "race_cnt": race_cnt,
+                "race_cnt": race_cnt, "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
             }
 
 
@@ -379,9 +495,14 @@ def make_handler(hw: SrLatchHw, ui_dir: Path):
             self.wfile.write(body)
 
         def do_GET(self):
-            clean_path = self.path.split("?", 1)[0]
+            parsed = urlparse(self.path)
+            clean_path = parsed.path
             if clean_path == "/api/status":
                 self._send_json(200, hw.read_state())
+                return
+            if clean_path == "/api/events":
+                qs = parse_qs(parsed.query)
+                self._send_json(200, hw.read_events(int(qs.get("since", ["0"])[0]), int(qs.get("limit", ["500"])[0])))
                 return
 
             rel = "index.html" if clean_path == "/" else clean_path.lstrip("/")
@@ -445,6 +566,7 @@ def main():
         pass
     finally:
         server.server_close()
+        hw.close()
 
 
 if __name__ == "__main__":
