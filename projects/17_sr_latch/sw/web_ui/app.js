@@ -33,25 +33,23 @@ function renderSvg(d) {
 
   let leftStage = "";
   if (isDlatch) {
-    const dToA = sSig & enSig ? 1 : 0;
-    const dToB = ((1 - sSig) & enSig) ? 1 : 0;
+    const dNot = 1 - sSig;
+    const gA = sSig & enSig ? 1 : 0;
+    const gB = dNot & enSig ? 1 : 0;
     leftStage = `
       <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
-      <line x1="60" y1="54" x2="96" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
-      <line x1="96" y1="54" x2="96" y2="140" stroke="${bitCol(sSig)}" stroke-width="2"/>
-      <line x1="96" y1="140" x2="112" y2="140" stroke="${bitCol(sSig)}" stroke-width="2"/>
-      <rect x="112" y="128" width="32" height="24" rx="4" fill="#182230" stroke="${bitCol(1 - sSig)}" stroke-width="1.5"/>
-      <text x="128" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NOT</text>
+      <path d="M 60 54 L 158 54 M 92 54 L 92 140 L 106 140" fill="none" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <rect x="106" y="128" width="30" height="24" rx="4" fill="#182230" stroke="${bitCol(dNot)}" stroke-width="1.5"/>
+      <text x="121" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NOT</text>
+      <line x1="136" y1="140" x2="158" y2="140" stroke="${bitCol(dNot)}" stroke-width="2"/>
       <text x="16" y="96" fill="${bitCol(enSig)}" font-size="12" font-weight="700">EN=${enSig}</text>
       <path d="M 60 92 L 150 92 L 150 62 L 158 62 M 150 92 L 150 132 L 158 132" fill="none" stroke="${bitCol(enSig)}" stroke-width="1.8"/>
-      <line x1="96" y1="54" x2="158" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
-      <rect x="158" y="42" width="34" height="24" rx="4" fill="#182230" stroke="${bitCol(dToA)}" stroke-width="1.5"/>
-      <text x="175" y="58" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">AND</text>
-      <line x1="144" y1="140" x2="158" y2="140" stroke="${bitCol(1 - sSig)}" stroke-width="2"/>
-      <rect x="158" y="128" width="34" height="24" rx="4" fill="#182230" stroke="${bitCol(dToB)}" stroke-width="1.5"/>
-      <text x="175" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">AND</text>
-      <line x1="192" y1="54" x2="206" y2="54" stroke="${bitCol(dToA)}" stroke-width="2.2"/>
-      <line x1="192" y1="140" x2="206" y2="140" stroke="${bitCol(dToB)}" stroke-width="2.2"/>
+      <rect x="158" y="42" width="36" height="24" rx="4" fill="#182230" stroke="${bitCol(gA)}" stroke-width="1.5"/>
+      <text x="176" y="58" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NAND</text>
+      <rect x="158" y="128" width="36" height="24" rx="4" fill="#182230" stroke="${bitCol(gB)}" stroke-width="1.5"/>
+      <text x="176" y="144" text-anchor="middle" fill="#e6edf5" font-size="10" font-weight="700">NAND</text>
+      <line x1="194" y1="54" x2="206" y2="54" stroke="${bitCol(gA)}" stroke-width="2.2"/>
+      <line x1="194" y1="140" x2="206" y2="140" stroke="${bitCol(gB)}" stroke-width="2.2"/>
     `;
   } else if (isGated) {
     const gA = sSig & enSig ? 1 : 0;

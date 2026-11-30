@@ -73,6 +73,7 @@ READ_UI_JS = """() => {
         hwText: hwEl ? hwEl.textContent.trim() : '',
         modes: hist.map(h => h.mode),
         qs: hist.map(h => h.q),
+        history: hist.map(h => ({ mode: h.mode, q: h.q, en_eff: (h.en_eff !== undefined ? h.en_eff : (h.en !== undefined ? h.en : 0)) })),
         histLen: hist.length
     };
 }"""
@@ -235,22 +236,31 @@ with sync_playwright() as p:
         # Bild 04: D-Latch Modus (mode=3) + Prell-Demo auf D
         api_post("/api/ctrl", {"mode": 3, "clear_cnt": 1, "clear_events": 1, "soft_reset": 1})
         api_post("/api/ctrl", {"mode": 3, "clear_cnt": 1, "clear_events": 1})
+        page.reload(wait_until="domcontentloaded")
+        api_post("/api/inputs", {"d": 0, "en": 1})
+        wait_ready(page, 20)
         api_post("/api/inputs", {"d": 1, "en": 1})
-        time.sleep(0.45)
+        time.sleep(1.8)
+        api_post("/api/inputs", {"d": 0, "en": 1})
+        time.sleep(1.8)
+        api_post("/api/inputs", {"d": 1, "en": 1})
+        time.sleep(1.8)
         api_post("/api/inputs", {"bounce_target": 0})
         api_post("/api/ctrl", {"bounce_trig": 1})
         wait_bounce_done()
-        time.sleep(0.45)
+        time.sleep(1.8)
         api_post("/api/inputs", {"d": 0, "en": 0})
+        wait_ready(page, 140)
         time.sleep(0.35)
         wait_ready(page, 25)
         def check_04(s, st):
             assert st.get("mode") == 3, f"Bild 04: Erwartet mode=3 (DLATCH), ist {st.get('mode')}"
             assert st.get("last_op_name") == "LOCKED", f"Bild 04: Erwartet LOCKED bei EN=0, ist {st.get('last_op_name')}"
-            qs = s["qs"]
+            hist = s.get("history", [])
+            qs = [h["q"] for h in hist if h.get("mode") == 3 and h.get("en_eff", h.get("en")) == 1]
             q_flips = sum(1 for i in range(1, len(qs)) if qs[i] != qs[i - 1])
-            assert q_flips >= 2, f"Bild 04: Erwartet >= 2 Q-Wechsel bei EN=1 in History, ist {q_flips} ({qs[-16:]})"
-            return f"mode=DLATCH(3), q={st.get('q')}, q_flips={q_flips}, op={st.get('last_op_name')}, chg={st.get('change_cnt')}"
+            assert q_flips >= 2, f"Bild 04: Erwartet >= 2 Q-Wechsel bei mode=3 & EN=1, ist {q_flips} (qs={qs})"
+            return f"mode=DLATCH(3), q={st.get('q')}, dlatch_en1_flips={q_flips}, op={st.get('last_op_name')}, chg={st.get('change_cnt')}"
         freeze_and_save(page, "04_dlatch_bounce.png", check_04)
         if page.locator("#btn-freeze").count():
             page.locator("#btn-freeze").click()
