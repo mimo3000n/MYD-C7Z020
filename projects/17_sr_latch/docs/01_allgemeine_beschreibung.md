@@ -35,9 +35,9 @@ Mechanische Schaltkontakte prellen beim Schließen über mehrere Millisekunden. 
 | Kategorie | Messwert / Ergebnis | Details |
 | :--- | :--- | :--- |
 | **Icarus Verilog (`./scripts/sim.sh`)** | `49 / 49` PASSED (`0` FAILED) | Alle 3 Modi, 3 Race-Policies, Prell-Demo `S`/`R`, AXI-Register |
-| **Timing @ 100 MHz (`clk_fpga_0`)** | `WNS = 3.268 ns`, `TNS = 0.000 ns` | `0 / 2509` failing endpoints; `WHS = +0.077 ns`, `WPWS = +4.020 ns` |
-| **LUT-Auslastung (xc7z020clg400-1)** | `628 / 53200` (`1.18%`) | Inkl. `ps7_0_axi_periph` und `rst_ps7_100M` |
-| **Flip-Flop-Auslastung** | `680 / 106400` (`0.64%`) | `0 / 140` Block RAM Tiles (`0.00%`) |
+| **Timing @ 100 MHz (`clk_fpga_0`)** | `WNS = 3.268 ns`, `TNS = 0.000 ns` | `0 / 2509` failing endpoints; `WHS = +0.044 ns`, `WPWS = +3.750 ns` |
+| **LUT-Auslastung (xc7z020clg400-1)** | `774 / 53200` (`1.45%`) | Inkl. `ps7_0_axi_periph` und `rst_ps7_100M` |
+| **Flip-Flop-Auslastung** | `772 / 106400` (`0.73%`) | `0 / 140` Block RAM Tiles (`0.00%`) |
 | **Bitstream (`build/sr_latch.bit.bin`)** | `3,9 MB` (`3951 KB`) | Vivado 2026.2 + Bootgen (`-arch zynq`) |
 | **Live-Board (`192.168.50.2:8080`)** | Verifiziert (`REG_VERSION = 0x17020000, USR_ACCESSE2 @ 0x1C`) | Bitstream via `fpga_manager`, Python-Webserver aktiv |
 
