@@ -7,9 +7,14 @@ file mkdir $out_dir
 create_project -force $proj_name $build_dir -part $part_name
 
 add_files -norecurse [list \
+    "${build_dir}/rtl/version.vh" \
     "${build_dir}/rtl/sr_latch_core.v" \
     "${build_dir}/rtl/axi_sr_latch.v" \
 ]
+
+# USR_ACCESSE2 aktivieren & Bitstream-Timestamp-Constraint laden
+set_property verilog_define {USE_USR_ACCESSE2=1} [current_fileset]
+add_files -fileset constrs_1 -norecurse "${build_dir}/vivado/constraints.xdc"
 update_compile_order -fileset sources_1
 
 create_bd_design "system"
@@ -64,6 +69,7 @@ add_files -norecurse "${build_dir}/${proj_name}.gen/sources_1/bd/system/hdl/syst
 set_property top system_wrapper [current_fileset]
 update_compile_order -fileset sources_1
 
+set_property -name {STEPS.SYNTH_DESIGN.ARGS.MORE OPTIONS} -value {-verilog_define USE_USR_ACCESSE2=1} -objects [get_runs synth_1]
 launch_runs synth_1 -jobs 8
 wait_on_run synth_1
 if {[get_property PROGRESS [get_runs synth_1]] != "100%"} {

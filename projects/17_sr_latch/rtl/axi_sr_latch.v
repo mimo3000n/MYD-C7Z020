@@ -1,4 +1,5 @@
 `timescale 1ns / 1ps
+`include "version.vh"
 
 module axi_sr_latch #(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
@@ -33,7 +34,7 @@ module axi_sr_latch #(
     input  wire                          S_AXI_RREADY
 );
 
-    localparam [31:0] REG_VERSION_VAL = 32'h1701_0001;
+    localparam [31:0] REG_VERSION_VAL = `SR_LATCH_HW_VERSION;
 
     // AXI4-Lite Handshake-Register
     reg [C_S_AXI_ADDR_WIDTH-1:0] axi_awaddr;
@@ -122,6 +123,19 @@ module axi_sr_latch #(
     wire slv_reg_rden = axi_arready && S_AXI_ARVALID && ~axi_rvalid;
 
     // Write Address Ready
+    // Hardware-Build-Zeitstempel (Xilinx USR_ACCESSE2 -> Offset 0x1C)
+    wire [31:0] build_ts_data;
+`ifdef USE_USR_ACCESSE2
+    USR_ACCESSE2 u_usr_access (
+        .CFGCLK   (),
+        .DATA     (build_ts_data),
+        .DATAVALID()
+    );
+`else
+    // Simulations-/Yosys-Fallback: 2026-11-30 12:34:56 (Xilinx USR_ACCESS Format)
+    assign build_ts_data = {5'd30, 4'd11, 6'd26, 5'd12, 6'd34, 6'd56};
+`endif
+
     always @(posedge S_AXI_ACLK) begin
         if (!S_AXI_ARESETN) begin
             axi_awready <= 1'b0;
@@ -265,6 +279,7 @@ module axi_sr_latch #(
                     3'd4:    axi_rdata <= invalid_cnt_w;
                     3'd5:    axi_rdata <= race_cnt_w;
                     3'd6:    axi_rdata <= REG_VERSION_VAL;
+                    3'd7: axi_rdata <= build_ts_data;
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (axi_rvalid && S_AXI_RREADY) begin

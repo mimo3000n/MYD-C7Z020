@@ -18,6 +18,7 @@ REG_CHANGE_CNT = 0x0C
 REG_INVALID_CNT = 0x10
 REG_RACE_CNT = 0x14
 REG_VERSION = 0x18
+REG_BUILD_TS = 0x1C
 
 MODE_NAMES = {0: "NOR", 1: "NAND", 2: "GATED"}
 POLICY_NAMES = {0: "Q0", 1: "Q1", 2: "LFSR"}
@@ -32,10 +33,51 @@ OP_NAMES = {
 }
 
 
+
+def decode_usr_access_ts(raw: int) -> str:
+    if raw in (0, 0xFFFFFFFF):
+        return "unbekannt"
+    day = (raw >> 27) & 0x1F
+    mon = (raw >> 23) & 0x0F
+    year = 2000 + ((raw >> 17) & 0x3F)
+    hour = (raw >> 12) & 0x1F
+    minute = (raw >> 6) & 0x3F
+    sec = raw & 0x3F
+    if not (1 <= day <= 31 and 1 <= mon <= 12 and hour <= 23 and minute <= 59 and sec <= 59):
+        return f"raw:0x{raw:08X}"
+    return f"{year:04d}-{mon:02d}-{day:02d} {hour:02d}:{minute:02d}:{sec:02d}"
+
+
+def load_version_info(base_dir: Path) -> dict:
+    info = {
+        "hw_proj": 17, "hw_major": 1, "hw_patch": 2,
+        "sw_major": 1, "sw_minor": 0, "sw_patch": 4,
+    }
+    for cand in (base_dir / "VERSION", base_dir.parent / "VERSION"):
+        if cand.is_file():
+            for line in cand.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip().lower()
+                if k in info:
+                    try:
+                        info[k] = int(v.strip())
+                    except ValueError:
+                        pass
+            break
+    return {
+        "sw_version": f"{info['sw_major']}.{info['sw_minor']}.{info['sw_patch']}",
+        "hw_version_expected": f"0x{info['hw_proj']:02d}{info['hw_major']:02d}{info['hw_patch']:04d}",
+    }
+
+
 class SrLatchHw:
-    def __init__(self, base_addr: int = AXI_BASE, mock: bool = False):
+    def __init__(self, base_addr: int = AXI_BASE, mock: bool = False, ver_info: dict = None):
         self.base_addr = base_addr
         self.mock = mock
+        self.ver_info = ver_info or {"sw_version": "1.0.4", "hw_version_expected": "0x17010002"}
         self._lock = threading.Lock()
         self._mem = None
         self._fd = None
@@ -239,7 +281,11 @@ class SrLatchHw:
                 en_in = (self._m_inputs >> 2) & 0x1
                 b_tgt = (self._m_inputs >> 3) & 0x1
                 return {
-                    "version": "0x17010001",
+                    "version": self.ver_info["hw_version_expected"],
+                    "hw_version_expected": self.ver_info["hw_version_expected"],
+                    "sw_version": self.ver_info["sw_version"],
+                    "build_ts_raw": "0xF5B4C8B8",
+                    "build_ts": decode_usr_access_ts(0xF5B4C8B8),
                     "mode": mode,
                     "mode_name": MODE_NAMES.get(mode, "NOR"),
                     "race_policy": policy,
@@ -273,6 +319,7 @@ class SrLatchHw:
             inv_cnt = self._rd32(REG_INVALID_CNT)
             race_cnt = self._rd32(REG_RACE_CNT)
             ver = self._rd32(REG_VERSION)
+            ts_raw = self._rd32(REG_BUILD_TS)
 
             mode = ctrl & 0x3
             policy = (ctrl >> 2) & 0x3
@@ -280,6 +327,10 @@ class SrLatchHw:
 
             return {
                 "version": f"0x{ver:08X}",
+                "hw_version_expected": self.ver_info["hw_version_expected"],
+                "sw_version": self.ver_info["sw_version"],
+                "build_ts_raw": f"0x{ts_raw:08X}",
+                "build_ts": decode_usr_access_ts(ts_raw),
                 "mode": mode,
                 "mode_name": MODE_NAMES.get(mode, "NOR"),
                 "race_policy": policy,
@@ -342,7 +393,12 @@ def make_handler(hw: SrLatchHw, ui_dir: Path):
                 return
 
             ctype = content_types.get(target.suffix.lower(), "application/octet-stream")
-            data = target.read_bytes()
+            if target.name == "index.html":
+                mtimes = [int(f.stat().st_mtime) for f in ui_dir.glob("*") if f.is_file()]
+                asset_ver = f"{hw.ver_info['sw_version']}-{max(mtimes) if mtimes else 0}"
+                data = target.read_text(encoding="utf-8").replace("__ASSET_VER__", asset_ver).encode("utf-8")
+            else:
+                data = target.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "no-store")
@@ -381,7 +437,8 @@ def main():
     parser.add_argument("--mock", action="store_true")
     args = parser.parse_args()
 
-    hw = SrLatchHw(base_addr=args.base, mock=args.mock)
+    ver_info = load_version_info(Path(__file__).resolve().parent)
+    hw = SrLatchHw(base_addr=args.base, mock=args.mock, ver_info=ver_info)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(hw, Path(args.ui_dir)))
     print(f"17_sr_latch web listening on http://{args.host}:{args.port} (base=0x{args.base:08X}, mock={args.mock})", flush=True)
     try:

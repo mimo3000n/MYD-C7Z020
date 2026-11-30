@@ -6,7 +6,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 
 - **Backend (`sw/sr_latch_web.py`):** Multi-threaded `ThreadingHTTPServer` auf `0.0.0.0:8080`. Die Hardware-Klasse `SrLatchHw` öffnet `/dev/mem` (`os.O_RDWR | os.O_SYNC`), mappt `0x43C00000` (`AXI_SIZE = 0x10000`) per `mmap.mmap` und synchronisiert parallele HTTP-Requests über ein `threading.Lock`.
 - **Mock-Modus (`--mock`):** Bildet alle drei Modi, Race-Policies und den 8-Schritt-Prellburst in Software nach, um UI-Änderungen lokal ohne Board zu testen.
-- **Caching & Auslieferung:** Alle Antworten (JSON und statische Assets) senden `Cache-Control: no-store`. Zusätzlich nutzt `index.html` einen expliziten Cache-Buster (`/app.js?v=3`, `/style.css?v=1`).
+- **Caching & Auslieferung:** Alle Antworten (JSON und statische Assets) senden `Cache-Control: no-store`. Beim Ausliefern von `index.html` ersetzt das Backend `__ASSET_VER__` dynamisch durch `<sw_version>-<mtime>` als automatischen Cache-Buster.
 
 ## REST-API-Spezifikation
 
@@ -21,7 +21,11 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 
 ~~~json
 {
-  "version": "0x17010001",
+  "version": "0x17010002",
+  "hw_version_expected": "0x17010002",
+  "sw_version": "1.0.4",
+  "build_ts_raw": "0xF5B487F4",
+  "build_ts": "2026-11-30 08:31:52",
   "mode": 0, "mode_name": "NOR",
   "race_policy": 0, "race_policy_name": "Q0",
   "s": 0, "r": 0, "en": 1,
@@ -37,7 +41,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 
 ## Responsive `100dvh` 2×2-Oberfläche (`sw/web_ui/`)
 
-Die Oberfläche ist als scrollfreies `100dvh`-Grid mit einer `42px`-Kopfzeile (`17_sr_latch`, `AXI 0x43C00000`, Version-Badge, `Seq #` und `last_op`-Pill) und vier gleichgewichteten Analyse-Karten aufgebaut. Unterhalb von `900px` Viewport-Breite stapelt das Grid automatisch einspaltig. Das Frontend pollt `/api/status` alle `120 ms`.
+Die Oberfläche ist als scrollfreies `100dvh`-Grid mit einer `42px`-Kopfzeile (`17_sr_latch`, `AXI 0x43C00000`, `HW`-, `SW`- und `Build`-Timestamp-Badges (inkl. gelber Mismatch-Warnung bei abweichendem Bitstream), `Seq #` und `last_op`-Pill) und vier gleichgewichteten Analyse-Karten aufgebaut. Unterhalb von `900px` Viewport-Breite stapelt das Grid automatisch einspaltig. Das Frontend pollt `/api/status` alle `120 ms`.
 
 | Quadrant | Komponente | Funktionsdetails |
 | :--- | :--- | :--- |

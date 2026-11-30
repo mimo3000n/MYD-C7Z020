@@ -217,7 +217,19 @@ function setLed(id, val, cls) {
 
 function applyData(d) {
   state.last = d;
-  document.getElementById("ver-badge").textContent = d.version;
+  const hwBadge = document.getElementById("ver-badge");
+  hwBadge.textContent = `HW ${d.version}`;
+  const mismatch = d.hw_version_expected && d.version !== d.hw_version_expected;
+  hwBadge.style.borderColor = mismatch ? "var(--warn)" : "";
+  hwBadge.style.color = mismatch ? "var(--warn)" : "";
+  hwBadge.title = mismatch ? `Erwartet ${d.hw_version_expected} (Vivado-Build ausstehend)` : "Bitstream aktuell";
+  const swBadge = document.getElementById("sw-ver-badge");
+  if (swBadge && d.sw_version) swBadge.textContent = `SW v${d.sw_version}`;
+  const tsBadge = document.getElementById("build-ts-badge");
+  if (tsBadge && d.build_ts) {
+    tsBadge.textContent = `Build ${d.build_ts}`;
+    tsBadge.title = `USR_ACCESSE2 @ 0x1C = ${d.build_ts_raw || ""}`;
+  }
   document.getElementById("seq-val").textContent = d.event_seq;
   document.getElementById("op-pill").textContent = d.last_op_name;
   document.getElementById("mode-lbl").textContent =

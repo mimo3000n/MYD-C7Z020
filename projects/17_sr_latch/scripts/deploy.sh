@@ -26,6 +26,7 @@ else
 fi
 
 echo ">>> Kopiere Web-Backend & UI ..."
+scp VERSION "${TARGET}:${REMOTE_DIR}/VERSION"
 scp sw/sr_latch_web.py "${TARGET}:${REMOTE_DIR}/sr_latch_web.py"
 scp sw/web_ui/index.html sw/web_ui/style.css sw/web_ui/app.js "${TARGET}:${REMOTE_DIR}/web_ui/"
 

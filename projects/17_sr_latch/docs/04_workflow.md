@@ -14,14 +14,14 @@
 
 ### 1. RTL-Simulation (`./scripts/sim.sh`)
 
-Kompiliert beide RTL-Module und die AXI4-Lite-Testbench mit strikten Warnungen (`iverilog -Wall -g2012`) und führt alle 28 Prüfpunkte aus:
+Kompiliert beide RTL-Module und die AXI4-Lite-Testbench mit strikten Warnungen (`iverilog -Wall -g2012`) und führt alle 29 Prüfpunkte aus:
 
 ~~~bash
 cd ~/FPGA/myd_c7z020_v2/17_sr_latch
 ./scripts/sim.sh
 ~~~
 
-- **Erwartetes Ergebnis:** `TB SUMMARY: 28 PASSED, 0 FAILED`, VCD unter `build/tb_sr_latch.vcd`.
+- **Erwartetes Ergebnis:** `TB SUMMARY: 29 PASSED, 0 FAILED`, VCD unter `build/tb_sr_latch.vcd`.
 
 ### 2. Schaltplan-Erzeugung (`./scripts/gen_schematics.sh`)
 
@@ -77,6 +77,12 @@ grepo commit -m "17_sr_latch: <Änderungsbeschreibung>"
 grepo pull --rebase
 grepo push
 ~~~
+
+
+### Versionierung & Bitstream-Zeitstempel (`./scripts/bump_version.sh`)
+
+- **SW/UI-Änderung:** `./scripts/bump_version.sh sw` erhöht `SW_PATCH` in `VERSION`; `sr_latch_web.py` aktualisiert damit `SW`-Badge und Cache-Buster automatisch (`./scripts/deploy.sh --no-fpga`).
+- **RTL/AXI-Änderung:** `./scripts/bump_version.sh hw` erhöht `HW_PATCH` in `VERSION` und regeneriert `rtl/version.vh` für RTL und Testbench; Vivado setzt über `USE_USR_ACCESSE2=1` und `vivado/constraints.xdc` (`BITSTREAM.CONFIG.USR_ACCESS TIMESTAMP`) den exakten Build-Zeitstempel an Offset `0x1C`.
 
 ## Bekannte Fallstricke (Gotchas)
 

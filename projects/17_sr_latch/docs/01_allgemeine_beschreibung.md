@@ -34,26 +34,29 @@ Mechanische Schaltkontakte prellen beim Schließen über mehrere Millisekunden. 
 
 | Kategorie | Messwert / Ergebnis | Details |
 | :--- | :--- | :--- |
-| **Icarus Verilog (`./scripts/sim.sh`)** | `28 / 28` PASSED (`0` FAILED) | Alle 3 Modi, 3 Race-Policies, Prell-Demo `S`/`R`, AXI-Register |
-| **Timing @ 100 MHz (`clk_fpga_0`)** | `WNS = +3.772 ns`, `TNS = 0.000 ns` | `0 / 1630` failing endpoints; `WHS = +0.056 ns`, `WPWS = +4.020 ns` |
-| **LUT-Auslastung (xc7z020clg400-1)** | `620 / 53200` (`1.17%`) | Inkl. `ps7_0_axi_periph` und `rst_ps7_100M` |
+| **Icarus Verilog (`./scripts/sim.sh`)** | `29 / 29` PASSED (`0` FAILED) | Alle 3 Modi, 3 Race-Policies, Prell-Demo `S`/`R`, AXI-Register |
+| **Timing @ 100 MHz (`clk_fpga_0`)** | `WNS = +3.520 ns`, `TNS = 0.000 ns` | `0 / 1630` failing endpoints; `WHS = +0.045 ns`, `WPWS = +4.020 ns` |
+| **LUT-Auslastung (xc7z020clg400-1)** | `626 / 53200` (`1.18%`) | Inkl. `ps7_0_axi_periph` und `rst_ps7_100M` |
 | **Flip-Flop-Auslastung** | `680 / 106400` (`0.64%`) | `0 / 140` Block RAM Tiles (`0.00%`) |
 | **Bitstream (`build/sr_latch.bit.bin`)** | `3,9 MB` (`3951 KB`) | Vivado 2026.2 + Bootgen (`-arch zynq`) |
-| **Live-Board (`192.168.50.2:8080`)** | Verifiziert (`REG_VERSION = 0x17010001`) | Bitstream via `fpga_manager`, Python-Webserver aktiv |
+| **Live-Board (`192.168.50.2:8080`)** | Verifiziert (`REG_VERSION = 0x17010002, USR_ACCESSE2 @ 0x1C`) | Bitstream via `fpga_manager`, Python-Webserver aktiv |
 
 ## Projektstruktur
 
 ~~~text
 17_sr_latch/
 ├── 17_sr_latch_README.md
+├── VERSION                      # Zentrale HW- und SW-Version
 ├── rtl/
 │   ├── sr_latch_core.v          # 100-MHz-Kern (NOR/NAND/Gated, Race, LFSR, Prellgenerator)
+│   ├── version.vh               # Auto-generiert aus VERSION (SR_LATCH_HW_VERSION)
 │   └── axi_sr_latch.v           # AXI4-Lite-Slave (0x43C00000, Offsets 0x00..0x18)
 ├── tb/
 │   └── tb_sr_latch.v            # Automatisierte AXI4-Lite-Testbench (28 Checks)
 ├── vivado/
 │   ├── build.tcl                # Vivado 2026.2 Batch-Skript (Block-Design + Bitstream)
 │   ├── myir_ps7_preset.tcl      # Board-Preset für MYD-C7Z020-V2 (PS7-Zellname: ps7)
+│   ├── constraints.xdc          # BITSTREAM.CONFIG.USR_ACCESS TIMESTAMP
 │   └── sr_latch.bif             # Zynq-7000 Bootgen-Konfiguration
 ├── sw/
 │   ├── sr_latch_web.py          # ThreadingHTTPServer + /dev/mem mmap-Treiber
@@ -62,6 +65,7 @@ Mechanische Schaltkontakte prellen beim Schließen über mehrere Millisekunden. 
 │   ├── sim.sh                   # Icarus-Simulation
 │   ├── gen_schematics.sh        # Yosys + netlistsvg Schaltpläne
 │   ├── build.sh                 # Vivado + Bootgen via cmd.exe (--sw-only unterstützt)
+│   ├── bump_version.sh          # Zweigleisiger HW/SW-Version-Bump
 │   └── deploy.sh                # FPGA-Programmierung & Webserver-Deploy (--no-fpga unterstützt)
 └── docs/
     ├── 01_allgemeine_beschreibung.md

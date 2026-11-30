@@ -17,8 +17,8 @@ mkdir -p build
 if [[ $SW_ONLY -eq 0 ]]; then
     echo ">>> Synchronisiere RTL & Vivado-Skripte nach ${WIN_BUILD_WSL} ..."
     mkdir -p "${WIN_BUILD_WSL}/rtl" "${WIN_BUILD_WSL}/vivado" "${WIN_BUILD_WSL}/out"
-    cp -f rtl/*.v "${WIN_BUILD_WSL}/rtl/"
-    cp -f vivado/build.tcl vivado/myir_ps7_preset.tcl vivado/sr_latch.bif "${WIN_BUILD_WSL}/vivado/"
+    cp -f rtl/*.v rtl/*.vh "${WIN_BUILD_WSL}/rtl/"
+    cp -f vivado/build.tcl vivado/myir_ps7_preset.tcl vivado/constraints.xdc vivado/sr_latch.bif "${WIN_BUILD_WSL}/vivado/"
 
     echo ">>> Starte Vivado 2026.2 Batch-Build via cmd.exe ..."
     cmd.exe /c "cd /d ${WIN_BUILD_DOS} && ${VIVADO_BAT} -mode batch -source vivado\build.tcl -nojournal -log out\vivado.log"

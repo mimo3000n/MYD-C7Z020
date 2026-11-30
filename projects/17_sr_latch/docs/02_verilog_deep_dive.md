@@ -60,7 +60,8 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 | `0x0C` | `3'd3` | `REG_CHANGE_CNT` | R | 32-Bit Zähler `change_cnt` |
 | `0x10` | `3'd4` | `REG_INVALID_CNT` | R | 32-Bit Zähler `invalid_cnt` |
 | `0x14` | `3'd5` | `REG_RACE_CNT` | R | 32-Bit Zähler `race_cnt` |
-| `0x18` | `3'd6` | `REG_VERSION` | R | Festwert `32'h1701_0001` |
+| `0x18` | `3'd6` | `REG_VERSION` | R | `` `SR_LATCH_HW_VERSION `` aus `rtl/version.vh` (aktuell `32'h1701_0002`) |
+| `0x1C` | `3'd7` | `REG_BUILD_TS` | R | Xilinx `USR_ACCESSE2.DATA` (32-Bit Bitstream-Zeitstempel via `` `ifdef USE_USR_ACCESSE2 ``; Sim-Fallback `2026-11-30 12:34:56`) |
 
 ### Besonderheit `soft_reset` und `sim_release`
 
@@ -71,4 +72,4 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 
 - Instanziiert `axi_sr_latch` mit `SIM_MODE = 1` und 100-MHz-Takt (`always #5 aclk = ~aclk`) und schreibt eine VCD-Datei nach `build/tb_sr_latch.vcd`.
 - Kommuniziert ausschließlich über die Tasks `axi_write` und `axi_read` wie das echte PS7-Interface.
-- Deckt Versionsprüfung (`0x17010001`), Reset, NOR (`SET`/`HOLD`/`RESET`/`INVALID`), alle drei Race-Policies (`Q0`, `Q1`, `LFSR`), NAND (`Active-Low` + `00 -> 11` Race), Gated-SR (`EN=0` Sperre + `EN 1 -> 0` Race aus `INVALID`), Prell-Demo auf `S` und `R` (inkl. Prüfung, dass `s_eff` prellt während `Q` exakt einmal kippt) sowie `clear_cnt` mit **28 automatisierten Checks** ab.
+- Deckt Versions- und Timestamp-Prüfung (`` `SR_LATCH_HW_VERSION `` + `0x1C`), Reset, NOR (`SET`/`HOLD`/`RESET`/`INVALID`), alle drei Race-Policies (`Q0`, `Q1`, `LFSR`), NAND (`Active-Low` + `00 -> 11` Race), Gated-SR (`EN=0` Sperre + `EN 1 -> 0` Race aus `INVALID`), Prell-Demo auf `S` und `R` (inkl. Prüfung, dass `s_eff` prellt während `Q` exakt einmal kippt) sowie `clear_cnt` mit **29 automatisierten Checks** ab.

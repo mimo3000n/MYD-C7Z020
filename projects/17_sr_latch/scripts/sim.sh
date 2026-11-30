@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 
-iverilog -Wall -g2012 -o build/tb_sr_latch.vvp \
+iverilog -Wall -g2012 -I rtl -o build/tb_sr_latch.vvp \
     rtl/sr_latch_core.v \
     rtl/axi_sr_latch.v \
     tb/tb_sr_latch.v

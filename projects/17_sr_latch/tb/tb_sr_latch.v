@@ -1,4 +1,5 @@
 `timescale 1ns / 1ps
+`include "version.vh"
 
 module tb_sr_latch;
 
@@ -136,7 +137,9 @@ module tb_sr_latch;
 
         // 1. Version & Reset-Zustand
         axi_read(REG_VERSION, rd);
-        check(rd == 32'h1701_0001, "REG_VERSION == 0x17010001");
+        check(rd == `SR_LATCH_HW_VERSION, "REG_VERSION == 0x17010001");
+        axi_read(5'h1C, rd);
+        check(rd == {5'd30, 4'd11, 6'd26, 5'd12, 6'd34, 6'd56}, "REG_BUILD_TS == SIM fallback");
 
         axi_read(REG_STATUS, rd);
         check(rd[0] == 1'b0 && rd[1] == 1'b1 && rd[8:6] == OP_INIT, "Reset: Q=0, /Q=1, OP_INIT");
