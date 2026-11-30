@@ -84,15 +84,98 @@ finally:
     proc.terminate()
     proc.wait(timeout=3)
 
-# 4. JS-Regressionstest
-js = Path("sw/web_ui/app.js").read_text(encoding="utf-8")
-assert "state.history[i].mode" in js and "leftPad + i * stepX" in js
-assert js.index("const stepX =") < js.index("channels.forEach")
-assert "history[i].mode" not in js.replace("state.history[i].mode", "")
-print("SW/UI TEST SUMMARY: ALL CHECKS PASSED")
+print("SW/UI PYTHON & API TEST: OK")
 PY
 
+# 4. Echter JS-Laufzeittest unter Node (DOM + Canvas2D Mock)
 if command -v node >/dev/null 2>&1; then
     node --check sw/web_ui/app.js
-    echo "NODE SYNTAX CHECK: OK"
+    node - <<'NODE'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const elems = new Map();
+function makeEl(id) {
+  if (!elems.has(id)) {
+    const listeners = {};
+    elems.set(id, {
+      id, textContent: "", innerHTML: "", className: "",
+      style: {}, dataset: {}, listeners,
+      classList: { toggle() {}, add() {}, remove() {} },
+      querySelector() { return makeEl(id + ".child"); }, appendChild() {}, replaceChildren() {}, setAttribute() {},
+      addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+      parentElement: { getBoundingClientRect: () => ({ width: 640, height: 280 }) },
+    });
+  }
+  return elems.get(id);
+}
+
+const calls = [];
+let dash = [], depth = 0, curX = 0, curY = 0;
+const vLines = [], texts = [];
+const ctx = {
+  setTransform() {}, clearRect() { vLines.length = 0; texts.length = 0; }, beginPath() {}, stroke() {},
+  setLineDash(d) { dash = [...d]; },
+  save() { depth++; },
+  restore() { depth--; dash = []; },
+  moveTo(x, y) { curX = x; curY = y; },
+  lineTo(x, y) { if (Math.abs(x - curX) < 0.01 && Math.abs(y - curY) > 50) vLines.push(x); curX = x; curY = y; },
+  fillText(t) { texts.push(t); },
+};
+makeEl("wave-canvas").getContext = () => ctx;
+
+const sandbox = {
+  window: { devicePixelRatio: 1 },
+  document: {
+    getElementById: (id) => makeEl(id), createElement: (tag) => makeEl(tag),
+    querySelectorAll: () => [],
+  },
+  ResizeObserver: class { observe() {} },
+  setInterval: () => 0,
+  fetch: async (url, opts) => {
+    calls.push({ url, body: opts ? JSON.parse(opts.body) : null });
+    return {
+      ok: true,
+      json: async () => ({
+        version: "0x17010003", hw_version_expected: "0x17010003", sw_version: "1.0.8",
+        mode: 2, race_policy: 0, s: 0, r: 0, en: 0, en_eff: 0, s_eff: 1, r_eff: 1,
+        q: 0, q_n: 1, invalid: 0, race_flag: 1, event_seq: 9, last_op_name: "RACE",
+        change_cnt: 0, invalid_cnt: 1, race_cnt: 1,
+      }),
+    };
+  },
+};
+
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync("sw/web_ui/app.js", "utf8"), sandbox);
+
+const base = {
+  version: "0x17010003", hw_version_expected: "0x17010003", sw_version: "1.0.8",
+  race_policy: 0, s: 0, r: 0, en: 1, en_eff: 1, s_eff: 0, r_eff: 0,
+  q: 0, q_n: 1, invalid: 0, race_flag: 0, event_seq: 1, last_op_name: "INIT",
+  change_cnt: 0, invalid_cnt: 0, race_cnt: 0,
+};
+sandbox.applyData({ ...base, mode: 0 });
+assert.equal(makeEl("btn-race").textContent, "Race (11→00)");
+sandbox.applyData({ ...base, mode: 1 });
+assert.equal(makeEl("btn-race").textContent, "Race (00→11)");
+sandbox.applyData({ ...base, mode: 2 });
+assert.equal(makeEl("btn-race").textContent, "Race (EN 1→0)");
+
+assert.equal(depth, 0);
+assert.deepEqual(dash, []);
+assert.equal(vLines.length, 2);
+assert.ok(texts.includes("NAND") && texts.includes("GATED"));
+
+(async () => {
+  calls.length = 0;
+  await makeEl("btn-race").listeners.click[0]();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0], { url: "/api/inputs", body: { s: 1, r: 1, en: 1 } });
+  assert.deepEqual(calls[1], { url: "/api/inputs", body: { en: 0 } });
+  console.log("NODE RUNTIME & CANVAS TEST: OK");
+})();
+NODE
 fi
+echo "SW/UI TEST SUMMARY: ALL CHECKS PASSED"

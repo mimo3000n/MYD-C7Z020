@@ -85,6 +85,10 @@ grepo push
 - **SW/UI-Änderung:** `./scripts/bump_version.sh sw` erhöht `SW_PATCH` in `VERSION`; `sr_latch_web.py` aktualisiert damit `SW`-Badge und Cache-Buster automatisch (`./scripts/deploy.sh --no-fpga`).
 - **RTL/AXI-Änderung:** `./scripts/bump_version.sh hw` erhöht `HW_PATCH` in `VERSION` und regeneriert `rtl/version.vh` für RTL und Testbench; Vivado setzt über `USE_USR_ACCESSE2=1` und `vivado/constraints.xdc` (`BITSTREAM.CONFIG.USR_ACCESS TIMESTAMP`) den exakten Build-Zeitstempel an Offset `0x1C`.
 
+### Software- & UI-Regressionstests (`./scripts/test_sw.sh`)
+
+Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechsel), REST-API (`GET /api/status`, `POST /api/inputs`, `POST /api/ctrl`) und `app.js` im Node-`vm`-Sandbox-Test (`SW/UI PYTHON & API TEST: OK`, `NODE RUNTIME & CANVAS TEST: OK`).
+
 ## Bekannte Fallstricke (Gotchas)
 
 - **PS7-Zellname in `vivado/build.tcl`:** Muss exakt `ps7` heißen, damit `myir_ps7_preset.tcl` alle Properties fehlerfrei anwendet.

@@ -23,7 +23,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 {
   "version": "0x17010003",
   "hw_version_expected": "0x17010003",
-  "sw_version": "1.0.7",
+  "sw_version": "1.0.8",
   "build_ts_raw": "0xF5B49121",
   "build_ts": "2026-11-30 09:04:33",
   "mode": 0, "mode_name": "NOR",
@@ -56,3 +56,10 @@ Da sich im Browser `S` und `R` manuell nicht garantiert im selben 10-ns-FPGA-Tak
 
 1. `POST /api/inputs` versetzt das Latch in den verbotenen Zustand des aktiven Modus (`s=0, r=0` bei NAND, sonst `s=1, r=1` mit `en=1`).
 2. `POST /api/ctrl` mit `{"sim_release": 1}` setzt in `axi_sr_latch.v` beide Eingänge innerhalb eines einzigen 100-MHz-Taktes auf den Haltepegel zurück und triggert die Hardware-Race-Detektion.
+
+
+## Live-Screenshots (`docs/images/`)
+
+- **NOR-Modus & Live-Schaltbild:** ![NOR-Modus](images/01_nor_overview.png)
+- **Gated-SR-Modus (`EN 1→0` Race):** ![Gated-SR-Race](images/02_gated_sr_race.png)
+- **Waveform mit Moduswechsel-Markierungen & Prell-Demos:** ![Waveform-Moduswechsel](images/03_waveform_mode_markers.png)

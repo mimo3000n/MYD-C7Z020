@@ -249,7 +249,7 @@ function applyData(d) {
   hwBadge.style.borderColor = mismatch ? "var(--warn)" : "";
   hwBadge.style.color = mismatch ? "var(--warn)" : "";
   hwBadge.title = mismatch ? `Erwartet ${d.hw_version_expected} (Vivado-Build ausstehend)` : "Bitstream aktuell";
-  const rb = document.getElementById("btn-race"); if (rb) rb.textContent = d.mode === 1 ? "Race (00→11)" : "Race (11→00)";
+  const rb = document.getElementById("btn-race"); if (rb) rb.textContent = d.mode === 1 ? "Race (00→11)" : d.mode === 2 ? "Race (EN 1→0)" : "Race (11→00)";
   const bs = document.getElementById("btn-bounce-s"); if (bs) bs.textContent = d.mode === 1 ? "Prell-Demo /S" : "Prell-Demo S";
   const br = document.getElementById("btn-bounce-r"); if (br) br.textContent = d.mode === 1 ? "Prell-Demo /R" : "Prell-Demo R";
   const swBadge = document.getElementById("sw-ver-badge");
@@ -320,6 +320,11 @@ function bindEvents() {
   });
   document.getElementById("btn-race").addEventListener("click", async () => {
     const mode = state.last ? state.last.mode : 0;
+    if (mode === 2) {
+      await api.inputs({ s: 1, r: 1, en: 1 });
+      applyData(await api.inputs({ en: 0 }));
+      return;
+    }
     const invLvl = mode === 1 ? 0 : 1;
     await api.inputs({ s: invLvl, r: invLvl, en: 1 });
     applyData(await api.ctrl({ sim_release: 1 }));
