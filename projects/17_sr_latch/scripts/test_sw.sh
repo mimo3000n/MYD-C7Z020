@@ -67,7 +67,7 @@ wrap_hw.close()
 # 2c. FakeBoardHw inkl. FIFO-Drain (TS -> DATA -> POP)
 class FakeFifoHw(mod.SrLatchHw):
     def __init__(self, r):
-        super().__init__(mock=True, start_poller=False); self.mock = False; self.r = r; self.popped = 0
+        super().__init__(mock=True, start_poller=False); self.mock = False; self.r = dict(r); self.r.setdefault(mod.REG_VERSION, 0x17020000); self.popped = 0
     def _rd32(self, off): return self.r.get(off, 0)
     def _wr32(self, off, val):
         if off == mod.REG_EVT_CTRL and (val & 1): self.popped += 1; self.r[mod.REG_EVT_STATUS] &= ~0x7F

@@ -201,8 +201,8 @@ class SrLatchHw:
                     self._push_ring_event(ts32, d32, now32)
                 return n
             if self._rd32(REG_VERSION) < 0x17020000:
-            return 0
-        st = self._rd32(REG_EVT_STATUS); cnt = st & 0x7F
+                return 0
+            st = self._rd32(REG_EVT_STATUS); cnt = st & 0x7F
             self._evt_overflow = (st >> 15) & 1; self._evt_dropped = (st >> 16) & 0xFFFF
             now32 = self._rd32(REG_TIME_NOW)
             for _ in range(cnt):
