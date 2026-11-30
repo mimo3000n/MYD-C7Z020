@@ -212,4 +212,18 @@ console.log("NODE RUNTIME & CANVAS TEST: OK");
 })();
 NODE
 fi
+# --- Shebang & Direct-Exec Check ---
+WEB_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/sw/sr_latch_web.py"
+FIRST_LINE="$(head -n 1 "$WEB_PY")"
+if [[ "$FIRST_LINE" != "#!/usr/bin/env python3" ]]; then
+    echo "FAIL: $WEB_PY Zeile 1 muss '#!/usr/bin/env python3' sein (gefunden: '$FIRST_LINE')" >&2
+    exit 1
+fi
+if [[ ! -x "$WEB_PY" ]]; then
+    echo "FAIL: $WEB_PY ist nicht ausführbar (chmod +x fehlt)" >&2
+    exit 1
+fi
+"$WEB_PY" --help >/dev/null
+echo "SHEBANG & DIRECT-EXEC TEST: OK"
+
 echo "SW/UI TEST SUMMARY: ALL CHECKS PASSED"
