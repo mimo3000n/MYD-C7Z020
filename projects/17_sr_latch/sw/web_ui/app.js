@@ -209,16 +209,16 @@ function drawWaveform() {
   });
 
   const MODE_TAGS = ["NOR", "NAND", "GATED"];
-  const mL = typeof labelW !== "undefined" ? labelW : 42, mR = typeof padR !== "undefined" ? padR : 8;
-  const mSpan = Math.max(1, w - mL - mR), mN = history.length;
+  const mN = state.history.length;
   if (mN > 1) {
     ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = "#f59e0b"; ctx.fillStyle = "#f59e0b";
     ctx.lineWidth = 1; ctx.font = "10px monospace";
     for (let i = 1; i < mN; i++) {
-      if (history[i].mode !== undefined && history[i-1].mode !== undefined && history[i].mode !== history[i-1].mode) {
-        const mx = mL + (i / (mN - 1)) * mSpan;
+      if (state.history[i].mode !== undefined && state.history[i - 1].mode !== undefined &&
+          state.history[i].mode !== state.history[i - 1].mode) {
+        const mx = leftPad + i * stepX;
         ctx.beginPath(); ctx.moveTo(mx, 2); ctx.lineTo(mx, h - 2); ctx.stroke();
-        ctx.fillText(MODE_TAGS[history[i].mode] || "", Math.min(mx + 3, w - 38), 11);
+        ctx.fillText(MODE_TAGS[state.history[i].mode] || "", Math.min(mx + 3, w - 38), 11);
       }
     }
     ctx.restore();

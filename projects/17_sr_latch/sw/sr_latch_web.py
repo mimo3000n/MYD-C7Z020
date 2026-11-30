@@ -134,7 +134,6 @@ class SrLatchHw:
         rst_req = (1 - r_eff) if mode == 1 else (gate_en & r_eff)
         prev_q = self._m_q
 
-        self._m_changed = 0
         if not gate_en:
             if self._m_invalid:
                 self._m_invalid = 0
@@ -202,64 +201,70 @@ class SrLatchHw:
 
     def write_ctrl(self, payload: dict) -> None:
         with self._lock:
-            mode = int(payload.get("mode", self._m_ctrl & 0x3)) & 0x3
-            policy = int(payload.get("race_policy", (self._m_ctrl >> 2) & 0x3)) & 0x3
             soft_reset = 1 if payload.get("soft_reset") else 0
             clear_cnt = 1 if payload.get("clear_cnt") else 0
             sim_release = 1 if payload.get("sim_release") else 0
             bounce_trig = 1 if payload.get("bounce_trig") else 0
 
-            word = (
-                mode
-                | (policy << 2)
-                | (soft_reset << 4)
-                | (clear_cnt << 5)
-                | (sim_release << 6)
-                | (bounce_trig << 7)
-            )
+            if not self.mock:
+                cur = self._rd32(REG_CTRL)
+                mode = int(payload.get("mode", cur & 0x3)) & 0x3
+                policy = int(payload.get("race_policy", (cur >> 2) & 0x3)) & 0x3
+                word = (
+                    mode
+                    | (policy << 2)
+                    | (soft_reset << 4)
+                    | (clear_cnt << 5)
+                    | (sim_release << 6)
+                    | (bounce_trig << 7)
+                )
+                self._wr32(REG_CTRL, word)
+                return
+
+            old_mode = self._m_ctrl & 0x3
+            mode = int(payload.get("mode", old_mode)) & 0x3
+            policy = int(payload.get("race_policy", (self._m_ctrl >> 2) & 0x3)) & 0x3
+            mode_changed = mode != old_mode
             self._m_ctrl = mode | (policy << 2)
 
-            if soft_reset or sim_release:
+            if soft_reset or mode_changed:
+                hold_lvl = 0x3 if mode == 1 else 0x0
+                self._m_inputs = (self._m_inputs & ~0x3) | hold_lvl | 0x4
+                self._m_q = 0
+                self._m_qn = 1
+                self._m_invalid = 0
+                self._m_race = 0
+                self._m_changed = 0
+                self._m_op = 0
+                self._m_bounce_rem = 0
+                self._m_seq = (self._m_seq + 1) & 0xFFFF
+            elif sim_release:
                 hold_lvl = 0x3 if mode == 1 else 0x0
                 self._m_inputs = (self._m_inputs & ~0x3) | hold_lvl
-                if soft_reset or mode_changed:
-                    self._m_inputs |= 0x4
-                    self._m_q = 0
-                    self._m_qn = 1
-                    self._m_invalid = 0
-                    self._m_race = 0
-                    self._m_op = 0
-                    self._m_bounce_rem = 0
-                    self._m_seq = (self._m_seq + 1) & 0xFFFF
 
             if clear_cnt:
                 self._m_chg_cnt = 0
                 self._m_inv_cnt = 0
                 self._m_race_cnt = 0
 
-            if bounce_trig:
+            if bounce_trig and not (soft_reset or mode_changed):
                 self._m_bounce_rem = 8
 
-            if not self.mock:
-                self._wr32(REG_CTRL, word)
-                if soft_reset or sim_release:
-                    self._wr32(REG_INPUTS, self._m_inputs)
-            else:
-                self._mock_step()
+            self._mock_step()
 
     def write_inputs(self, payload: dict) -> None:
         with self._lock:
-            cur = self._m_inputs
+            cur = self._m_inputs if self.mock else self._rd32(REG_INPUTS)
             s_in = int(payload.get("s", cur & 0x1)) & 0x1
             r_in = int(payload.get("r", (cur >> 1) & 0x1)) & 0x1
             en_in = int(payload.get("en", (cur >> 2) & 0x1)) & 0x1
             b_tgt = int(payload.get("bounce_target", (cur >> 3) & 0x1)) & 0x1
 
             word = s_in | (r_in << 1) | (en_in << 2) | (b_tgt << 3)
-            self._m_inputs = word
             if not self.mock:
                 self._wr32(REG_INPUTS, word)
             else:
+                self._m_inputs = word
                 self._mock_step()
 
     def read_state(self) -> dict:
