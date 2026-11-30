@@ -49,35 +49,28 @@ def decode_usr_access_ts(raw: int) -> str:
 
 
 def load_version_info(base_dir: Path) -> dict:
-    info = {
-        "hw_proj": 17, "hw_major": 1, "hw_patch": 2,
-        "sw_major": 1, "sw_minor": 0, "sw_patch": 4,
-    }
+    info = {}
     for cand in (base_dir / "VERSION", base_dir.parent / "VERSION"):
         if cand.is_file():
             for line in cand.read_text(encoding="utf-8").splitlines():
                 line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                k = k.strip().lower()
-                if k in info:
-                    try:
-                        info[k] = int(v.strip())
-                    except ValueError:
-                        pass
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    if k.strip().lower() in ("hw_proj","hw_major","hw_patch","sw_major","sw_minor","sw_patch"):
+                        info[k.strip().lower()] = int(v.strip())
             break
+    if len(info) < 6:
+        return {"sw_version": None, "hw_version_expected": None}
     return {
         "sw_version": f"{info['sw_major']}.{info['sw_minor']}.{info['sw_patch']}",
         "hw_version_expected": f"0x{info['hw_proj']:02d}{info['hw_major']:02d}{info['hw_patch']:04d}",
     }
 
-
 class SrLatchHw:
     def __init__(self, base_addr: int = AXI_BASE, mock: bool = False, ver_info: dict = None):
         self.base_addr = base_addr
         self.mock = mock
-        self.ver_info = ver_info or {"sw_version": "1.0.4", "hw_version_expected": "0x17010002"}
+        self.ver_info = ver_info or {"sw_version": None, "hw_version_expected": None}
         self._lock = threading.Lock()
         self._mem = None
         self._fd = None
@@ -159,7 +152,7 @@ class SrLatchHw:
         elif set_req and rst_req:
             inv_lvl = 1 if mode in (1, 2) else 0
             if not self._m_invalid:
-                self._m_invalid_cnt += 1
+                self._m_inv_cnt += 1
                 self._m_q_prev = prev_q
                 self._m_changed = 1 if inv_lvl != prev_q else 0
                 self._m_seq = (self._m_seq + 1) & 0xFFFF
@@ -229,7 +222,7 @@ class SrLatchHw:
             if soft_reset or sim_release:
                 hold_lvl = 0x3 if mode == 1 else 0x0
                 self._m_inputs = (self._m_inputs & ~0x3) | hold_lvl
-                if soft_reset:
+                if soft_reset or mode_changed:
                     self._m_inputs |= 0x4
                     self._m_q = 0
                     self._m_qn = 1
@@ -281,7 +274,7 @@ class SrLatchHw:
                 en_in = (self._m_inputs >> 2) & 0x1
                 b_tgt = (self._m_inputs >> 3) & 0x1
                 return {
-                    "version": self.ver_info["hw_version_expected"],
+                    "version": self.ver_info["hw_version_expected"] or "0x00000000",
                     "hw_version_expected": self.ver_info["hw_version_expected"],
                     "sw_version": self.ver_info["sw_version"],
                     "build_ts_raw": "0xF5B4C8B8",

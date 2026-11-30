@@ -18,7 +18,9 @@ if [[ $NO_FPGA -eq 0 ]]; then
         echo "Fehler: build/sr_latch.bit.bin fehlt. Erst ./scripts/build.sh ausfuehren." >&2
         exit 1
     fi
-    echo ">>> Lade Bitstream nach /lib/firmware/sr_latch.bit.bin ..."
+    echo ">>> Beende eventuelle Altprozesse vor FPGA-Load ..."
+ssh -n "${TARGET}" 'for pid in $(ps | awk "/sr_latch_web\.py/ && !/awk/ {print \$1}"); do kill -9 "$pid" 2>/dev/null || true; done'
+echo ">>> Lade Bitstream nach /lib/firmware/sr_latch.bit.bin ..."
     scp build/sr_latch.bit.bin "${TARGET}:/lib/firmware/sr_latch.bit.bin"
     ssh -n "$TARGET" "echo 0 > /sys/class/fpga_manager/fpga0/flags && echo sr_latch.bit.bin > /sys/class/fpga_manager/fpga0/firmware"
 else

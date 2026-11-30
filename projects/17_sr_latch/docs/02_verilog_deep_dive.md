@@ -60,16 +60,16 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 | `0x0C` | `3'd3` | `REG_CHANGE_CNT` | R | 32-Bit Zähler `change_cnt` |
 | `0x10` | `3'd4` | `REG_INVALID_CNT` | R | 32-Bit Zähler `invalid_cnt` |
 | `0x14` | `3'd5` | `REG_RACE_CNT` | R | 32-Bit Zähler `race_cnt` |
-| `0x18` | `3'd6` | `REG_VERSION` | R | `` `SR_LATCH_HW_VERSION `` aus `rtl/version.vh` (aktuell `32'h1701_0002`) |
+| `0x18` | `3'd6` | `REG_VERSION` | R | `` `SR_LATCH_HW_VERSION `` aus `rtl/version.vh` (aktuell `32'h1701_0003`) |
 | `0x1C` | `3'd7` | `REG_BUILD_TS` | R | Xilinx `USR_ACCESSE2.DATA` (32-Bit Bitstream-Zeitstempel via `` `ifdef USE_USR_ACCESSE2 ``; Sim-Fallback `2026-11-30 12:34:56`) |
 
 ### Besonderheit `soft_reset` und `sim_release`
 
 - W1P-Impulse (`soft_reset_pulse`, `clear_cnt_pulse`, `bounce_trig_pulse`) werden am Anfang jedes Taktzyklus auf `0` zurückgesetzt und nur bei passendem Schreibzugriff für genau einen 10-ns-Takt auf `1` gesetzt.
-- Beim Schreiben von Bit `4` (`soft_reset`) oder Bit `6` (`sim_release`) in `REG_CTRL` setzt `axi_sr_latch.v` `s_reg` und `r_reg` im selben Takt auf den neutralen Haltepegel des aktiven Modus (`2'b11` bei `mode == 2'd1` [NAND], sonst `2'b00`; bei `soft_reset` zusätzlich `en_reg <= 1'b1`), sodass der Übergang aus dem verbotenen Zustand (`11 -> 00` bzw. `00 -> 11`) reproduzierbar in einem Takt erfolgt.
+- Beim Schreiben von Bit `4` (`soft_reset`) oder bei geändertem `mode` (`S_AXI_WDATA[1:0] != mode_reg`) löst `axi_sr_latch.v` atomar `soft_reset_pulse` aus und setzt `s_reg`/`r_reg` auf den Haltepegel (`2'b11` bei NAND, sonst `2'b00`) sowie `en_reg <= 1'b1`; bei Bit `6` (`sim_release`) werden nur `s_reg`/`r_reg` ohne Reset umgeschaltet. Frühere Versionen in `REG_CTRL` setzt `axi_sr_latch.v` `s_reg` und `r_reg` im selben Takt auf den neutralen Haltepegel des aktiven Modus (`2'b11` bei `mode == 2'd1` [NAND], sonst `2'b00`; bei `soft_reset` zusätzlich `en_reg <= 1'b1`), sodass der Übergang aus dem verbotenen Zustand (`11 -> 00` bzw. `00 -> 11`) reproduzierbar in einem Takt erfolgt.
 
 ## Testbench: `tb/tb_sr_latch.v`
 
 - Instanziiert `axi_sr_latch` mit `SIM_MODE = 1` und 100-MHz-Takt (`always #5 aclk = ~aclk`) und schreibt eine VCD-Datei nach `build/tb_sr_latch.vcd`.
 - Kommuniziert ausschließlich über die Tasks `axi_write` und `axi_read` wie das echte PS7-Interface.
-- Deckt Versions- und Timestamp-Prüfung (`` `SR_LATCH_HW_VERSION `` + `0x1C`), Reset, NOR (`SET`/`HOLD`/`RESET`/`INVALID`), alle drei Race-Policies (`Q0`, `Q1`, `LFSR`), NAND (`Active-Low` + `00 -> 11` Race), Gated-SR (`EN=0` Sperre + `EN 1 -> 0` Race aus `INVALID`), Prell-Demo auf `S` und `R` (inkl. Prüfung, dass `s_eff` prellt während `Q` exakt einmal kippt) sowie `clear_cnt` mit **29 automatisierten Checks** ab.
+- Deckt Versions- und Timestamp-Prüfung (`` `SR_LATCH_HW_VERSION `` + `0x1C`), Reset, NOR (`SET`/`HOLD`/`RESET`/`INVALID`), alle drei Race-Policies (`Q0`, `Q1`, `LFSR`), NAND (`Active-Low` + `00 -> 11` Race), Gated-SR (`EN=0` Sperre + `EN 1 -> 0` Race aus `INVALID`), Prell-Demo auf `S` und `R` (inkl. Prüfung, dass `s_eff` prellt während `Q` exakt einmal kippt) sowie `clear_cnt` mit **33 automatisierten Checks** ab.

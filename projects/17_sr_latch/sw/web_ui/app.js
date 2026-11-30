@@ -207,6 +207,22 @@ function drawWaveform() {
       ctx.stroke();
     }
   });
+
+  const MODE_TAGS = ["NOR", "NAND", "GATED"];
+  const mL = typeof labelW !== "undefined" ? labelW : 42, mR = typeof padR !== "undefined" ? padR : 8;
+  const mSpan = Math.max(1, w - mL - mR), mN = history.length;
+  if (mN > 1) {
+    ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = "#f59e0b"; ctx.fillStyle = "#f59e0b";
+    ctx.lineWidth = 1; ctx.font = "10px monospace";
+    for (let i = 1; i < mN; i++) {
+      if (history[i].mode !== undefined && history[i-1].mode !== undefined && history[i].mode !== history[i-1].mode) {
+        const mx = mL + (i / (mN - 1)) * mSpan;
+        ctx.beginPath(); ctx.moveTo(mx, 2); ctx.lineTo(mx, h - 2); ctx.stroke();
+        ctx.fillText(MODE_TAGS[history[i].mode] || "", Math.min(mx + 3, w - 38), 11);
+      }
+    }
+    ctx.restore();
+  }
 }
 
 function setLed(id, val, cls) {
@@ -223,8 +239,11 @@ function applyData(d) {
   hwBadge.style.borderColor = mismatch ? "var(--warn)" : "";
   hwBadge.style.color = mismatch ? "var(--warn)" : "";
   hwBadge.title = mismatch ? `Erwartet ${d.hw_version_expected} (Vivado-Build ausstehend)` : "Bitstream aktuell";
+  const rb = document.getElementById("btn-race"); if (rb) rb.textContent = d.mode === 1 ? "Race (00→11)" : "Race (11→00)";
+  const bs = document.getElementById("btn-bounce-s"); if (bs) bs.textContent = d.mode === 1 ? "Prell-Demo /S" : "Prell-Demo S";
+  const br = document.getElementById("btn-bounce-r"); if (br) br.textContent = d.mode === 1 ? "Prell-Demo /R" : "Prell-Demo R";
   const swBadge = document.getElementById("sw-ver-badge");
-  if (swBadge && d.sw_version) swBadge.textContent = `SW v${d.sw_version}`;
+  if (swBadge) swBadge.textContent = d.sw_version ? `SW v${d.sw_version}` : "SW n/a";
   const tsBadge = document.getElementById("build-ts-badge");
   if (tsBadge && d.build_ts) {
     tsBadge.textContent = `Build ${d.build_ts}`;
@@ -243,8 +262,8 @@ function applyData(d) {
     b.classList.toggle("active", Number(b.dataset.pol) === d.race_policy);
   });
 
-  document.getElementById("btn-s").textContent = `S: ${d.s}`;
-  document.getElementById("btn-r").textContent = `R: ${d.r}`;
+  document.getElementById("btn-s").textContent = `${d.mode === 1 ? "/S" : "S"}: ${d.s}`;
+  document.getElementById("btn-r").textContent = `${d.mode === 1 ? "/R" : "R"}: ${d.r}`;
   document.getElementById("btn-en").textContent = `EN: ${d.en}`;
   document.getElementById("btn-s").classList.toggle("active", Boolean(d.s));
   document.getElementById("btn-r").classList.toggle("active", Boolean(d.r));

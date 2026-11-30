@@ -4,9 +4,9 @@ Synthetisierbares SR-Latch (`NOR`, `NAND`, `Gated SR`) mit Race-Condition-Analys
 
 ## Verifikation & Benchmarks
 
-- **Simulation (`./scripts/sim.sh`):** `29/29` Checks bestanden (`0` Fehler).
-- **Vivado 2026.2 (`100 MHz`, `xc7z020clg400-1`):** `WNS = +3.520 ns`, `TNS = 0.000 ns`, `626` Slice LUTs (`1.18%`), `680` Slice Registers (`0.64%`), `0` BRAM.
-- **Live-Target (`192.168.50.2:8080`):** Bitstream programmiert, `sr_latch_web.py` aktiv, `/api/status` liefert `0x17010002` + `USR_ACCESSE2`-Build-Zeitstempel (`0x1C`).
+- **Simulation (`./scripts/sim.sh`):** `33/33` Checks bestanden (`0` Fehler).
+- **Vivado 2026.2 (`100 MHz`, `xc7z020clg400-1`):** `WNS = +4.294 ns`, `TNS = 0.000 ns`, `628` Slice LUTs (`1.18%`), `680` Slice Registers (`0.64%`), `0` BRAM.
+- **Live-Target (`192.168.50.2:8080`):** Bitstream programmiert, `sr_latch_web.py` aktiv, `/api/status` liefert `0x17010003` + `USR_ACCESSE2`-Build-Zeitstempel (`0x1C`).
 
 ## Befehle
 

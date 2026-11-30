@@ -137,7 +137,7 @@ module tb_sr_latch;
 
         // 1. Version & Reset-Zustand
         axi_read(REG_VERSION, rd);
-        check(rd == `SR_LATCH_HW_VERSION, "REG_VERSION == 0x17010001");
+        check(rd == `SR_LATCH_HW_VERSION, "REG_VERSION == SR_LATCH_HW_VERSION");
         axi_read(5'h1C, rd);
         check(rd == {5'd30, 4'd11, 6'd26, 5'd12, 6'd34, 6'd56}, "REG_BUILD_TS == SIM fallback");
 
@@ -292,6 +292,25 @@ module tb_sr_latch;
         axi_read(REG_RACE_CNT, rd);
         check(rd == 32'd0, "clear_cnt: race_cnt == 0");
 
+
+        // Regressionstest: Atomarer Moduswechsel ohne Phantom-INVALID / Phantom-RACE
+        axi_write(5'h00, 32'h0000_0030);
+        @(posedge aclk); @(posedge aclk);
+        axi_write(5'h00, 32'h0000_0001); // NOR -> NAND
+        @(posedge aclk); @(posedge aclk);
+        axi_read(5'h08, rd);
+        check(rd[0]===0 && rd[1]===1 && rd[3]===0 && rd[8:6]===3'd0 && rd[12]===1 && rd[13]===1, "NOR->NAND: INIT + 11");
+        axi_read(5'h10, rd);
+        check(rd == 32'd0, "NOR->NAND: invalid_cnt == 0");
+        axi_write(5'h00, 32'h0000_0000); // NAND -> NOR
+        @(posedge aclk); @(posedge aclk);
+        axi_read(5'h14, rd);
+        check(rd == 32'd0, "NAND->NOR: race_cnt == 0");
+        axi_write(5'h00, 32'h0000_0001); @(posedge aclk);
+        axi_write(5'h04, 32'h0000_0004); @(posedge aclk); @(posedge aclk); // NAND INVALID
+        axi_write(5'h00, 32'h0000_0000); @(posedge aclk); @(posedge aclk); // -> NOR
+        axi_read(5'h14, rd);
+        check(rd == 32'd0, "NAND INVALID->NOR: race_cnt == 0");
         $display("========================================");
         $display("TB SUMMARY: %0d PASSED, %0d FAILED", pass_cnt, fail_cnt);
         $display("========================================");

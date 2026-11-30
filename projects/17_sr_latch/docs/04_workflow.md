@@ -14,14 +14,14 @@
 
 ### 1. RTL-Simulation (`./scripts/sim.sh`)
 
-Kompiliert beide RTL-Module und die AXI4-Lite-Testbench mit strikten Warnungen (`iverilog -Wall -g2012`) und führt alle 29 Prüfpunkte aus:
+Kompiliert beide RTL-Module und die AXI4-Lite-Testbench mit strikten Warnungen (`iverilog -Wall -g2012`) und führt alle 33 Prüfpunkte aus:
 
 ~~~bash
 cd ~/FPGA/myd_c7z020_v2/17_sr_latch
 ./scripts/sim.sh
 ~~~
 
-- **Erwartetes Ergebnis:** `TB SUMMARY: 29 PASSED, 0 FAILED`, VCD unter `build/tb_sr_latch.vcd`.
+- **Erwartetes Ergebnis:** `TB SUMMARY: 33 PASSED, 0 FAILED`, VCD unter `build/tb_sr_latch.vcd`.
 
 ### 2. Schaltplan-Erzeugung (`./scripts/gen_schematics.sh`)
 
@@ -32,7 +32,7 @@ Erstellt drei Vektor-Schaltpläne unter `docs/schematics/` mittels Yosys und `ne
 ~~~
 
 - `docs/schematics/sr_latch_core_rtl.svg` (RTL-Ebene, ~282 KB)
-- `docs/schematics/sr_latch_core_xilinx.svg` (7-Series Technologie-Mapping via `synth_xilinx -family xc7`, ~3,2 MB)
+- `build/sr_latch_core_xilinx.svg` (nicht im Git) (7-Series Technologie-Mapping via `synth_xilinx -family xc7`, ~3,2 MB)
 - `docs/schematics/axi_sr_latch_rtl.svg` (Top-Level inkl. AXI4-Lite, ~178 KB)
 - **Wichtiger Fix:** Nach `synth_xilinx` enthält die JSON-Datei ungenutzte Xilinx-Blackbox-Module (`PS7`, `PS8`, `IOBUF*` mit `inout`-Ports), an denen `netlistsvg` scheitert. Das Skript filtert `build/sr_latch_core_xilinx.json` per Python-Einzeiler vor `netlistsvg` exakt auf `d["modules"] = {"sr_latch_core": ...}`.
 
@@ -57,7 +57,8 @@ Ablauf im Voll-Build:
 ~~~
 
 Ablauf:
-1. Überträgt (ohne `--no-fpga`) `build/sr_latch.bit.bin` nach `/lib/firmware/sr_latch.bit.bin` und programmiert den FPGA über `/sys/class/fpga_manager/fpga0/{flags,firmware}`.
+1. Beendet laufende `sr_latch_web.py`-Prozesse **vor** dem FPGA-Load (verhindert AXI-Bus-Freeze durch Browser-Polling auf `0x43C00000` während `fpga_manager` schreibt).
+2. Überträgt (ohne `--no-fpga`) `build/sr_latch.bit.bin` nach `/lib/firmware/sr_latch.bit.bin` und programmiert den FPGA über `/sys/class/fpga_manager/fpga0/{flags,firmware}`.
 2. Kopiert `sw/sr_latch_web.py` und `sw/web_ui/{index.html,style.css,app.js}` nach `/root/17_sr_latch/`.
 3. Stoppt eventuelle Altprozesse auf Port `8080` (erst `SIGTERM`, dann `SIGKILL` via `netstat -tlnp` bzw. `ps | awk`), um `Address already in use` beim Projektwechsel zu verhindern.
 4. Setzt `chmod +x` getrennt vom Hintergrundstart und startet den Server entkoppelt via `ssh -n ... "nohup python3 /root/17_sr_latch/sr_latch_web.py --host 0.0.0.0 --port 8080 >/var/log/sr_latch_web.log 2>&1 </dev/null &"`.

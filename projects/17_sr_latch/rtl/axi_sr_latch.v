@@ -122,7 +122,6 @@ module axi_sr_latch #(
     wire slv_reg_wren = axi_wready && S_AXI_WVALID && axi_awready && S_AXI_AWVALID;
     wire slv_reg_rden = axi_arready && S_AXI_ARVALID && ~axi_rvalid;
 
-    // Write Address Ready
     // Hardware-Build-Zeitstempel (Xilinx USR_ACCESSE2 -> Offset 0x1C)
     wire [31:0] build_ts_data;
 `ifdef USE_USR_ACCESSE2
@@ -136,6 +135,7 @@ module axi_sr_latch #(
     assign build_ts_data = {5'd30, 4'd11, 6'd26, 5'd12, 6'd34, 6'd56};
 `endif
 
+    // Write Address Ready
     always @(posedge S_AXI_ACLK) begin
         if (!S_AXI_ARESETN) begin
             axi_awready <= 1'b0;
@@ -203,18 +203,24 @@ module axi_sr_latch #(
             if (slv_reg_wren && S_AXI_WSTRB[0]) begin
                 case (axi_awaddr[4:2])
                     3'd0: begin // 0x00 REG_CTRL
-                        mode_reg          <= S_AXI_WDATA[1:0];
-                        race_policy_reg   <= S_AXI_WDATA[3:2];
-                        soft_reset_pulse  <= S_AXI_WDATA[4];
-                        clear_cnt_pulse   <= S_AXI_WDATA[5];
-                        bounce_trig_pulse <= S_AXI_WDATA[7];
+                        mode_reg        <= S_AXI_WDATA[1:0];
+                        race_policy_reg <= S_AXI_WDATA[3:2];
+                        clear_cnt_pulse <= S_AXI_WDATA[5];
 
-                        // Bei soft_reset oder sim_release: S & R in 1 Takt auf HOLD setzen
-                        if (S_AXI_WDATA[4] || S_AXI_WDATA[6]) begin
-                            s_reg <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
-                            r_reg <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
-                            if (S_AXI_WDATA[4])
-                                en_reg <= 1'b1;
+                        // Bei Moduswechsel oder soft_reset: atomar Haltepegel + INIT setzen
+                        if (S_AXI_WDATA[4] || (S_AXI_WDATA[1:0] != mode_reg)) begin
+                            soft_reset_pulse  <= 1'b1;
+                            s_reg             <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
+                            r_reg             <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
+                            en_reg            <= 1'b1;
+                            bounce_trig_pulse <= 1'b0;
+                        end else begin
+                            if (S_AXI_WDATA[6]) begin
+                                // sim_release: S & R in 1 Takt auf HOLD setzen
+                                s_reg <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
+                                r_reg <= (S_AXI_WDATA[1:0] == 2'd1) ? 1'b1 : 1'b0;
+                            end
+                            bounce_trig_pulse <= S_AXI_WDATA[7];
                         end
                     end
                     3'd1: begin // 0x04 REG_INPUTS

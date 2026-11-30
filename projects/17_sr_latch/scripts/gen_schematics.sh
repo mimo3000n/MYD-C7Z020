@@ -26,7 +26,7 @@ d = json.load(open(p))
 d["modules"] = {"sr_latch_core": d["modules"]["sr_latch_core"]}
 json.dump(d, open(p, "w"))
 '
-netlistsvg build/sr_latch_core_xilinx.json -o docs/schematics/sr_latch_core_xilinx.svg
+netlistsvg build/sr_latch_core_xilinx.json -o build/sr_latch_core_xilinx.svg
 
 # 3. axi_sr_latch (Top-Level inkl. AXI4-Lite)
 yosys -q -p "
