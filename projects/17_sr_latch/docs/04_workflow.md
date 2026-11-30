@@ -98,4 +98,7 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 
 ## Reproduzierbare Dashboard-Screenshots
 
-Mit `./scripts/make_screenshots.sh` (Playwright + Headless-Chromium, optional `--mock` oder `--only 01|02|03`) werden feste REST-Abläufe abgespielt, auf `140` History-Samples gewartet, `Hold Freeze` aktiviert und die PNG-Dateien (`1920×960`) unter `docs/images/` erst nach Selbstprüfung (`mode_transitions >= 3`, `race_cnt >= 2`, `SW`-Versionsabgleich) geschrieben.
+Mit `./scripts/make_screenshots.sh` (Playwright + Headless-Chromium in eigener `venv` unter `~/.venvs/playwright`, um PEP-668-Konflikte unter Ubuntu 24.04 zu vermeiden) werden feste REST-Abläufe abgespielt, `Hold Freeze` aktiviert und die PNGs (`1920×960`) unter `docs/images/` erst nach Selbstprüfung (`mode_transitions >= 5`, Mindestabstand zwischen Markierungen, `race_cnt >= 2`, `Q 0→1→0` bei den `NOR`-Prell-Demos sowie `SW`-Versionsabgleich) gespeichert.
+
+- **Standard (`--mock`):** `./scripts/make_screenshots.sh` startet lokal `sr_latch_web.py --mock` und verändert den Zustand des Live-Boards nicht.
+- **Live-Board (`--live` / `--url`):** `./scripts/make_screenshots.sh --live` (bzw. `--url http://192.168.50.2:8080`) nimmt direkt vom Zynq-7020-Board auf. **Hinweis:** Gegen das Live-Board führt das Skript `soft_reset` und `clear_cnt` aus und setzt damit den Latch-Zustand sowie alle Hardware-Zähler auf `0` zurück.
