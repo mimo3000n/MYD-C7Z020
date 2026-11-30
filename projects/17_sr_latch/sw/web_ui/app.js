@@ -260,8 +260,6 @@ function applyData(d) {
   hwBadge.style.color = mismatch ? "var(--warn)" : "";
   hwBadge.title = mismatch ? `Erwartet ${d.hw_version_expected} (Vivado-Build ausstehend)` : "Bitstream aktuell";
   const rb = document.getElementById("btn-race"); if (rb) rb.textContent = d.mode === 1 ? "Race (00→11)" : d.mode === 2 ? "Race (EN 1→0)" : "Race (11→00)";
-  const bs = document.getElementById("btn-bounce-s"); if (bs) bs.textContent = d.mode === 1 ? "Prell-Demo /S" : "Prell-Demo S";
-  const br = document.getElementById("btn-bounce-r"); if (br) br.textContent = d.mode === 1 ? "Prell-Demo /R" : "Prell-Demo R";
   const swBadge = document.getElementById("sw-ver-badge");
   if (swBadge) swBadge.textContent = d.sw_version ? `SW v${d.sw_version}` : "SW n/a";
   const tsBadge = document.getElementById("build-ts-badge");
