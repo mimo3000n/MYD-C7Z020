@@ -1,6 +1,6 @@
 # 17_sr_latch — SR-Latch auf MYD-C7Z020-V2 (Zynq-7020)
 
-Synthetisierbares SR-Latch (`NOR`, `NAND`, `Gated SR`) mit Race-Condition-Analyse, Entprell-Demo, AXI4-Lite-Interface (`0x43C00000`) und `100dvh`-Web-Dashboard auf `http://192.168.50.2:8080`.
+Synthetisierbares SR-Latch (`NOR`, `NAND`, `Gated SR`, `D-Latch`) mit Hardware-Ereignis-Log (64 Einträge, 10-ns-Zeitstempel), Race-Condition-Analyse, Entprell-Demo, AXI4-Lite-Interface (`0x43C00000`) und `100dvh`-Web-Dashboard auf `http://192.168.50.2:8080`.
 
 ## Verifikation & Benchmarks
 
