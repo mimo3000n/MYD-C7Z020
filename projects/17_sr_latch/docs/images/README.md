@@ -4,6 +4,6 @@ Automatisch erzeugt und verifiziert durch `./scripts/make_screenshots.sh`.
 
 | Datei | Quelle | Zeitpunkt | HW / SW | Auflösung & Größe | Ergebnis der Selbstprüfung |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `01_nor_overview.png` | `live` (`http://192.168.50.2:8080`) | 2026-11-30 16:42:05 (Build `2026-11-30 09:04:33`) | `0x17010003` / `v1.0.13` | 1920×960 (80,902 B) | history=140, mode=NOR, Q=1 (HOLD) |
-| `02_gated_sr_race.png` | `live` (`http://192.168.50.2:8080`) | 2026-11-30 16:42:23 (Build `2026-11-30 09:04:33`) | `0x17010003` / `v1.0.13` | 1920×960 (88,527 B) | history=140, mode=GATED, race_cnt=1 |
-| `03_waveform_mode_markers.png` | `live` (`http://192.168.50.2:8080`) | 2026-11-30 16:42:40 (Build `2026-11-30 09:04:33`) | `0x17010003` / `v1.0.13` | 1920×960 (90,272 B) | history=140, transitions=5, min_gap=10, races=2, bounce_Q=0->1->0 |
+| `01_nor_overview.png` | `live` (`http://192.168.50.2:8080`) | 2026-11-30 16:47:50 (Build `2026-11-30 09:04:33`) | `0x17010003` / `v1.0.14` | 1920×960 (81,032 B) | history=140, mode=NOR, Q=1 (HOLD) |
+| `02_gated_sr_race.png` | `live` (`http://192.168.50.2:8080`) | 2026-11-30 16:48:07 (Build `2026-11-30 09:04:33`) | `0x17010003` / `v1.0.14` | 1920×960 (88,386 B) | history=140, mode=GATED, race_cnt=1 |
+| `03_waveform_mode_markers.png` | `live` (`http://192.168.50.2:8080`) | 2026-11-30 16:48:25 (Build `2026-11-30 09:04:33`) | `0x17010003` / `v1.0.14` | 1920×960 (90,642 B) | history=140, transitions=5, min_gap=10, races=2, bounce_Q=0->1->0 |
