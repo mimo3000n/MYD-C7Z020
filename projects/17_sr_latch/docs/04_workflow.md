@@ -95,3 +95,7 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 - **Zynq-7000 BIF-Format:** Kein `[destination_device = pl]` in `vivado/sr_latch.bif` verwenden (dieses Attribut ist ZynqMP-only); `out\system_wrapper.bit` direkt im `all: { ... }`-Block listen.
 - **SSH-Hang vermeiden:** Hintergrundprozesse auf BusyBox/PetaLinux immer mit `ssh -n` und umgeleiteten `stdout`/`stderr`/`stdin` (`>/var/log/... 2>&1 </dev/null &`) starten.
 - **Sparse Checkout bei `grepo`:** Neue Projektordner vor `grepo add` erst per `grepo sparse-checkout add projects/<name>` aufnehmen und vor `grepo push` bei Bedarf `grepo pull --rebase` ausführen.
+
+## Reproduzierbare Dashboard-Screenshots
+
+Mit `./scripts/make_screenshots.sh` (Playwright + Headless-Chromium, optional `--mock` oder `--only 01|02|03`) werden feste REST-Abläufe abgespielt, auf `140` History-Samples gewartet, `Hold Freeze` aktiviert und die PNG-Dateien (`1920×960`) unter `docs/images/` erst nach Selbstprüfung (`mode_transitions >= 3`, `race_cnt >= 2`, `SW`-Versionsabgleich) geschrieben.
