@@ -28,14 +28,15 @@ function renderSvg(d) {
   const invLbl = isNand ? "(1,1)" : "(0,0)";
   const qCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(qVal));
   const qnCol = d.invalid ? "#ef4444" : (d.race_flag ? "#c084fc" : bitCol(qnVal));
-  const topGateName = isNand ? "NAND A" : (isGated ? "NAND A" : "NOR A");
-  const botGateName = isNand ? "NAND B" : (isGated ? "NAND B" : "NOR B");
+  const usesNandLatch = isNand || isGated || isDlatch;
+  const topGateName = usesNandLatch ? "NAND A" : "NOR A";
+  const botGateName = usesNandLatch ? "NAND B" : "NOR B";
 
   let leftStage = "";
   if (isDlatch) {
     const dNot = 1 - sSig;
-    const gA = sSig & enSig ? 1 : 0;
-    const gB = dNot & enSig ? 1 : 0;
+    const gA = (sSig & enSig) ? 0 : 1;
+    const gB = (dNot & enSig) ? 0 : 1;
     leftStage = `
       <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
       <path d="M 60 54 L 158 54 M 92 54 L 92 140 L 106 140" fill="none" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
@@ -52,8 +53,8 @@ function renderSvg(d) {
       <line x1="194" y1="140" x2="206" y2="140" stroke="${bitCol(gB)}" stroke-width="2.2"/>
     `;
   } else if (isGated) {
-    const gA = sSig & enSig ? 1 : 0;
-    const gB = rSig & enSig ? 1 : 0;
+    const gA = (sSig & enSig) ? 0 : 1;
+    const gB = (rSig & enSig) ? 0 : 1;
     leftStage = `
       <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
       <line x1="60" y1="54" x2="158" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
@@ -68,14 +69,19 @@ function renderSvg(d) {
       <line x1="194" y1="54" x2="206" y2="54" stroke="${bitCol(gA)}" stroke-width="2.2"/>
       <line x1="194" y1="140" x2="206" y2="140" stroke="${bitCol(gB)}" stroke-width="2.2"/>
     `;
-  } else {
-    const topIn = isNand ? sSig : rSig;
-    const botIn = isNand ? rSig : sSig;
+  } else if (isNand) {
     leftStage = `
       <text x="16" y="58" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
-      <path d="M 60 54 L ${isNand ? 206 : 114} 54 ${isNand ? "" : "L 114 140 L 206 140"}" fill="none" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <line x1="60" y1="54" x2="206" y2="54" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
       <text x="16" y="144" fill="${bitCol(rSig)}" font-size="12" font-weight="700">${rLbl}</text>
-      <path d="M 60 140 L ${isNand ? 206 : 102} 140 ${isNand ? "" : "L 102 54 L 206 54"}" fill="none" stroke="${bitCol(rSig)}" stroke-width="2.2"/>
+      <line x1="60" y1="140" x2="206" y2="140" stroke="${bitCol(rSig)}" stroke-width="2.2"/>
+    `;
+  } else {
+    leftStage = `
+      <text x="16" y="62" fill="${bitCol(sSig)}" font-size="12" font-weight="700">${sLbl}</text>
+      <path d="M 60 58 L 124 58 L 124 144 L 206 144" fill="none" stroke="${bitCol(sSig)}" stroke-width="2.2"/>
+      <text x="16" y="144" fill="${bitCol(rSig)}" font-size="12" font-weight="700">${rLbl}</text>
+      <path d="M 60 140 L 98 140 L 98 46 L 206 46" fill="none" stroke="${bitCol(rSig)}" stroke-width="2.2"/>
     `;
   }
 
