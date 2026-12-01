@@ -12,12 +12,9 @@ from fpga_common import decode_usr_access_ts
 
 def _parse_dec_field(raw: str) -> int:
     s = raw.strip()
-    if not s:
-        return 0
-    if s.lower().startswith("0x"):
-        return int(s, 16)
-    stripped = s.lstrip("0")
-    return int(stripped, 10) if stripped else 0
+    if not s.isdigit():
+        raise ValueError(f"'{raw}' ist keine Dezimalzahl")
+    return int(s, 10)
 
 
 def load_version_info(version_path: Path) -> dict[str, Any]:

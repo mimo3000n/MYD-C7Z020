@@ -20,10 +20,10 @@ if [[ -n "$TARGET_PY" ]]; then
 fi
 
 PYTHONPATH="$COMMON_DIR/py" python3 - <<'PY'
-from fpga_common import EventPoller, decode_usr_access_ts
-from web_base import load_version_info
 import tempfile
 from pathlib import Path
+from fpga_common import EventPoller, decode_usr_access_ts
+from web_base import load_version_info
 
 assert decode_usr_access_ts(0) == "n/a"
 assert decode_usr_access_ts(0xFFFFFFFF) == "n/a"
@@ -36,11 +36,34 @@ t1, dt1 = poller.unwrap_us(0x000000FF, tick_hz=100_000_000.0)
 assert dt0 == 0.0
 assert t1 > t0 and abs(dt1 - 5.11) < 1e-6
 
+def write_ver(vf: Path, proj="17", major="2", patch="08", sw="1.1.3") -> None:
+    sw_ma, sw_mi, sw_pa = sw.split(".")
+    vf.write_text(
+        f"HW_PROJ={proj}\nHW_MAJOR={major}\nHW_PATCH={patch}\n"
+        f"SW_MAJOR={sw_ma}\nSW_MINOR={sw_mi}\nSW_PATCH={sw_pa}\n",
+        encoding="utf-8",
+    )
+
 with tempfile.TemporaryDirectory() as td:
     vf = Path(td) / "VERSION"
-    vf.write_text("HW_PROJ=17\nHW_MAJOR=2\nHW_PATCH=08\nSW_MAJOR=1\nSW_MINOR=1\nSW_PATCH=3\n", encoding="utf-8")
+    write_ver(vf, proj="17", major="2", patch="08", sw="1.1.3")
     info = load_version_info(vf)
     assert info["hw_version_expected"] == "0x17020008", info
+    assert info["sw_version"] == "1.1.3", info
+
+    bad_cases = [
+        {"proj": "0x10"},
+        {"proj": "100"},
+        {"patch": "10000"},
+    ]
+    for kw in bad_cases:
+        write_ver(vf, **kw)
+        try:
+            load_version_info(vf)
+            raise AssertionError(f"Expected ValueError for {kw}")
+        except ValueError:
+            pass
+
 print("COMMON TIMESTAMP, WRAP & VERSION TEST: OK")
 PY
 
@@ -62,4 +85,20 @@ CNT_NO_PFX=$(grep -c "PROJ_HW_VERSION" "$TMP_PROJ/rtl/version.vh")
 HW_MACRO_PREFIX="SR_LATCH" "$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" hw patch >/dev/null
 grep -q "define SR_LATCH_HW_VERSION 32'h1702_0001" "$TMP_PROJ/rtl/version.vh"
 grep -q "define PROJ_HW_VERSION 32'h1702_0001" "$TMP_PROJ/rtl/version.vh"
-echo "COMMON BUMP_VERSION MACRO TEST: OK"
+
+# Negativtests für bump_version.sh: 0x10, HW_PROJ=100 und HW_PATCH=9999 -> hw patch
+for bad_content in \
+    $'HW_PROJ=0x10\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0' \
+    $'HW_PROJ=100\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0' \
+    $'HW_PROJ=18\nHW_MAJOR=1\nHW_PATCH=9999\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0'
+do
+    printf "%s\n" "$bad_content" > "$TMP_PROJ/VERSION"
+    BEFORE_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
+    if "$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" hw patch >/dev/null 2>&1; then
+        echo "FAIL: bump_version.sh hätte abbrechen müssen für:\n$bad_content" >&2
+        exit 1
+    fi
+    AFTER_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
+    [[ "$BEFORE_HASH" == "$AFTER_HASH" ]] || { echo "FAIL: VERSION wurde trotz Fehler verändert" >&2; exit 1; }
+done
+echo "COMMON BUMP_VERSION & NEGATIVE TESTS: OK"

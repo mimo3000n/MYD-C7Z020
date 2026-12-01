@@ -13,6 +13,7 @@ source "$VER_FILE"
 
 parse_dec() {
     local raw="${1// /}"
+    [[ "$raw" =~ ^[0-9]+$ ]] || { echo "FEHLER: '$raw' ist keine Dezimalzahl" >&2; exit 1; }
     local stripped="${raw#"${raw%%[!0]*}"}"
     echo "${stripped:-0}"
 }
