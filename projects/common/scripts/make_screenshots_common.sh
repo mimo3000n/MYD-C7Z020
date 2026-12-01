@@ -367,10 +367,17 @@ def freeze_and_save(page, filename: str, validator, min_history: int | None = No
         assert btn.count() >= 1, "Freeze-Button wurde im DOM nicht gefunden"
         assert btn.is_visible(), "Freeze-Button ist nicht sichtbar"
         btn.click()
-    elif btn.count() >= 1 and btn.is_visible():
-        btn.click()
     page.wait_for_timeout(180)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    frozen_val = page.evaluate(
+        """() => {
+            const st = (typeof state !== 'undefined') ? state : window.state;
+            if (!st || !('frozen' in st)) return null;
+            return st.frozen;
+        }"""
+    )
+    if frozen_val is not None:
+        assert bool(frozen_val) is True, f"Erwartet state.frozen == True beim Screenshot, ist {frozen_val!r}"
 
     snap = page.evaluate(read_ui_js)
     assert isinstance(snap, dict), "READ_UI_JS muss ein Objekt liefern"

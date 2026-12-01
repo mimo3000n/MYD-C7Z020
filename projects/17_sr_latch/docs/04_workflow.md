@@ -110,6 +110,6 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 - **GitHub Actions (`.github/workflows/17_sr_latch_ci.yml`):** Prüft `sim.sh`, `test_sw.sh` und `make_screenshots.sh --mock` automatisiert bei Änderungen unter `projects/17_sr_latch/`.
 
 
-### Aktueller Stand (`HW 0x17020000` / `SW v1.1.0`)
+### Aktueller Stand (`HW 0x17020000` / `SW v1.1.4`)
 
 - Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind auf `192.168.50.2` deployt; Mock-Screenshots (`01`–`05`, `v1.1.4`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.
