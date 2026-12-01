@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 import sys
 import argparse
-import json
 import mmap
 import os
 import collections
 import struct
 import threading
 import time
-from urllib.parse import parse_qs, urlparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 _CPY = Path(__file__).resolve().parents[2] / "common" / "py"
@@ -121,11 +118,6 @@ class SrLatchHw:
         self._next_evt_id = 1
         self._evt_overflow = 0
         self._evt_dropped = 0
-        self._ts_base = None
-        self._ts_last = None
-        self._ts_wrap_offset = 0
-        self._prev_evt_ticks = None
-        self._stop_evt = threading.Event()
         self._poller = None
 
         if not mock:
@@ -315,7 +307,7 @@ class SrLatchHw:
             sim_release = 1 if payload.get("sim_release") else 0
             bounce_trig = 1 if payload.get("bounce_trig") else 0
             if payload.get("clear_events"):
-                self._events.clear(); self._evt_overflow = 0; self._evt_dropped = 0; self._prev_evt_ticks = None
+                self._events.clear(); self._evt_overflow = 0; self._evt_dropped = 0; self._poller.reset_delta()
                 if self.mock: self._m_fifo.clear(); self._m_overflow = 0; self._m_dropped = 0
                 else: self._wr32(REG_EVT_CTRL, 0x2)
 

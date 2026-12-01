@@ -378,3 +378,16 @@ with tempfile.TemporaryDirectory() as td:
 PYEOF
 
 echo "MAKE_SCREENSHOTS_COMMON CLI & PORT TESTS: OK"
+python3 - <<'PYEOF'
+import sys
+sys.path.insert(0, "py")
+from fpga_common import EventPoller
+p = EventPoller(read_fn=lambda: 0)
+t1, dt1 = p.unwrap_us(1000)
+t2, dt2 = p.unwrap_us(1500)
+assert t1 == 10.0 and dt1 == 0.0 and dt2 == 5.0, (t1, dt1, dt2)
+p.reset_delta()
+t3, dt3 = p.unwrap_us(9000)
+assert t3 == 90.0 and dt3 == 0.0, (t3, dt3)
+print("COMMON EVENTPOLLER RESET_DELTA: OK")
+PYEOF

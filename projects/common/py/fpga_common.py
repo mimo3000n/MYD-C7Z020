@@ -61,8 +61,14 @@ class DevMemRegFile:
 class EventPoller:
     """Pollt ein Hardware-Ereignis-Log, entpackt 32-Bit-Zeitstempel und drosselt Fehler-Logs."""
 
+    def reset_delta(self) -> None:
+        """Setzt die Delta-Zeitbasis für nachfolgende Ereignisse zurück."""
+        with self._lock:
+            self._last_t_us = None
+
     def __init__(self, read_fn: Callable[[], int], tag: str = "evt", log_interval_s: float = 5.0) -> None:
         self._read_fn = read_fn
+        self._lock = threading.Lock()
         self._tag = tag
         self._log_interval_s = float(log_interval_s)
         self._last_err_t = 0.0
