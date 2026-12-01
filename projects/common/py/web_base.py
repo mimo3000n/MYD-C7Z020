@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import sys
-from urllib.parse import parse_qs
 
 import json
+import re
+import sys
 import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 from typing import Any, Callable, Optional
 
 from fpga_common import decode_usr_access_ts
@@ -14,27 +15,34 @@ from fpga_common import decode_usr_access_ts
 
 def _parse_dec_field(raw: str) -> int:
     s = raw.strip()
-    if not s.isdigit():
-        raise ValueError(f"'{raw}' ist keine Dezimalzahl")
+    if not re.fullmatch(r"[0-9]+", s):
+        raise ValueError(f"'{raw}' ist keine gültige Dezimalzahl")
     return int(s, 10)
 
 
-
-def _query_int(params: dict[str, list[str]], names: tuple[str, ...], default: int, lo: int, hi: int) -> int:
-    present = [(n, params[n][0]) for n in names if n in params and params[n]]
-    if not present:
-        return default
-    vals = {v for _, v in present}
-    if len(vals) > 1:
-        raise ValueError(f"Widersprüchliche Parameter für {'/'.join(names)}: {present}")
-    name, raw = present[0]
+def _parse_single_int(name: str, raw: str, lo: int, hi: int) -> int:
     s = raw.strip()
-    if not s.isdigit():
+    if not re.fullmatch(r"[0-9]+", s):
         raise ValueError(f"{name}: '{raw}' ist keine Dezimalzahl")
     val = int(s, 10)
     if not (lo <= val <= hi):
         raise ValueError(f"{name}={val} außerhalb des gültigen Bereichs [{lo}..{hi}]")
     return val
+
+
+def _query_int(params: dict[str, list[str]], names: tuple[str, ...], default: int, lo: int, hi: int) -> int:
+    parsed: list[tuple[str, int]] = []
+    for n in names:
+        if n in params and params[n]:
+            parsed.append((n, _parse_single_int(n, params[n][0], lo, hi)))
+    if not parsed:
+        return default
+    vals = {v for _, v in parsed}
+    if len(vals) > 1:
+        raise ValueError(f"Widersprüchliche Parameter für {'/'.join(names)}: {parsed}")
+    return parsed[0][1]
+
+
 
 def load_version_info(version_path: Path) -> dict[str, Any]:
     """Liest VERSION ein und liefert erwartete HW-Hex-ID (Dezimal-Hex) sowie SW-Version."""
@@ -147,7 +155,13 @@ def make_handler(
             path = self.path.split("?", 1)[0]
             ver_info = load_version_info(version_path)
             if path == "/api/status":
-                self._send_json(200, status_fn())
+                try:
+                    payload = status_fn()
+                except Exception as exc:
+                    print(f"[web_base] /api/status error: {exc}", file=sys.stderr)
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                    return
+                self._send_json(200, payload)
                 return
             if path == "/api/events" and events_fn is not None:
                 qs = self.path.split("?", 1)[1] if "?" in self.path else ""
@@ -165,6 +179,8 @@ def make_handler(
                     print(f"[web_base] /api/events error: {exc}", file=sys.stderr)
                     self._send_json(500, {"ok": False, "error": str(exc)})
                     return
+                self._send_json(200, payload)
+                return
                 self._send_json(200, payload)
                 return
                 try:

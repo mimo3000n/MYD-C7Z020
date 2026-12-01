@@ -130,6 +130,7 @@ from web_base import ReusableThreadingHTTPServer, make_handler
 
 calls_log = []
 raise_flag = {"boom": False}
+status_boom = {"boom": False}
 
 def fake_events(since_id: int, limit: int):
     if raise_flag["boom"]:
@@ -148,7 +149,7 @@ with tempfile.TemporaryDirectory() as http_td:
     handler_cls = make_handler(
         web_dir=web_dir,
         version_path=ver_file,
-        status_fn=lambda: {"ok": True},
+        status_fn=lambda: (_ for _ in ()).throw(RuntimeError("status mem error")) if status_boom["boom"] else {"ok": True},
         events_fn=fake_events,
         post_handlers={},
     )
@@ -200,6 +201,25 @@ with tempfile.TemporaryDirectory() as http_td:
 
         st, body = req("?since=9")
         assert st == 200 and calls_log[-1] == (9, 500)
+        st, body = req("?since=7&since_id=07")
+        assert st == 200 and body["ok"] is True and calls_log[-1] == (7, 500)
+
+        for bad_uni in ("?since=%DB%B1%DB%B2", "?since=%D9%A1%D9%A2", "?since=%C2%B2"):
+            st, body = req(bad_uni)
+            assert st == 400 and body["ok"] is False, (bad_uni, st, body)
+
+        st_url = f"http://127.0.0.1:{port}/api/status"
+        status_boom["boom"] = True
+        try:
+            urllib.request.urlopen(st_url, timeout=2.0)
+            assert False, "Expected HTTP 500 from /api/status"
+        except urllib.error.HTTPError as err:
+            s_body = json.loads(err.read().decode("utf-8"))
+            assert err.code == 500 and s_body["ok"] is False, (err.code, s_body)
+        status_boom["boom"] = False
+        with urllib.request.urlopen(st_url, timeout=2.0) as resp:
+            assert resp.status == 200 and json.loads(resp.read().decode("utf-8"))["ok"] is True
+
     finally:
         srv.shutdown()
         srv.server_close()
