@@ -1,0 +1,6 @@
+`ifndef VERSION_VH
+`define VERSION_VH
+
+`define D_FLIPFLOP_HW_VERSION 32'h1800_0001
+
+`endif

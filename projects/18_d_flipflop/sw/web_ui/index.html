@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>18_d_flipflop — Zynq-7020 Dashboard (__ASSET_VER__)</title>
+  <style>
+    :root {
+      --bg: #0f141c;
+      --panel: #171f2b;
+      --border: #2a3648;
+      --text: #e6edf5;
+      --muted: #8fa1b7;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #202b3b;
+      border: 1px solid var(--border);
+    }
+    .badge.warn { border-color: var(--warn); color: var(--warn); }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(320px, 1fr));
+      gap: 14px;
+      padding: 14px;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    h2 { margin: 0; font-size: 1rem; color: var(--accent); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input[type="number"] {
+      background: #202b3b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.9rem;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    .kv {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+    .kv div {
+      background: #111822;
+      border: 1px solid #222d3d;
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .val { font-weight: 700; font-size: 1.05rem; color: var(--ok); }
+    .val.warn { color: var(--warn); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { border-bottom: 1px solid #243042; padding: 5px 6px; text-align: left; }
+  </style>
+</head>
+<body data-asset-ver="__ASSET_VER__">
+  <header>
+    <div>
+      <strong>18_d_flipflop</strong> — D-Flipflop, Master-Slave, Setup/Hold &amp; CDC
+    </div>
+    <div class="badges">
+      <span id="hw-badge" class="badge">HW: --</span>
+      <span id="sw-badge" class="badge">SW: --</span>
+      <span id="ts-badge" class="badge">Build: --</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Betriebsmodi &amp; Steuerung</h2>
+      <div class="row">
+        <label for="mode-sel">Modus:</label>
+        <select id="mode-sel">
+          <option value="0">0: D-Latch (transparent + Prell)</option>
+          <option value="1">1: Master-Slave (Flanke)</option>
+          <option value="2">2: Natives FDRE</option>
+          <option value="3">3: Enable + Sync/Async Reset</option>
+        </select>
+        <label for="policy-sel">Verletzung:</label>
+        <select id="policy-sel">
+          <option value="0">0: Undef / 0</option>
+          <option value="1">1: Erzwinge 0</option>
+          <option value="2">2: Erzwinge 1</option>
+          <option value="3">3: 16-bit LFSR</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="btn-d">D toggeln</button>
+        <button id="btn-en">EN toggeln</button>
+        <button id="btn-rst">RST toggeln</button>
+        <button id="btn-step">Single-Step</button>
+        <button id="btn-bounce">Prell-Burst</button>
+      </div>
+      <div class="row">
+        <button id="btn-clr-cnt">Zähler löschen</button>
+        <button id="btn-clr-evt">Event-Log leeren</button>
+        <button id="btn-soft-rst">Soft-Reset</button>
+        <button id="btn-freeze" type="button">Freeze</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Setup / Hold &amp; 2-FF-CDC</h2>
+      <div class="row">
+        <label for="setup-num">Setup (0..15):</label>
+        <input id="setup-num" type="number" min="0" max="15" value="0" />
+        <label for="hold-num">Hold (0..15):</label>
+        <input id="hold-num" type="number" min="0" max="15" value="0" />
+        <button id="btn-apply-win">Fenster setzen</button>
+      </div>
+      <div class="kv">
+        <div>Q / /Q: <span id="st-q" class="val">0 / 1</span></div>
+        <div>Master / Slave: <span id="st-ms" class="val">0 / 0</span></div>
+        <div>Setup/Hold-Verletzungen: <span id="st-viol" class="val warn">0</span></div>
+        <div>CDC-Synchronisierer: <span id="st-cdc" class="val">0</span></div>
+        <div>Q-Wechsel: <span id="st-chg" class="val">0</span></div>
+        <div>Ticks (100 MHz): <span id="st-ticks" class="val">0</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Zustand &amp; Flanken-Modell</h2>
+      <svg id="dff-svg" viewBox="0 0 420 140" width="100%" height="140" aria-label="D-Flipflop Zustandsbild">
+        <rect x="14" y="20" width="95" height="100" rx="8" fill="#111822" stroke="#38bdf8" />
+        <text x="61" y="45" fill="#e6edf5" font-size="12" text-anchor="middle">2-FF CDC</text>
+        <text id="svg-cdc" x="61" y="72" fill="#38bdf8" font-size="13" text-anchor="middle">CDC: 0</text>
+        <text id="svg-viol" x="61" y="96" fill="#f59e0b" font-size="12" text-anchor="middle">VIOL: 0</text>
+
+        <rect x="155" y="20" width="110" height="100" rx="8" fill="#111822" stroke="#22c55e" />
+        <text x="210" y="45" fill="#e6edf5" font-size="12" text-anchor="middle">Master / Slave</text>
+        <text id="svg-ms" x="210" y="74" fill="#22c55e" font-size="13" text-anchor="middle">M:0  S:0</text>
+        <text id="svg-mode" x="210" y="98" fill="#8fa1b7" font-size="11" text-anchor="middle">Mode: 0</text>
+
+        <rect x="310" y="20" width="96" height="100" rx="8" fill="#111822" stroke="#e6edf5" />
+        <text x="358" y="45" fill="#e6edf5" font-size="12" text-anchor="middle">Ausgang</text>
+        <text id="svg-q" x="358" y="76" fill="#22c55e" font-size="16" text-anchor="middle">Q = 0</text>
+      </svg>
+    </section>
+
+    <section>
+      <h2>Hardware Event-Log</h2>
+      <table>
+        <thead>
+          <tr><th>#</th><th>t (ms)</th><th>dt (us)</th><th>Mode</th><th>M/S</th><th>Q</th></tr>
+        </thead>
+        <tbody id="evt-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    let histCount = 0;
+    window.state = { frozen: false };
+    const state = window.state;
+    let curInputs = { d_in: 0, en_in: 0, rst_in: 0, bounce_target: 0, setup_win: 0, hold_win: 0 };
+    let lastEvtId = 0;
+
+    async function postJson(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      histCount += 1;
+      return data;
+    }
+
+    async function refresh() {
+      if (state.frozen) return;
+      try {
+        const sRes = await fetch("/api/status", { cache: "no-store" });
+        const st = await sRes.json();
+        curInputs = {
+          d_in: st.d_in ?? 0,
+          en_in: st.en_in ?? 0,
+          rst_in: st.rst_in ?? 0,
+          bounce_target: st.bounce_target ?? 0,
+          setup_win: st.setup_win ?? 0,
+          hold_win: st.hold_win ?? 0
+        };
+        document.getElementById("hw-badge").textContent = `HW: ${st.hw_version || st.version || "--"}`;
+        document.getElementById("sw-badge").textContent = `SW: ${st.sw_version || "--"}`;
+        document.getElementById("ts-badge").textContent = `Build: ${st.build_ts || "--"}`;
+        const hwBadge = document.getElementById("hw-badge");
+        hwBadge.classList.toggle("warn", Boolean(st.hw_mismatch));
+
+        document.getElementById("st-q").textContent = `${st.q ?? 0} / ${st.q_n ?? 1}`;
+        document.getElementById("st-ms").textContent = `${st.master_q ?? 0} / ${st.slave_q ?? 0}`;
+        document.getElementById("st-viol").textContent = st.viol_cnt ?? 0;
+        document.getElementById("st-cdc").textContent = st.cdc_cnt ?? 0;
+        document.getElementById("st-chg").textContent = st.change_cnt ?? 0;
+        document.getElementById("st-ticks").textContent = st.ticks_now ?? 0;
+
+        document.getElementById("svg-cdc").textContent = `CDC: ${st.cdc_cnt ?? 0}`;
+        document.getElementById("svg-viol").textContent = `VIOL: ${st.viol_cnt ?? 0}`;
+        document.getElementById("svg-ms").textContent = `M:${st.master_q ?? 0}  S:${st.slave_q ?? 0}`;
+        document.getElementById("svg-mode").textContent = `Mode: ${st.mode ?? 0}`;
+        document.getElementById("svg-q").textContent = `Q = ${st.q ?? 0}`;
+
+        const eRes = await fetch(`/api/events?since_id=${lastEvtId}&limit=50`, { cache: "no-store" });
+        const evData = await eRes.json();
+        const events = Array.isArray(evData.events) ? evData.events : [];
+        if (events.length > 0) {
+          histCount += events.length;
+          const tbody = document.getElementById("evt-tbody");
+          for (const ev of events) {
+            lastEvtId = Math.max(lastEvtId, ev.id || 0);
+            const tr = document.createElement("tr");
+            const tMs = ((ev.t_us || 0) / 1000.0).toFixed(2);
+            const dtUs = Number(ev.dt_us || 0).toFixed(1);
+            tr.innerHTML = `<td>${ev.id}</td><td>${tMs}</td><td>${dtUs}</td><td>${ev.mode}</td><td>${ev.master_q}/${ev.slave_q}</td><td>${ev.q}</td>`;
+            tbody.prepend(tr);
+          }
+          while (tbody.children.length > 20) {
+            tbody.removeChild(tbody.lastChild);
+          }
+        }
+      } catch (_err) {
+        // Ignoriert kurzzeitige Poll-Fehler
+      }
+    }
+
+    document.getElementById("mode-sel").addEventListener("change", (e) => {
+      postJson("/api/ctrl", { mode: Number(e.target.value) }).then(refresh);
+    });
+    document.getElementById("policy-sel").addEventListener("change", (e) => {
+      postJson("/api/ctrl", { viol_policy: Number(e.target.value) }).then(refresh);
+    });
+    document.getElementById("btn-d").addEventListener("click", () => {
+      postJson("/api/inputs", { d_in: curInputs.d_in ? 0 : 1 }).then(refresh);
+    });
+    document.getElementById("btn-en").addEventListener("click", () => {
+      postJson("/api/inputs", { en_in: curInputs.en_in ? 0 : 1 }).then(refresh);
+    });
+    document.getElementById("btn-rst").addEventListener("click", () => {
+      postJson("/api/inputs", { rst_in: curInputs.rst_in ? 0 : 1 }).then(refresh);
+    });
+    document.getElementById("btn-step").addEventListener("click", () => {
+      postJson("/api/ctrl", { step_clk: true }).then(refresh);
+    });
+    document.getElementById("btn-bounce").addEventListener("click", () => {
+      postJson("/api/ctrl", { bounce_trig: true }).then(refresh);
+    });
+    document.getElementById("btn-clr-cnt").addEventListener("click", () => {
+      postJson("/api/ctrl", { clear_cnt: true }).then(refresh);
+    });
+    document.getElementById("btn-clr-evt").addEventListener("click", () => {
+      lastEvtId = 0;
+      document.getElementById("evt-tbody").innerHTML = "";
+      postJson("/api/ctrl", { clear_events: true }).then(refresh);
+    });
+    document.getElementById("btn-freeze").addEventListener("click", (ev) => {
+      state.frozen = !state.frozen;
+      ev.currentTarget.textContent = state.frozen ? "Unfreeze" : "Freeze";
+    });
+    document.getElementById("btn-soft-rst").addEventListener("click", () => {
+      postJson("/api/ctrl", { soft_reset: true }).then(refresh);
+    });
+    document.getElementById("btn-apply-win").addEventListener("click", () => {
+      const sw = Math.max(0, Math.min(15, Number(document.getElementById("setup-num").value || 0)));
+      const hw = Math.max(0, Math.min(15, Number(document.getElementById("hold-num").value || 0)));
+      postJson("/api/inputs", { setup_win: sw, hold_win: hw }).then(refresh);
+    });
+
+    refresh();
+    setInterval(refresh, 120);
+  </script>
+</body>
+</html>
