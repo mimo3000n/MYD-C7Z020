@@ -77,6 +77,7 @@ class EventPoller:
         self._ts_high = 0
         self._last_raw_ts: Optional[int] = None
         self._last_t_us: Optional[float] = None
+        self._last_now: Optional[int] = None
 
     def start(self) -> None:
         if self._thread is None:
@@ -88,11 +89,21 @@ class EventPoller:
         if self._thread is not None:
             self._thread.join(timeout=1.0)
 
+    def note_now(self, raw_now: int) -> int:
+        """Aktualisiert den 32-Bit-Wrap-Zähler anhand eines aktuellen Zeitstempels."""
+        now32 = int(raw_now) & 0xFFFFFFFF
+        if self._last_now is not None and now32 < self._last_now:
+            self._ts_high += (1 << 32)
+        self._last_now = now32
+        return self._ts_high + now32
+
     def unwrap_us(self, raw_ts: int, tick_hz: float = 100_000_000.0) -> tuple[float, float]:
         ts32 = int(raw_ts) & 0xFFFFFFFF
         if self._last_raw_ts is not None and ts32 < self._last_raw_ts:
             self._ts_high += (1 << 32)
         self._last_raw_ts = ts32
+        if self._last_now is None or ts32 >= self._last_now:
+            self._last_now = ts32
         t_us = ((self._ts_high + ts32) / tick_hz) * 1_000_000.0
         dt_us = 0.0 if self._last_t_us is None else max(0.0, t_us - self._last_t_us)
         self._last_t_us = t_us
