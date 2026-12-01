@@ -359,7 +359,22 @@ with tempfile.TemporaryDirectory() as td:
         assert res.returncode != 0, "Expected non-zero exit when mock port is already in use"
         combined = res.stdout + res.stderr
         assert str(busy_port) in combined and "belegt" in combined.lower(), combined
+        # 4. Echter 17_sr_latch-Hook besteht Vorprüfung mit unbekannter --only ID (09)
+        real_proj = Path.home() / "FPGA/myd_c7z020_v2/17_sr_latch"
+        real_hook = real_proj / "scripts/screenshot_hook.py"
+        if real_proj.is_dir() and real_hook.is_file():
+            res_17 = subprocess.run(
+                [ms_script, str(real_proj), str(real_hook), "--mock", "--only", "01,09"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            assert res_17.returncode != 0, "Expected non-zero exit for unknown --only ID on 17_sr_latch hook"
+            comb_17 = res_17.stdout + res_17.stderr
+            assert "09" in comb_17 and "unbekannte --only id" in comb_17.lower(), comb_17
     finally:
         sock.close()
 PYEOF
+
 echo "MAKE_SCREENSHOTS_COMMON CLI & PORT TESTS: OK"

@@ -98,10 +98,10 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 
 ## Reproduzierbare Dashboard-Screenshots
 
-Mit `./scripts/make_screenshots.sh` (Playwright + Headless-Chromium in eigener `venv` unter `~/.venvs/playwright`, um PEP-668-Konflikte unter Ubuntu 24.04 zu vermeiden) werden feste REST-Abläufe abgespielt, `Hold Freeze` aktiviert und die PNGs (`1920×960`) unter `docs/images/` erst nach Selbstprüfung (`mode_transitions >= 5`, Mindestabstand zwischen Markierungen, `race_cnt >= 2`, `Q 0→1→0` bei den `NOR`-Prell-Demos sowie `SW`-Versionsabgleich) gespeichert.
+`./scripts/make_screenshots.sh` delegiert an den gemeinsamen Wrapper `common/scripts/make_screenshots_common.sh` mit dem projektspezifischen Hook `scripts/screenshot_hook.py` (Playwright + Headless-Chromium unter `~/.venvs/playwright` gegen PEP-668). Es spielt reproduzierbare REST-Abläufe ab, aktiviert `Hold Freeze` und speichert PNGs (`1920×960`) unter `docs/images/` erst nach Selbstprüfung (`mode_transitions >= 5`, Mindestabstand zwischen Markierungen, `race_cnt >= 2`, `Q 0→1→0` bei den `NOR`-Prell-Demos, Ereignis-Check sowie `HW`/`SW`-Versionsabgleich).
 
-- **Standard (`--mock`):** `./scripts/make_screenshots.sh` startet lokal `sr_latch_web.py --mock` und verändert den Zustand des Live-Boards nicht.
-- **Live-Board (`--live` / `--url`):** `./scripts/make_screenshots.sh --live` (bzw. `--url http://192.168.50.2:8080`) nimmt direkt vom Zynq-7020-Board auf. **Hinweis:** Gegen das Live-Board führt das Skript `soft_reset` und `clear_cnt` aus und setzt damit den Latch-Zustand sowie alle Hardware-Zähler auf `0` zurück.
+- **Standard (`--mock`):** `./scripts/make_screenshots.sh` startet lokal den Mock-Server über den Hook (`sr_latch_web.py --mock`), räumt ihn sauber wieder auf und verändert das Live-Board nicht.
+- **Live-Board (`--live` / `--url`):** `./scripts/make_screenshots.sh --live` (bzw. `--url http://192.168.50.2:8080`) nimmt direkt vom Zynq-7020-Board auf. **Hinweis:** Bei `--live` / `--url` führt der Hook-`teardown(ctx)` am Ende einen Reset (`mode: 0`, `race_policy: 0`, `soft_reset: 1`) aus; jedes Bild setzt seinen Startzustand selbst.
 
 ## Automatisierte Qualitäts-Gates (CI, Deploy & RTL-Guard)
 

@@ -2,9 +2,9 @@ name: 17_sr_latch CI (Sim, SW/UI & Mock Screenshots)
 on:
   push:
     branches: [main]
-    paths: ["projects/17_sr_latch/**", ".github/workflows/17_sr_latch_ci.yml"]
+    paths: ["projects/17_sr_latch/**", "projects/common/**", ".github/workflows/17_sr_latch_ci.yml"]
   pull_request:
-    paths: ["projects/17_sr_latch/**", ".github/workflows/17_sr_latch_ci.yml"]
+    paths: ["projects/17_sr_latch/**", "projects/common/**", ".github/workflows/17_sr_latch_ci.yml"]
   workflow_dispatch:
 
 jobs:
