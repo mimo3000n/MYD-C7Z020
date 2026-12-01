@@ -11,6 +11,11 @@ VER_FILE="$PROJ_DIR/VERSION"
 # shellcheck disable=SC1090
 source "$VER_FILE"
 
+REQUIRED_KEYS=(HW_PROJ HW_MAJOR HW_PATCH SW_MAJOR SW_MINOR SW_PATCH)
+for k in "${REQUIRED_KEYS[@]}"; do
+    [[ -n "${!k:-}" ]] || { echo "FEHLER: $k fehlt oder ist leer in $VER_FILE" >&2; exit 1; }
+done
+
 parse_dec() {
     local raw="${1// /}"
     [[ "$raw" =~ ^[0-9]+$ ]] || { echo "FEHLER: '$raw' ist keine Dezimalzahl" >&2; exit 1; }
@@ -26,12 +31,12 @@ check_range() {
     fi
 }
 
-HW_PROJ=$(parse_dec "${HW_PROJ:-0}")
-HW_MAJOR=$(parse_dec "${HW_MAJOR:-0}")
-HW_PATCH=$(parse_dec "${HW_PATCH:-0}")
-SW_MAJOR=$(parse_dec "${SW_MAJOR:-0}")
-SW_MINOR=$(parse_dec "${SW_MINOR:-0}")
-SW_PATCH=$(parse_dec "${SW_PATCH:-0}")
+HW_PROJ=$(parse_dec "$HW_PROJ")
+HW_MAJOR=$(parse_dec "$HW_MAJOR")
+HW_PATCH=$(parse_dec "$HW_PATCH")
+SW_MAJOR=$(parse_dec "$SW_MAJOR")
+SW_MINOR=$(parse_dec "$SW_MINOR")
+SW_PATCH=$(parse_dec "$SW_PATCH")
 
 check_range "HW_PROJ" "$HW_PROJ" 0 99
 check_range "HW_MAJOR" "$HW_MAJOR" 0 99

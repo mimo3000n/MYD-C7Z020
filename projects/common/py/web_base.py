@@ -27,12 +27,17 @@ def load_version_info(version_path: Path) -> dict[str, Any]:
         k, v = [part.strip() for part in line.split("=", 1)]
         kv[k] = _parse_dec_field(v)
 
-    hw_proj = kv.get("HW_PROJ", 0)
-    hw_major = kv.get("HW_MAJOR", 0)
-    hw_patch = kv.get("HW_PATCH", 0)
-    sw_major = kv.get("SW_MAJOR", 0)
-    sw_minor = kv.get("SW_MINOR", 0)
-    sw_patch = kv.get("SW_PATCH", 0)
+    required = ("HW_PROJ", "HW_MAJOR", "HW_PATCH", "SW_MAJOR", "SW_MINOR", "SW_PATCH")
+    missing = [k for k in required if k not in kv]
+    if missing:
+        raise ValueError(f"Fehlende Schlüssel in {version_path}: {missing}")
+
+    hw_proj = kv["HW_PROJ"]
+    hw_major = kv["HW_MAJOR"]
+    hw_patch = kv["HW_PATCH"]
+    sw_major = kv["SW_MAJOR"]
+    sw_minor = kv["SW_MINOR"]
+    sw_patch = kv["SW_PATCH"]
 
     for name, val, lo, hi in (
         ("HW_PROJ", hw_proj, 0, 99),

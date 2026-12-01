@@ -51,18 +51,20 @@ with tempfile.TemporaryDirectory() as td:
     assert info["hw_version_expected"] == "0x17020008", info
     assert info["sw_version"] == "1.1.3", info
 
-    bad_cases = [
-        {"proj": "0x10"},
-        {"proj": "100"},
-        {"patch": "10000"},
-    ]
-    for kw in bad_cases:
+    for kw in ({"proj": "0x10"}, {"proj": "100"}, {"patch": "10000"}, {"proj": ""}):
         write_ver(vf, **kw)
         try:
             load_version_info(vf)
             raise AssertionError(f"Expected ValueError for {kw}")
         except ValueError:
             pass
+
+    vf.write_text("HW_PROJ=17\nHW_MAJOR=2\nSW_MAJOR=1\nSW_MINOR=1\nSW_PATCH=3\n", encoding="utf-8")
+    try:
+        load_version_info(vf)
+        raise AssertionError("Expected ValueError for missing HW_PATCH")
+    except ValueError:
+        pass
 
 print("COMMON TIMESTAMP, WRAP & VERSION TEST: OK")
 PY
@@ -86,16 +88,17 @@ HW_MACRO_PREFIX="SR_LATCH" "$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" hw 
 grep -q "define SR_LATCH_HW_VERSION 32'h1702_0001" "$TMP_PROJ/rtl/version.vh"
 grep -q "define PROJ_HW_VERSION 32'h1702_0001" "$TMP_PROJ/rtl/version.vh"
 
-# Negativtests für bump_version.sh: 0x10, HW_PROJ=100 und HW_PATCH=9999 -> hw patch
 for bad_content in \
     $'HW_PROJ=0x10\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0' \
     $'HW_PROJ=100\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0' \
-    $'HW_PROJ=18\nHW_MAJOR=1\nHW_PATCH=9999\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0'
+    $'HW_PROJ=18\nHW_MAJOR=1\nHW_PATCH=9999\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0' \
+    $'HW_PROJ=\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0' \
+    $'HW_PROJ=18\nHW_MAJOR=1\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0'
 do
     printf "%s\n" "$bad_content" > "$TMP_PROJ/VERSION"
     BEFORE_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
     if "$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" hw patch >/dev/null 2>&1; then
-        echo "FAIL: bump_version.sh hätte abbrechen müssen für:\n$bad_content" >&2
+        printf 'FAIL: bump_version.sh hätte abbrechen müssen für:\n%s\n' "$bad_content" >&2
         exit 1
     fi
     AFTER_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
