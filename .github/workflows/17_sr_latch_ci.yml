@@ -14,10 +14,10 @@ jobs:
       run:
         working-directory: projects/17_sr_latch
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
       - name: Install Icarus Verilog & Playwright Chromium
         run: |
           sudo apt-get update && sudo apt-get install -y iverilog python3-venv
@@ -37,7 +37,7 @@ jobs:
         run: ./scripts/test_sw.sh
       - name: Generate & verify mock screenshots
         run: ./scripts/make_screenshots.sh --mock
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: 17_sr_latch-mock-screenshots
           path: projects/17_sr_latch/docs/images/
