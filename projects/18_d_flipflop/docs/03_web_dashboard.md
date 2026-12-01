@@ -9,14 +9,14 @@
 
 | Bereich | Inhalt |
 | :--- | :--- |
-| oben links | Live-Schaltbild: Eingänge, 2-FF-Synchronisierer, Setup/Hold-Wächter, zwei Kästen (Modus 1: Master und Slave; Modus 0/2/3: D-Eingang und Q), Q und /Q |
+| oben links | Umschalter `Block` / `6-NAND`. Block: Eingänge, 2-FF-Synchronisierer, Setup/Hold-Wächter, zwei Kästen (Modus 1: Master und Slave; Modus 0/2/3: D-Eingang und Q), Q und /Q. 6-NAND: Gatterbild G1–G6, siehe unten |
 | oben rechts | Modus, Policy, Eingänge (D, CLK, RST, CE, ASYNC RST, Prell-Ziel), Single-Step, Prell-Burst, Fenster setzen, Stimulus (Puls, Sweep −16…+16 mit Ergebnisleiste), Zähler |
 | unten links | Wahrheitstabelle des aktiven Modus; die passende Zeile ist markiert, ein Klick setzt die Eingänge |
 | unten rechts | Live-Waveform (D, CLK, M, S, Q, VIOL) und Hardware-Event-Log mit Zeitstempeln |
 
 Kopfzeile: `LIVE 100 MHz` bzw. `MOCK MODE`, HW-Version, SW-Version und Build-Zeitstempel aus `USR_ACCESSE2`. Der Screenshot-Test bricht ab, wenn HW- oder SW-Version nicht zu `VERSION` passen.
 
-## Screenshots (live, HW `0x18020000`, SW `v0.3.0`)
+## Screenshots (live, HW `0x18020000`, SW `v0.4.0`)
 
 ### 01 — D-Latch, EN=0
 
@@ -47,6 +47,35 @@ Der Prellgenerator schaltet D achtmal im Abstand von 125 ms um (Event-Log: `dt =
 ![Stimulus-Sweep](images/05_18_d_flipflop.png)
 
 Modus 1, Fenster Setup 4 / Hold 3, Policy 0, D-Ziel 1. Ein Klick auf `Sweep −16…+16` lässt die Hardware 33 Pulse erzeugen. Jede Zelle ist ein Offset mit dem Q-Wert danach: grün ok, cyan Setup-Verletzung (−3…0), orange Hold-Verletzung (+1…+3), rot umrandet die Flanke selbst. Links davon übernimmt das Flipflop den neuen Wert 1, rechts den alten Wert 0. Die Leiste deckt sich mit dem Fensterbalken darüber.
+
+### 06 — 6-NAND-Ansicht nach der Flanke
+
+![6-NAND-Ansicht](images/06_18_d_flipflop.png)
+
+Modus 1, D=1, dann CLK 0→1. G2 (`/S`) liegt auf 0 (orange) und setzt das Ausgangs-Latch: Q=G5=1, /Q=G6=0. G3 (`/R`) bleibt 1, G4=0, G1=1. Ein D-Wechsel jetzt änderte nur G4, Q bliebe 1. Die Selbstprüfung des Screenshots rechnet alle sechs Gatter aus D, CLK und Q nach.
+
+## 6-NAND-Ansicht
+
+Die zweite Ansicht in Q1 zeigt das D-Flipflop als klassische Schaltung aus sechs NAND-Gattern (Struktur des 74x74, ohne Preset/Clear):
+
+| Gatter | Gleichung | Bedeutung |
+| :--- | :--- | :--- |
+| G1 | `NAND(G4, G2)` | bei CLK=0 gleich D |
+| G2 | `NAND(G1, CLK)` | `/S`, 0 setzt Q |
+| G3 | `NAND(G2, CLK, G4)` | `/R`, 0 löscht Q |
+| G4 | `NAND(G3, D)` | bei CLK=0 gleich /D |
+| G5 | `NAND(G2, G6)` | Q |
+| G6 | `NAND(G3, G5)` | /Q |
+
+- **CLK=0:** `/S` = `/R` = 1, das Ausgangs-Latch G5/G6 hält. G1/G4 folgen D.
+- **Steigende Flanke:** Je nach D fällt genau einer von `/S` oder `/R` auf 0 und schreibt Q.
+- **CLK=1:** Das aktive Gatter sperrt den Eingang. G4 (bei Q=0) bzw. G1 (bei Q=1) sind festgelegt, ein D-Wechsel erreicht den Ausgang nicht.
+
+**Kein Master-Slave aus zwei Latches.** Mit sechs NANDs entsteht ein flankengesteuertes Flipflop aus drei SR-Latches. Ein Master-Slave aus zwei getakteten D-Latches braucht 2 × 4 NAND plus Inverter. Von außen verhalten sich beide gleich, die Innenknoten nicht. Darum heißen die Gruppen im Bild „Eingang (≈Master)“ und „Ausgang (Slave)“.
+
+Die Gatterwerte werden nicht einzeln gemessen. `nandEval(d, clk, q)` leitet den stabilen Zustand aus D, CLK und dem Hardware-Q ab. `scripts/test_sw.sh` prüft mit Node, dass dieser Zustand für alle acht Kombinationen ein Fixpunkt der sechs Gleichungen ist und dass Flanke, D-Wechsel bei CLK=1 und fallende Flanke wie bei einem D-FF wirken (20 Checks). Die gewählte Ansicht merkt sich der Browser.
+
+Im Mock ist Q kein echtes Flipflop (abgeleitet aus einem Zählerbit). Die NAND-Ansicht bleibt in sich stimmig, Q kann dort aber nach einer Flanke vom D-Wert abweichen.
 
 ## REST-Endpunkte (`http://192.168.50.2:8080`)
 

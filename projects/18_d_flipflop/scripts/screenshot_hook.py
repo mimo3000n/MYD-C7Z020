@@ -3,7 +3,7 @@
 
 from typing import Any
 
-SHOT_IDS = ["01", "02", "03", "04", "05"]
+SHOT_IDS = ["01", "02", "03", "04", "05", "06"]
 
 READ_UI_JS = """() => ({
   hwText: document.getElementById('hw-badge')?.textContent || '',
@@ -13,7 +13,11 @@ READ_UI_JS = """() => ({
   histLen: (typeof histCount === 'number') ? histCount : 0,
   sweepN: document.querySelectorAll('#sweep-strip .sw-cell').length,
   sweepSu: document.querySelectorAll('#sweep-strip .sw-su').length,
-  sweepHo: document.querySelectorAll('#sweep-strip .sw-ho').length
+  sweepHo: document.querySelectorAll('#sweep-strip .sw-ho').length,
+  nandShown: getComputedStyle(document.getElementById('schem-nand') || document.body).display !== 'none'
+    && !!document.getElementById('schem-nand'),
+  nand: Object.fromEntries(['clk', 'd', 'q', 'v-g1', 'v-g2', 'v-g3', 'v-g4', 'v-g5', 'v-g6']
+    .map(k => [k, Number(document.getElementById('nd-' + k)?.textContent ?? -1)]))
 })"""
 
 
@@ -30,6 +34,25 @@ def _sweep_validator(snap: dict[str, Any], _st: dict[str, Any]) -> str:
     n, su, ho = snap.get("sweepN", 0), snap.get("sweepSu", 0), snap.get("sweepHo", 0)
     assert (n, su, ho) == (33, 4, 3), f"Sweep unerwartet: {n} Zellen, Setup {su}, Hold {ho} (erwartet 33/4/3)"
     return f"Stimulus sweep -16..+16, mode 1, window 4/3 (setup {su}, hold {ho})"
+
+
+def _make_nand_validator(is_live: bool):
+    """6-NAND-Ansicht: Gatterwerte muessen zu D/CLK/Q passen (74x74-Gleichungen)."""
+    def _validate(snap: dict[str, Any], _st: dict[str, Any]) -> str:
+        assert snap.get("nandShown"), "6-NAND-Ansicht ist nicht sichtbar"
+        n = snap.get("nand", {})
+        d, clk, q = n.get("d"), n.get("clk"), n.get("q")
+        g = [n.get(f"v-g{i}") for i in range(1, 7)]
+        g2 = 0 if (clk and q) else 1
+        g3 = 0 if (clk and not q) else 1
+        g4 = 0 if (g3 and d) else 1
+        g1 = 0 if (g4 and g2) else 1
+        exp = [g1, g2, g3, g4, q, 1 - q]
+        assert g == exp, f"6-NAND inkonsistent: D={d} CLK={clk} Q={q} G={g} erwartet {exp}"
+        if is_live:
+            assert (d, clk, q) == (1, 1, 1), f"live erwartet D=1 CLK=1 Q=1 nach Flanke, ist {d}/{clk}/{q}"
+        return f"6-NAND view D={d} CLK={clk} Q={q} G1..G6={''.join(map(str, g))}"
+    return _validate
 
 
 def _ensure_unfrozen(page) -> None:
@@ -131,3 +154,28 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
             min_history=0,
             shot_id="05",
         )
+
+    if want_shot("06"):
+        _ensure_unfrozen(page)
+        page.select_option("#mode-sel", "1")
+        page.wait_for_timeout(settle_ms)
+        cur = page.evaluate("() => state.st")
+        if cur.get("en_in"):
+            page.click("#btn-en")  # CLK auf 0
+            page.wait_for_timeout(settle_ms)
+        if not cur.get("d_in"):
+            page.click("#btn-d")  # D auf 1, lange vor der Flanke (kein Setup-Problem)
+            page.wait_for_timeout(settle_ms)
+        page.click("#btn-en")  # steigende Flanke: Q uebernimmt D=1
+        page.wait_for_timeout(settle_ms)
+        page.click("#btn-view-nand")
+        page.wait_for_timeout(settle_ms)
+        freeze_and_save(
+            page,
+            "06_18_d_flipflop.png",
+            _make_nand_validator(is_live),
+            min_history=0,
+            shot_id="06",
+        )
+        _ensure_unfrozen(page)
+        page.click("#btn-view-block")
