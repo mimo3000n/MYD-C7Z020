@@ -69,6 +69,16 @@ open_run impl_1
 report_timing_summary -file [file join $build_dir "timing_summary.rpt"]
 report_utilization -file [file join $build_dir "utilization.rpt"]
 
+# TIMING-CHECK: kein Bitstream-Export, wenn Setup/Hold verletzt sind oder sich Latches eingeschlichen haben
+set wns [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]]
+set whs [get_property SLACK [get_timing_paths -hold  -max_paths 1 -nworst 1]]
+set n_latch [llength [get_cells -hier -quiet -filter {PRIMITIVE_TYPE =~ REGISTER.LATCH.*}]]
+set n_fdce  [llength [get_cells -hier -quiet -filter {REF_NAME == FDCE}]]
+puts "CHECK: WNS=$wns ns WHS=$whs ns Latches=$n_latch FDCE=$n_fdce"
+if {$wns < 0 || $whs < 0} { error "Timing nicht erfuellt: WNS=$wns WHS=$whs" }
+if {$n_latch != 0} { error "Latches im Design: $n_latch" }
+if {$n_fdce != 1} { error "Erwartet genau 1 FDCE (q_fdce), gefunden: $n_fdce" }
+
 set bit_src [glob -nocomplain [file join $build_dir "prj" "$proj_name.runs/impl_1/*.bit"]]
 if {[llength $bit_src] == 0} {
     error "No bitstream generated"

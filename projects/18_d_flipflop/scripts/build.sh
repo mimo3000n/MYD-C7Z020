@@ -23,6 +23,9 @@ cp -f "$ROOT/vivado/d_flipflop.bif" "$WIN_BUILD_WSL/vivado/"
 find "$WIN_BUILD_WSL" -type f \( -name "*.v" -o -name "*.vh" -o -name "*.tcl" -o -name "*.xdc" -o -name "*.bif" \) -exec sed -i 's/\r$//' {} +
 
 if [[ "${1:-}" != "--sw-only" ]]; then
+    # Altstand entfernen: bricht Vivado ab (Timing/Latch/FDCE-Check), bleibt kein altes .bit fuer deploy.sh liegen
+    rm -f "$WIN_BUILD_WSL/d_flipflop.bit" "$WIN_BUILD_WSL/d_flipflop.bit.bin" \
+          "$OUT_DIR/d_flipflop.bit" "$OUT_DIR/d_flipflop.bit.bin"
     cmd.exe /c "cd /d ${WIN_BUILD_DOS} && ${VIVADO_BAT} -mode batch -source vivado\\build.tcl"
     cmd.exe /c "cd /d ${WIN_BUILD_DOS} && ${BOOTGEN_BAT} -arch zynq -image vivado\\d_flipflop.bif -process_bitstream bin -o d_flipflop.bit.bin -w"
     cp -f "$WIN_BUILD_WSL/d_flipflop.bit" "$OUT_DIR/d_flipflop.bit"
