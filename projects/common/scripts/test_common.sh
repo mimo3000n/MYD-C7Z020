@@ -272,3 +272,22 @@ fi
 AFTER_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
 [[ "$BEFORE_HASH" == "$AFTER_HASH" ]] || { echo "FAIL: VERSION wurde trotz Fehler verändert" >&2; exit 1; }
 echo "COMMON BUMP_VERSION & NEGATIVE TESTS: OK"
+
+# --- UNREACHABLE CHECK: kein Code nach return/raise im selben Block ---
+python3 - "$COMMON_DIR/py" <<'PYAST'
+import ast, sys
+from pathlib import Path
+bad = []
+for f in sorted(Path(sys.argv[1]).glob("*.py")):
+    t = ast.parse(f.read_text(encoding="utf-8"))
+    for n in ast.walk(t):
+        for fld in ("body", "orelse", "finalbody"):
+            b = getattr(n, fld, None)
+            if isinstance(b, list):
+                bad += [f"{f.name}:{st.lineno}" for st in b[:-1]
+                        if isinstance(st, (ast.Return, ast.Raise, ast.Continue, ast.Break))]
+if bad:
+    sys.exit("UNREACHABLE CODE nach: " + ", ".join(bad))
+print("COMMON UNREACHABLE CHECK: OK")
+PYAST
+

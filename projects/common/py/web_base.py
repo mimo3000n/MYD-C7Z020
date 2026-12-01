@@ -181,24 +181,6 @@ def make_handler(
                     return
                 self._send_json(200, payload)
                 return
-                try:
-                    payload = events_fn(since_id, limit)
-                except Exception as exc:
-                    print(f"[web_base] /api/events error: {exc}", file=sys.stderr)
-                    self._send_json(500, {"ok": False, "error": str(exc)})
-                    return
-                self._send_json(200, payload)
-                return
-                self._send_json(200, payload)
-                return
-                try:
-                    payload = events_fn(since_id, limit)
-                except Exception as exc:
-                    print(f"[web_base] /api/events error: {exc}", file=sys.stderr)
-                    self._send_json(500, {"ok": False, "error": str(exc)})
-                    return
-                self._send_json(200, payload)
-                return
             if path in ("/", "/index.html"):
                 idx = web_dir / "index.html"
                 if not idx.is_file():
