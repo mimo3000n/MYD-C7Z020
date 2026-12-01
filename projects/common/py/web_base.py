@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+import mimetypes
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from fpga_common import decode_usr_access_ts
+
+
+def load_version_info(version_path: Path) -> dict[str, Any]:
+    """Liest VERSION ein und liefert erwartete HW-Hex-ID sowie SW-Versionsstring."""
+    kv: dict[str, int] = {}
+    for line in version_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = [p.strip() for p in line.split("=", 1)]
+        kv[k] = int(v, 0)
+
+    hw_proj = kv.get("HW_PROJ", 0)
+    hw_major = kv.get("HW_MAJOR", 0)
+    hw_patch = kv.get("HW_PATCH", 0)
+    sw_major = kv.get("SW_MAJOR", 0)
+    sw_minor = kv.get("SW_MINOR", 0)
+    sw_patch = kv.get("SW_PATCH", 0)
+
+    hw_expected_int = ((hw_proj & 0xFF) << 24) | ((hw_major & 0xFF) << 16) | (hw_patch & 0xFFFF)
+    return {
+        "hw_version_expected": f"0x{hw_expected_int:08X}",
+        "hw_version_expected_int": hw_expected_int,
+        "sw_version": f"{sw_major}.{sw_minor}.{sw_patch}",
+    }
+
+
+def render_index_html(index_path: Path, asset_dirs: list[Path], sw_version: str) -> bytes:
+    """Ersetzt __ASSET_VER__ durch <sw_version>-<max_mtime>."""
+    max_mtime = 0
+    for d in asset_dirs:
+        if d.is_dir():
+            for f in d.rglob("*"):
+                if f.is_file():
+                    max_mtime = max(max_mtime, int(f.stat().st_mtime))
+    token = f"{sw_version}-{max_mtime}"
+    html = index_path.read_text(encoding="utf-8").replace("__ASSET_VER__", token)
+    return html.encode("utf-8")
+
+
+def build_status_payload(
+    ver_info: dict[str, Any],
+    hw_ver_raw: int,
+    build_ts_raw: int,
+    extra: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Baut den gemeinsamen /api/status-Block mit HW/SW-Version und Build-Zeitstempel."""
+    payload: dict[str, Any] = {
+        "version": f"0x{int(hw_ver_raw) & 0xFFFFFFFF:08X}",
+        "hw_version_expected": ver_info["hw_version_expected"],
+        "sw_version": ver_info["sw_version"],
+        "build_ts_raw": f"0x{int(build_ts_raw) & 0xFFFFFFFF:08X}",
+        "build_ts": decode_usr_access_ts(build_ts_raw),
+    }
+    if extra:
+        payload.update(extra)
+    return payload
+
+
+class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def make_handler(
+    web_dir: Path,
+    version_path: Path,
+    status_fn: Callable[[], dict[str, Any]],
+    events_fn: Optional[Callable[[int, int], dict[str, Any]]] = None,
+    post_handlers: Optional[dict[str, Callable[[dict[str, Any]], dict[str, Any]]]] = None,
+) -> type[BaseHTTPRequestHandler]:
+    """Erzeugt einen HTTP-Handler mit no-store, Cache-Buster und JSON-Endpunkten."""
+    post_map = post_handlers or {}
+
+    class DashboardHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def _send_json(self, code: int, obj: dict[str, Any]) -> None:
+            raw = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _send_bytes(self, code: int, ctype: str, raw: bytes) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            path = self.path.split("?", 1)[0]
+            ver_info = load_version_info(version_path)
+            if path == "/api/status":
+                self._send_json(200, status_fn())
+                return
+            if path == "/api/events" and events_fn is not None:
+                qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+                params = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
+                since_id = int(params.get("since_id", "0"))
+                limit = int(params.get("limit", "500"))
+                self._send_json(200, events_fn(since_id, limit))
+                return
+            if path in ("/", "/index.html"):
+                idx = web_dir / "index.html"
+                if not idx.is_file():
+                    self._send_bytes(404, "text/plain; charset=utf-8", b"index.html not found")
+                    return
+                body = render_index_html(idx, [web_dir], ver_info["sw_version"])
+                self._send_bytes(200, "text/html; charset=utf-8", body)
+                return
+
+            rel = path.lstrip("/")
+            target = (web_dir / rel).resolve()
+            try:
+                target.relative_to(web_dir.resolve())
+            except ValueError:
+                self._send_bytes(403, "text/plain; charset=utf-8", b"Forbidden")
+                return
+            if not target.is_file():
+                self._send_bytes(404, "text/plain; charset=utf-8", b"Not found")
+                return
+            ctype, _ = mimetypes.guess_type(str(target))
+            if target.suffix == ".js":
+                ctype = "application/javascript; charset=utf-8"
+            elif target.suffix == ".css":
+                ctype = "text/css; charset=utf-8"
+            self._send_bytes(200, ctype or "application/octet-stream", target.read_bytes())
+
+        def do_POST(self) -> None:
+            path = self.path.split("?", 1)[0]
+            fn = post_map.get(path)
+            if fn is None:
+                self._send_bytes(404, "text/plain; charset=utf-8", b"Not found")
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                payload = json.loads(raw.decode("utf-8") or "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError("JSON body must be an object")
+                res = fn(payload)
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+
+    return DashboardHandler
