@@ -4,20 +4,23 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard mit Stimulus-Sweep](docs/images/05_18_d_flipflop.png)
 
-## Verifizierte Kennzahlen (`HW 0x18010001` / `SW v0.2.3`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x18020000` / `SW v0.3.0`, Vivado 2026.2)
 
-Build `2026-12-01 18:31:37` (`USR_ACCESSE2` = `0x0E3527E5`).
+Build `2026-12-01 21:34:53` (`USR_ACCESSE2` = `0x0E3558B5`).
 
 | Metrik | Wert | Details |
 | :--- | :---: | :--- |
 | **Takt (`clk_fpga_0`)** | `100.000 MHz` (`10.000 ns`) | |
-| **Timing (Setup)** | `WNS = +3.480 ns`, `TNS = 0.000 ns` | `0 / 2635` failing endpoints |
-| **Timing (Hold)** | `WHS = +0.035 ns`, `THS = 0.000 ns` | `0 / 2635` failing endpoints |
-| **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 968` failing endpoints |
-| **Slice LUTs** | `697 / 53200` (`1.31 %`) | davon `140` LUTRAM (`20x RAM64M`, Event-FIFO) |
-| **Slice Registers** | `823 / 106400` (`0.77 %`) | `781` FDRE, `41` FDSE, **`1` FDCE** (nur `q_fdce`) |
-| **Synthese** | `0` Critical Warnings, keine Latches | Warnungen nur aus dem Block-Design (`proc_sys_reset`, Interconnect) |
-| **Simulation** | `28/28` (`tb_d_flipflop`), `20/20` (`tb_axi_d_flipflop`) | `83141/83141` (`tb_evt_log`), `test_sw.sh` grün |
+| **Timing (Setup)** | `WNS = +3.429 ns`, `TNS = 0.000 ns` | `0 / 2786` failing endpoints |
+| **Timing (Hold)** | `WHS = +0.079 ns`, `THS = 0.000 ns` | `0 / 2786` failing endpoints |
+| **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1020` failing endpoints |
+| **Slice LUTs** | `770 / 53200` (`1.45 %`) | davon `140` LUTRAM (`20x RAM64M`, Event-FIFO) |
+| **Slice Registers** | `875 / 106400` (`0.82 %`) | `832` FDRE, `42` FDSE, **`1` FDCE** (nur `q_fdce`) |
+| **Latches** | keine | kein LDCE/LDPE in `utilization.rpt` |
+| **Simulation** | `35/35` (`tb_d_flipflop`), `30/30` (`tb_axi_d_flipflop`) | `83141/83141` (`tb_evt_log`), `test_sw.sh` grün (inkl. Stimulus) |
+| **Board** | Stimulus-Sweep −8…+8 (Modus 2) und −16…+16 (Modus 1) | Setup bei −3…0, Hold bei +1…+3, wie in der Simulation |
+
+Gegenüber `0x18010001`: +73 LUTs und +52 Flipflops für den Stimulus-Generator.
 
 ## Modi
 
