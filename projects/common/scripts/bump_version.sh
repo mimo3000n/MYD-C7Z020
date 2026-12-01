@@ -17,12 +17,24 @@ parse_dec() {
     echo "${stripped:-0}"
 }
 
+check_range() {
+    local name="$1" val="$2" min="$3" max="$4"
+    if (( val < min || val > max )); then
+        echo "FEHLER: $name=$val außerhalb des gültigen Bereichs [$min..$max]" >&2
+        exit 1
+    fi
+}
+
 HW_PROJ=$(parse_dec "${HW_PROJ:-0}")
 HW_MAJOR=$(parse_dec "${HW_MAJOR:-0}")
 HW_PATCH=$(parse_dec "${HW_PATCH:-0}")
 SW_MAJOR=$(parse_dec "${SW_MAJOR:-0}")
 SW_MINOR=$(parse_dec "${SW_MINOR:-0}")
 SW_PATCH=$(parse_dec "${SW_PATCH:-0}")
+
+check_range "HW_PROJ" "$HW_PROJ" 0 99
+check_range "HW_MAJOR" "$HW_MAJOR" 0 99
+check_range "HW_PATCH" "$HW_PATCH" 0 9999
 
 case "$TARGET" in
     sw)
@@ -39,6 +51,9 @@ case "$TARGET" in
             major) HW_MAJOR=$((HW_MAJOR + 1)); HW_PATCH=0 ;;
             *) echo "Ungültiges Level: $LEVEL" >&2; exit 1 ;;
         esac
+        check_range "HW_PROJ" "$HW_PROJ" 0 99
+        check_range "HW_MAJOR" "$HW_MAJOR" 0 99
+        check_range "HW_PATCH" "$HW_PATCH" 0 9999
         ;;
     *)
         echo "Ungültiges Ziel: $TARGET (erwartet sw oder hw)" >&2

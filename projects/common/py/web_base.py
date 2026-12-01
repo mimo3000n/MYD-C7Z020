@@ -37,6 +37,14 @@ def load_version_info(version_path: Path) -> dict[str, Any]:
     sw_minor = kv.get("SW_MINOR", 0)
     sw_patch = kv.get("SW_PATCH", 0)
 
+    for name, val, lo, hi in (
+        ("HW_PROJ", hw_proj, 0, 99),
+        ("HW_MAJOR", hw_major, 0, 99),
+        ("HW_PATCH", hw_patch, 0, 9999),
+    ):
+        if not (lo <= val <= hi):
+            raise ValueError(f"{name}={val} out of range [{lo}..{hi}] in {version_path}")
+
     hw_hex_str = f"{hw_proj:02d}{hw_major:02d}{hw_patch:04d}"
     hw_expected_int = int(hw_hex_str, 16)
     return {
