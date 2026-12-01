@@ -107,7 +107,7 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 
 - **RTL-Prüfsummen-Guard (`scripts/build.sh`):** Vergleicht den SHA-256-Hash über `rtl/*.v` mit `.rtl_sha256` und bricht ab, falls RTL geändert, aber `HW_PATCH` nicht erhöht wurde.
 - **Pre-Deploy-Gate (`scripts/deploy.sh`):** Führt vor dem Board-Transfer zwingend `./scripts/sim.sh` und `./scripts/test_sw.sh` aus (`--skip-tests` als Notfall-Override).
-- **GitHub Actions (`.github/workflows/17_sr_latch_ci.yml`):** Prüft `test_common.sh`, `sim.sh`, `test_sw.sh` und `make_screenshots.sh --mock` automatisiert bei Änderungen unter `projects/17_sr_latch/` oder `projects/common/**`.
+- **GitHub Actions (`.github/workflows/17_sr_latch_ci.yml`):** Prüft `test_common.sh`, `sim_common.sh`, `sim.sh`, `test_sw.sh` und `make_screenshots.sh --mock` automatisiert bei Änderungen unter `projects/17_sr_latch/` oder `projects/common/**`.
 
 
 ### Aktueller Stand (`HW 0x17020000` / `SW v1.1.4`)

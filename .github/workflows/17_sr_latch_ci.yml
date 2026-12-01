@@ -29,6 +29,8 @@ jobs:
           echo "$PW_VENV/bin" >> "$GITHUB_PATH"
       - name: Run common tests
         run: ../common/scripts/test_common.sh
+      - name: Run common RTL simulation
+        run: ../common/scripts/sim_common.sh
       - name: Run RTL simulation
         run: ./scripts/sim.sh
       - name: Run SW & Canvas UI tests

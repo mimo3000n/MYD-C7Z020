@@ -1,10 +1,12 @@
 `timescale 1ns / 1ps
 
 module evt_log #(
-    parameter integer TS_W   = 32,
-    parameter integer DATA_W = 24,
-    parameter integer DEPTH  = 64,
-    parameter integer ADDR_W = $clog2(DEPTH)
+    parameter integer TS_W      = 32,
+    parameter integer DATA_W    = 24,
+    parameter integer DEPTH     = 64,
+    parameter integer DROP_W    = 32,
+    parameter integer ASYNC_RST = 0,
+    parameter integer ADDR_W    = $clog2(DEPTH)
 ) (
     input  wire                clk,
     input  wire                rst_n,
@@ -17,8 +19,24 @@ module evt_log #(
     output wire [DATA_W-1:0]   head_data,
     output wire [ADDR_W:0]     count,
     output reg                 overflow,
-    output reg  [31:0]         dropped_cnt
+    output reg  [DROP_W-1:0]   dropped_cnt
 );
+    generate
+        if (DEPTH < 2) begin : gen_invalid_depth
+            initial $fatal(1, "evt_log: DEPTH must be >= 2 (got %0d)", DEPTH);
+        end
+    endgenerate
+
+    localparam [ADDR_W-1:0] LAST_IDX  = DEPTH - 1;
+    localparam [ADDR_W-1:0] ADDR_ONE  = {{(ADDR_W-1){1'b0}}, 1'b1};
+    localparam [ADDR_W-1:0] ADDR_ZERO = {ADDR_W{1'b0}};
+    localparam [ADDR_W:0]   CNT_ONE   = {{(ADDR_W){1'b0}}, 1'b1};
+    localparam [ADDR_W:0]   CNT_ZERO  = {(ADDR_W+1){1'b0}};
+    localparam [ADDR_W:0]   DEPTH_C   = DEPTH;
+    localparam [DROP_W-1:0] DROP_ZERO = {DROP_W{1'b0}};
+    localparam [DROP_W-1:0] DROP_ONE  = {{(DROP_W-1){1'b0}}, 1'b1};
+    localparam [DROP_W-1:0] DROP_MAX  = {DROP_W{1'b1}};
+
     reg [TS_W-1:0]   tick_cnt;
     reg [TS_W-1:0]   mem_ts   [0:DEPTH-1];
     reg [DATA_W-1:0] mem_data [0:DEPTH-1];
@@ -28,55 +46,98 @@ module evt_log #(
 
     assign time_now  = tick_cnt;
     assign count     = occ;
-    assign head_ts   = (occ != 0) ? mem_ts[rd_ptr]   : {TS_W{1'b0}};
-    assign head_data = (occ != 0) ? mem_data[rd_ptr] : {DATA_W{1'b0}};
+    assign head_ts   = (occ != CNT_ZERO) ? mem_ts[rd_ptr]   : {TS_W{1'b0}};
+    assign head_data = (occ != CNT_ZERO) ? mem_data[rd_ptr] : {DATA_W{1'b0}};
 
-    wire do_pop = pop_en && (occ != 0) && !clr_log;
-    wire do_wr  = wr_en && !clr_log;
+    wire do_pop    = pop_en && (occ != CNT_ZERO) && !clr_log;
+    wire do_wr     = wr_en && !clr_log;
+    wire do_mem_wr = do_wr && ((occ < DEPTH_C) || do_pop);
 
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            tick_cnt    <= {TS_W{1'b0}};
-            wr_ptr      <= {ADDR_W{1'b0}};
-            rd_ptr      <= {ADDR_W{1'b0}};
-            occ         <= {(ADDR_W+1){1'b0}};
-            overflow    <= 1'b0;
-            dropped_cnt <= 32'd0;
-        end else begin
-            tick_cnt <= tick_cnt + {{(TS_W-1){1'b0}}, 1'b1};
-
-            if (clr_log) begin
-                wr_ptr      <= {ADDR_W{1'b0}};
-                rd_ptr      <= {ADDR_W{1'b0}};
-                occ         <= {(ADDR_W+1){1'b0}};
-                overflow    <= 1'b0;
-                dropped_cnt <= 32'd0;
-            end else begin
-                case ({do_wr, do_pop})
-                    2'b10: begin
-                        if (occ < DEPTH[ADDR_W:0]) begin
-                            mem_ts[wr_ptr]   <= tick_cnt;
-                            mem_data[wr_ptr] <= wr_data;
-                            wr_ptr           <= wr_ptr + {{(ADDR_W-1){1'b0}}, 1'b1};
-                            occ              <= occ + {{(ADDR_W){1'b0}}, 1'b1};
-                        end else begin
-                            overflow    <= 1'b1;
-                            dropped_cnt <= dropped_cnt + 32'd1;
-                        end
-                    end
-                    2'b01: begin
-                        rd_ptr <= rd_ptr + {{(ADDR_W-1){1'b0}}, 1'b1};
-                        occ    <= occ - {{(ADDR_W){1'b0}}, 1'b1};
-                    end
-                    2'b11: begin
-                        mem_ts[wr_ptr]   <= tick_cnt;
-                        mem_data[wr_ptr] <= wr_data;
-                        wr_ptr           <= wr_ptr + {{(ADDR_W-1){1'b0}}, 1'b1};
-                        rd_ptr           <= rd_ptr + {{(ADDR_W-1){1'b0}}, 1'b1};
-                    end
-                    default: ;
-                endcase
-            end
+    // Eigener Taktblock ohne Reset fuer LUTRAM-Erkennung in Vivado
+    always @(posedge clk) begin
+        if (rst_n && do_mem_wr) begin
+            mem_ts[wr_ptr]   <= tick_cnt;
+            mem_data[wr_ptr] <= wr_data;
         end
     end
+
+    generate
+        if (ASYNC_RST != 0) begin : gen_async_rst
+            always @(posedge clk or negedge rst_n) begin
+                if (!rst_n) begin
+                    tick_cnt    <= {TS_W{1'b0}};
+                    wr_ptr      <= ADDR_ZERO;
+                    rd_ptr      <= ADDR_ZERO;
+                    occ         <= CNT_ZERO;
+                    overflow    <= 1'b0;
+                    dropped_cnt <= DROP_ZERO;
+                end else begin
+                    tick_cnt <= tick_cnt + {{(TS_W-1){1'b0}}, 1'b1};
+                    if (clr_log) begin
+                        wr_ptr <= ADDR_ZERO; rd_ptr <= ADDR_ZERO; occ <= CNT_ZERO;
+                        overflow <= 1'b0; dropped_cnt <= DROP_ZERO;
+                    end else begin
+                        case ({do_wr, do_pop})
+                            2'b10: begin
+                                if (occ < DEPTH_C) begin
+                                    wr_ptr <= (wr_ptr == LAST_IDX) ? ADDR_ZERO : (wr_ptr + ADDR_ONE);
+                                    occ    <= occ + CNT_ONE;
+                                end else begin
+                                    overflow <= 1'b1;
+                                    if (dropped_cnt != DROP_MAX) dropped_cnt <= dropped_cnt + DROP_ONE;
+                                end
+                            end
+                            2'b01: begin
+                                rd_ptr <= (rd_ptr == LAST_IDX) ? ADDR_ZERO : (rd_ptr + ADDR_ONE);
+                                occ    <= occ - CNT_ONE;
+                            end
+                            2'b11: begin
+                                wr_ptr <= (wr_ptr == LAST_IDX) ? ADDR_ZERO : (wr_ptr + ADDR_ONE);
+                                rd_ptr <= (rd_ptr == LAST_IDX) ? ADDR_ZERO : (rd_ptr + ADDR_ONE);
+                            end
+                            default: ;
+                        endcase
+                    end
+                end
+            end
+        end else begin : gen_sync_rst
+            always @(posedge clk) begin
+                if (!rst_n) begin
+                    tick_cnt    <= {TS_W{1'b0}};
+                    wr_ptr      <= ADDR_ZERO;
+                    rd_ptr      <= ADDR_ZERO;
+                    occ         <= CNT_ZERO;
+                    overflow    <= 1'b0;
+                    dropped_cnt <= DROP_ZERO;
+                end else begin
+                    tick_cnt <= tick_cnt + {{(TS_W-1){1'b0}}, 1'b1};
+                    if (clr_log) begin
+                        wr_ptr <= ADDR_ZERO; rd_ptr <= ADDR_ZERO; occ <= CNT_ZERO;
+                        overflow <= 1'b0; dropped_cnt <= DROP_ZERO;
+                    end else begin
+                        case ({do_wr, do_pop})
+                            2'b10: begin
+                                if (occ < DEPTH_C) begin
+                                    wr_ptr <= (wr_ptr == LAST_IDX) ? ADDR_ZERO : (wr_ptr + ADDR_ONE);
+                                    occ    <= occ + CNT_ONE;
+                                end else begin
+                                    overflow <= 1'b1;
+                                    if (dropped_cnt != DROP_MAX) dropped_cnt <= dropped_cnt + DROP_ONE;
+                                end
+                            end
+                            2'b01: begin
+                                rd_ptr <= (rd_ptr == LAST_IDX) ? ADDR_ZERO : (rd_ptr + ADDR_ONE);
+                                occ    <= occ - CNT_ONE;
+                            end
+                            2'b11: begin
+                                wr_ptr <= (wr_ptr == LAST_IDX) ? ADDR_ZERO : (wr_ptr + ADDR_ONE);
+                                rd_ptr <= (rd_ptr == LAST_IDX) ? ADDR_ZERO : (rd_ptr + ADDR_ONE);
+                            end
+                            default: ;
+                        endcase
+                    end
+                end
+            end
+        end
+    endgenerate
 endmodule
