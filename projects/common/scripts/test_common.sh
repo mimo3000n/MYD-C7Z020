@@ -327,7 +327,34 @@ with tempfile.TemporaryDirectory() as td:
             f"MOCK_URL = 'http://127.0.0.1:{busy_port}'\nREAD_UI_JS = '() => ({{}})'\ndef run_shots(page, ctx): pass\n",
             encoding="utf-8",
         )
-        env = dict(**__import__("os").environ, PW_VENV="/proc/no_venv")
+        env = {**__import__("os").environ, "PW_VENV": "/proc/no_venv"}
+        # 1. Hook ohne READ_UI_JS muss vor Venv-Einrichtung abbrechen
+        hook.write_text("def run_shots(page, ctx): pass\n", encoding="utf-8")
+        res_no_js = subprocess.run([ms_script, str(pdir), str(hook), "--mock"], env=env, capture_output=True, text=True, timeout=10)
+        assert res_no_js.returncode != 0, "Expected non-zero exit when READ_UI_JS is missing"
+        assert "READ_UI_JS" in (res_no_js.stdout + res_no_js.stderr), res_no_js.stdout + res_no_js.stderr
+
+        # 2. Unbekannte --only ID gegen SHOT_IDS muss vor Venv-Einrichtung abbrechen
+        hook.write_text(
+            "SHOT_IDS = ('01', '02')\nREAD_UI_JS = '() => ({})'\ndef run_shots(page, ctx): pass\n",
+            encoding="utf-8",
+        )
+        res_bad_only = subprocess.run(
+            [ms_script, str(pdir), str(hook), "--mock", "--only", "01,07"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert res_bad_only.returncode != 0, "Expected non-zero exit for unknown --only ID"
+        comb_only = res_bad_only.stdout + res_bad_only.stderr
+        assert "07" in comb_only and "unbekannte --only id" in comb_only.lower(), comb_only
+
+        # 3. Hook nutzt einen bereits belegten Port: darf nicht still an bind scheitern
+        hook.write_text(
+            f"SHOT_IDS = ('01', '02')\nMOCK_URL = 'http://127.0.0.1:{busy_port}'\nREAD_UI_JS = '() => ({{}})'\ndef run_shots(page, ctx): pass\n",
+            encoding="utf-8",
+        )
         res = subprocess.run([ms_script, str(pdir), str(hook), "--mock"], env=env, capture_output=True, text=True, timeout=10)
         assert res.returncode != 0, "Expected non-zero exit when mock port is already in use"
         combined = res.stdout + res.stderr

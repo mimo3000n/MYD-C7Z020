@@ -406,7 +406,6 @@ def freeze_and_save(page, filename: str, validator, min_history: int | None = No
         tmp.unlink(missing_ok=True)
 
 
-run_err: BaseException | None = None
 ctx: dict | None = None
 try:
     wait_for_server()
