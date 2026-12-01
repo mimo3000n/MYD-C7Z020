@@ -14,15 +14,15 @@ cd ~/FPGA/myd_c7z020_v2/18_d_flipflop
 
 ## 2. Version erhöhen
 
-Einzige Quelle ist `VERSION`; `rtl/version.vh` wird daraus erzeugt. Immer das Skript aus `common/` verwenden, **mit Präfix**:
+Einzige Quelle ist `VERSION`; `rtl/version.vh` wird daraus erzeugt. `scripts/bump_version.sh` ruft `common/scripts/bump_version.sh` mit dem festen Präfix `D_FLIPFLOP` auf und prüft danach, ob `D_FLIPFLOP_HW_VERSION` in `version.vh` steht:
 
 ```bash
-HW_MACRO_PREFIX=D_FLIPFLOP ../common/scripts/bump_version.sh . hw patch   # nach RTL-Änderung
-HW_MACRO_PREFIX=D_FLIPFLOP ../common/scripts/bump_version.sh . sw patch   # nach SW/UI-Änderung
-grep -c D_FLIPFLOP_HW_VERSION rtl/version.vh                              # muss 1 sein
+./scripts/bump_version.sh hw patch   # nach RTL-Änderung, danach Build
+./scripts/bump_version.sh sw patch   # nach SW/UI-Änderung, version.vh bleibt gleich
+./scripts/bump_version.sh show       # aktuellen Stand anzeigen
 ```
 
-Ohne `HW_MACRO_PREFIX` fehlt `D_FLIPFLOP_HW_VERSION`, dann kompiliert `axi_d_flipflop.v` nicht. Das projekteigene `scripts/bump_version.sh` nicht verwenden: Es schreibt die Projektnummer hexadezimal falsch (`0x12…` statt `0x18…`).
+Das gemeinsame Skript direkt aufzurufen ist möglich, dann aber nur mit `HW_MACRO_PREFIX=D_FLIPFLOP`. Ohne Präfix fehlt `D_FLIPFLOP_HW_VERSION`, und `axi_d_flipflop.v` kompiliert nicht.
 
 ## 3. Schematics (Yosys + netlistsvg)
 
