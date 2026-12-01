@@ -10,15 +10,25 @@ from typing import Any, Callable, Optional
 from fpga_common import decode_usr_access_ts
 
 
+def _parse_dec_field(raw: str) -> int:
+    s = raw.strip()
+    if not s:
+        return 0
+    if s.lower().startswith("0x"):
+        return int(s, 16)
+    stripped = s.lstrip("0")
+    return int(stripped, 10) if stripped else 0
+
+
 def load_version_info(version_path: Path) -> dict[str, Any]:
-    """Liest VERSION ein und liefert erwartete HW-Hex-ID sowie SW-Versionsstring."""
+    """Liest VERSION ein und liefert erwartete HW-Hex-ID (Dezimal-Hex) sowie SW-Version."""
     kv: dict[str, int] = {}
     for line in version_path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-        k, v = [p.strip() for p in line.split("=", 1)]
-        kv[k] = int(v, 0)
+        k, v = [part.strip() for part in line.split("=", 1)]
+        kv[k] = _parse_dec_field(v)
 
     hw_proj = kv.get("HW_PROJ", 0)
     hw_major = kv.get("HW_MAJOR", 0)
@@ -27,7 +37,8 @@ def load_version_info(version_path: Path) -> dict[str, Any]:
     sw_minor = kv.get("SW_MINOR", 0)
     sw_patch = kv.get("SW_PATCH", 0)
 
-    hw_expected_int = ((hw_proj & 0xFF) << 24) | ((hw_major & 0xFF) << 16) | (hw_patch & 0xFFFF)
+    hw_hex_str = f"{hw_proj:02d}{hw_major:02d}{hw_patch:04d}"
+    hw_expected_int = int(hw_hex_str, 16)
     return {
         "hw_version_expected": f"0x{hw_expected_int:08X}",
         "hw_version_expected_int": hw_expected_int,
