@@ -35,6 +35,24 @@ Ein echtes Flipflop braucht D eine Setup-Zeit vor und eine Hold-Zeit nach der Fl
 
 Bei einer Verletzung wählt `viol_policy` das Ergebnis: 0 = alten Wert halten, 1 = 0, 2 = 1, 3 = Zufall aus einem 16-Bit-LFSR. Das ist ein Modell der Metastabilität, keine echte: Im AXI-Pfad kann keine reale Setup-/Hold-Verletzung entstehen.
 
+## Stimulus-Generator (ab HW `0x1802_0000`)
+
+Über den Browser liegen zwischen zwei Zugriffen Millisekunden, das Fenster ist aber höchstens 150 ns lang. Darum erzeugt die Hardware den Test selbst: Nach `arm` übernimmt eine Zustandsmaschine D und CLK direkt hinter dem Synchronisierer.
+
+| Phase | Dauer | D | CLK |
+| :--- | :--- | :--- | :--- |
+| PRE | 32 Takte | Gegenwert des Ziels | 0 |
+| RUN | bis zum späteren Ereignis | wechselt zum Zeitpunkt t_D aufs Ziel | steigt zum Zeitpunkt t_E auf 1 |
+| POST | 32 Takte | Ziel | 1 |
+
+`offset = t_D − t_E`: negativ heißt D wechselt **vor** der Flanke (Setup-Seite), positiv **nach** ihr (Hold-Seite). Am Ende steht CLK auf 1, darum erzeugt das Zurückschalten auf die Register keine zusätzliche Flanke. Ein Sweep über die Offsets zeigt das Fenster direkt, bei Setup 4 / Hold 3:
+
+| offset | −8…−4 | −3…0 | +1…+3 | +4…+8 |
+| :--- | :---: | :---: | :---: | :---: |
+| Ergebnis | Q = neuer Wert | **Setup** | **Hold** | Q = alter Wert |
+
+Auf dem Board gemessen (HW `0x18020000`, Modus 2, CE=1, Policy 0): genau dieses Muster, 7 Verletzungen in 17 Pulsen. Während eines Prell-Bursts hat das prellende D Vorrang vor dem Stimulus.
+
 ## Event-Log
 
 Jede Änderung des Statusworts schreibt die Hardware mit 32-Bit-Zeitstempel (10 ns) in ein FIFO mit 64 Einträgen (`common/rtl/evt_log.v`, LUTRAM). Das Dashboard liest es über `EVT_*`-Register aus.

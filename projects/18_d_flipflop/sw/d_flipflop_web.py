@@ -40,9 +40,35 @@ EVT_TS = 0x24
 EVT_DATA = 0x28
 EVT_CTRL = 0x2C
 TIME_NOW = 0x30
+REG_STIM = 0x34
+REG_STIM_RES = 0x38
+MIN_STIM_HW = 0x18020000
 
 CLK_HZ = 100_000_000.0
 MIN_HW_VERSION = 0x18000000
+
+
+def stim_model(offset: int, d: int, mode: int, ce_en: int, su: int, ho: int,
+               policy: int, q_old: int, rst: int = 0) -> dict[str, int]:
+    """Verhalten des Stimulus-Generators wie im RTL (fuer --mock und Tests)."""
+    if mode == 0:                                   # Latch: am Ende CLK=1, transparent
+        return {"setup": 0, "hold": 0, "q": d}
+    if mode in (2, 3) and rst:                      # synchroner/asynchroner Reset
+        return {"setup": 0, "hold": 0, "q": 0}
+    if mode in (2, 3) and not ce_en:                # Flanke nicht aktiv
+        return {"setup": 0, "hold": 0, "q": q_old}
+    setup = 1 if (su > 0 and -su < offset <= 0) else 0
+    hold = 1 if (not setup and ho > 0 and 1 <= offset <= ho) else 0
+    vval = {1: 0, 2: 1, 3: 0}.get(policy)
+    if setup:
+        q = q_old if vval is None else vval
+    elif hold:
+        q = (1 - d) if vval is None else vval
+    elif mode == 1:                                 # Master schliesst an der Flanke
+        q = d if offset < 0 else 1 - d
+    else:
+        q = d if offset <= 0 else 1 - d
+    return {"setup": setup, "hold": hold, "q": q}
 
 
 def load_version_info(version_or_dir: Path | None = None) -> dict[str, Any]:
@@ -77,6 +103,8 @@ class DFlipFlopBackend:
         self._mock_ticks = 10_000_000
         self._mock_version = int(load_version_info(HERE)["hw_version_expected_int"])  # folgt VERSION
         self._mock_build_ts = 0x0E34C826
+        self._mock_stim = 0
+        self._mock_stim_res = 0
 
         if not self.mock:
             fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
@@ -123,6 +151,10 @@ class DFlipFlopBackend:
                     return 0
                 if offset == EVT_DATA:
                     return 0
+                if offset == REG_STIM:
+                    return self._mock_stim
+                if offset == REG_STIM_RES:
+                    return self._mock_stim_res
                 if offset == TIME_NOW:
                     return self._mock_ticks & 0xFFFFFFFF
                 return 0
@@ -165,6 +197,8 @@ class DFlipFlopBackend:
                         if (setup_w > 0 or hold_w > 0) and ((self._mock_ctrl >> 2) & 0x03) != 0:
                             self._mock_viol_cnt = (self._mock_viol_cnt + 1) & 0xFFFFFFFF
                         self._push_mock_event(self._mock_ticks)
+                elif offset == REG_STIM:
+                    self._mock_stim_write(val)
                 elif offset == EVT_CTRL:
                     if val & 0x02:
                         with self._evt_lock:
@@ -320,6 +354,47 @@ class DFlipFlopBackend:
         )
         return payload
 
+    def _mock_stim_write(self, val: int) -> None:
+        self._mock_stim = val & 0x1FF
+        if not (val & 0x200):
+            return
+        off = val & 0xFF
+        off = off - 256 if off & 0x80 else off
+        ctrl, inp = self._mock_ctrl, self._mock_inputs
+        r = stim_model(off, (val >> 8) & 1, ctrl & 3, (ctrl >> 5) & 1,
+                       (inp >> 4) & 0xF, (inp >> 8) & 0xF, (ctrl >> 2) & 3,
+                       self._compute_mock_status_16() & 1, (inp >> 2) & 1)
+        if r["setup"] or r["hold"]:
+            self._mock_viol_cnt = (self._mock_viol_cnt + 1) & 0xFFFFFFFF
+        self._mock_stim_res = ((off & 0xFF) << 8) | (r["q"] << 4) | (r["hold"] << 3) | (r["setup"] << 2) | 1
+
+    def stim(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Ein Stimulus: D wechselt offset Takte gegen die Flanke (negativ = vorher)."""
+        if self._rd32(REG_VERSION) < MIN_STIM_HW:
+            raise RuntimeError("Stimulus braucht HW >= 0x18020000")
+        off = max(-128, min(127, int(data.get("offset", 0))))
+        d = 1 if int(data.get("d", 1)) else 0
+        self._wr32(REG_STIM, (off & 0xFF) | (d << 8) | (1 << 9))
+        for _ in range(5000):
+            r = self._rd32(REG_STIM_RES)
+            if (r & 1) and not (r & 2):
+                break
+        else:
+            raise RuntimeError("Stimulus: Timeout")
+        return {"offset": off, "d": d, "setup": (r >> 2) & 1, "hold": (r >> 3) & 1, "q": (r >> 4) & 1}
+
+    def sweep(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Stimulus fuer jeden Offset von 'from' bis 'to' (max. -64..+64)."""
+        lo = max(-64, int(data.get("from", -16)))
+        hi = min(64, int(data.get("to", 16)))
+        d = 1 if int(data.get("d", 1)) else 0
+        if lo > hi:
+            raise ValueError("from > to")
+        results = [self.stim({"offset": o, "d": d}) for o in range(lo, hi + 1)]
+        ctrl, inp = self._rd32(REG_CTRL), self._rd32(REG_INPUTS)
+        return {"mode": ctrl & 3, "ce_en": (ctrl >> 5) & 1, "viol_policy": (ctrl >> 2) & 3,
+                "setup_win": (inp >> 4) & 0xF, "hold_win": (inp >> 8) & 0xF, "d": d, "results": results}
+
     def get_events(self, since_id: int = 0, limit: int = 200) -> list[dict[str, Any]]:
         if not self.mock:
             self.drain_hw_fifo()
@@ -412,6 +487,8 @@ def main() -> None:
         post_handlers={
             "/api/ctrl": backend.set_ctrl,
             "/api/inputs": backend.set_inputs,
+            "/api/stim": backend.stim,
+            "/api/sweep": backend.sweep,
         },
     )
     server = ReusableThreadingHTTPServer((args.host, args.port), handler)

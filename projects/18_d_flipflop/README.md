@@ -2,7 +2,7 @@
 
 Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 MHz `FCLK_CLK0`, AXI4-Lite an `0x43C00000`): vom pegelgesteuerten D-Latch über das Master-Slave-Flipflop aus zwei Latches bis zum FDRE/FDCE der 7-Series, mit Setup-/Hold-Modell, Hardware-Event-Log (`common/rtl/evt_log.v`) und Web-Dashboard (`http://192.168.50.2:8080`).
 
-![Dashboard, Modus 1 Master-Slave](docs/images/02_18_d_flipflop.png)
+![Dashboard mit Stimulus-Sweep](docs/images/05_18_d_flipflop.png)
 
 ## Verifizierte Kennzahlen (`HW 0x18010001` / `SW v0.2.3`, Vivado 2026.2)
 
@@ -38,5 +38,5 @@ Build `2026-12-01 18:31:37` (`USR_ACCESSE2` = `0x0E3527E5`).
 
 ## Bekannte Grenzen
 
-- Setup-/Hold-Verletzungen sind ein **Modell** in Takten zu 10 ns. Über den Browser lassen sie sich praktisch nicht auslösen, weil zwei HTTP-Zugriffe Millisekunden auseinanderliegen. Geplant: Stimulus-Register `REG_STIM` (D um ±N Takte gegen die Flanke versetzt, HW `0x1802_0000`).
+- Setup-/Hold-Verletzungen sind ein **Modell** in Takten zu 10 ns, keine echte Metastabilität. Auslösen lassen sie sich über den Stimulus-Generator (`REG_STIM`, ab HW `0x1802_0000`), nicht über einzelne Klicks im Browser. Während eines Prell-Bursts hat das prellende D Vorrang vor dem Stimulus.
 - Der 2-FF-Synchronisierer sieht keine echt asynchrone Quelle: alle Eingänge kommen aus AXI-Registern im selben 100-MHz-Takt. `cdc_cnt` zählt Eingangswechsel am Synchronisierer.

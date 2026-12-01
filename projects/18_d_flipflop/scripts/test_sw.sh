@@ -14,6 +14,7 @@ import json
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -33,6 +34,8 @@ handler = make_handler(
     post_handlers={
         "/api/ctrl": backend.set_ctrl,
         "/api/inputs": backend.set_inputs,
+        "/api/stim": backend.stim,
+        "/api/sweep": backend.sweep,
     },
 )
 srv = ReusableThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -57,6 +60,35 @@ try:
     ev_raw = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/events?limit=10", timeout=3).read().decode()
     ev = json.loads(ev_raw)
     assert "events" in ev
+
+    def post(path, body):
+        rq = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(),
+                                    headers={"Content-Type": "application/json"}, method="POST")
+        return json.loads(urllib.request.urlopen(rq, timeout=5).read().decode())
+
+    # Stimulus: Modell muss die Fenstergrenzen wie die Hardware treffen
+    for mode, ce in ((1, 0), (2, 1)):
+        post("/api/ctrl", {"mode": mode, "ce_en": ce, "viol_policy": 0})
+        post("/api/inputs", {"setup_win": 4, "hold_win": 3, "rst_in": 0, "en_in": 0})
+        sw = post("/api/sweep", {"from": -8, "to": 8, "d": 1})
+        pat = "".join("S" if r["setup"] else "H" if r["hold"] else "." for r in sw["results"])
+        assert pat == ".....SSSSHHH.....", (mode, pat)
+        assert (sw["setup_win"], sw["hold_win"], sw["mode"]) == (4, 3, mode)
+    r = post("/api/stim", {"offset": -10, "d": 1})
+    assert (r["setup"], r["hold"], r["q"], r["offset"]) == (0, 0, 1, -10), r
+    r = post("/api/stim", {"offset": 10, "d": 1})
+    assert (r["setup"], r["hold"], r["q"]) == (0, 0, 0), r
+    post("/api/ctrl", {"mode": 2, "ce_en": 0})
+    r = post("/api/stim", {"offset": -1, "d": 1})
+    assert (r["setup"], r["hold"]) == (0, 0), r
+    post("/api/ctrl", {"mode": 0})
+    r = post("/api/stim", {"offset": 0, "d": 1})
+    assert (r["setup"], r["hold"], r["q"]) == (0, 0, 1), r
+    try:
+        post("/api/sweep", {"from": 5, "to": -5})
+        raise AssertionError("sweep from > to haette 400 liefern muessen")
+    except urllib.error.HTTPError as e:
+        assert e.code == 400
     print("SW_TEST_OK")
 finally:
     srv.shutdown()

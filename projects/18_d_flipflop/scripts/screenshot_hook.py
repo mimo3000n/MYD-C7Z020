@@ -3,14 +3,17 @@
 
 from typing import Any
 
-SHOT_IDS = ["01", "02", "03", "04"]
+SHOT_IDS = ["01", "02", "03", "04", "05"]
 
 READ_UI_JS = """() => ({
   hwText: document.getElementById('hw-badge')?.textContent || '',
   swText: document.getElementById('sw-badge')?.textContent || '',
   mode: document.getElementById('mode-sel')?.value || '0',
   qText: document.getElementById('st-q')?.textContent || '',
-  histLen: (typeof histCount === 'number') ? histCount : 0
+  histLen: (typeof histCount === 'number') ? histCount : 0,
+  sweepN: document.querySelectorAll('#sweep-strip .sw-cell').length,
+  sweepSu: document.querySelectorAll('#sweep-strip .sw-su').length,
+  sweepHo: document.querySelectorAll('#sweep-strip .sw-ho').length
 })"""
 
 
@@ -21,6 +24,12 @@ def _make_validator(label: str):
             f"Q={snap.get('qText', '?')}, hist={snap.get('histLen', 0)})"
         )
     return _validate
+
+
+def _sweep_validator(snap: dict[str, Any], _st: dict[str, Any]) -> str:
+    n, su, ho = snap.get("sweepN", 0), snap.get("sweepSu", 0), snap.get("sweepHo", 0)
+    assert (n, su, ho) == (33, 4, 3), f"Sweep unerwartet: {n} Zellen, Setup {su}, Hold {ho} (erwartet 33/4/3)"
+    return f"Stimulus sweep -16..+16, mode 1, window 4/3 (setup {su}, hold {ho})"
 
 
 def _ensure_unfrozen(page) -> None:
@@ -99,4 +108,26 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
             _make_validator("Bounce burst view"),
             min_history=0,
             shot_id="04",
+        )
+
+    if want_shot("05"):
+        _ensure_unfrozen(page)
+        page.wait_for_timeout(1500)  # laufenden Prell-Burst aus Bild 04 abwarten (1 s)
+        page.select_option("#mode-sel", "1")
+        page.select_option("#viol-sel", "0")
+        page.fill("#setup-num", "4")
+        page.fill("#hold-num", "3")
+        page.click("#btn-apply-win")
+        page.wait_for_timeout(settle_ms)
+        page.select_option("#stim-d", "1")
+        page.click("#btn-sweep")
+        page.wait_for_function(
+            "() => document.querySelectorAll('#sweep-strip .sw-cell').length === 33", timeout=15000)
+        page.wait_for_timeout(settle_ms)
+        freeze_and_save(
+            page,
+            "05_18_d_flipflop.png",
+            _sweep_validator,
+            min_history=0,
+            shot_id="05",
         )

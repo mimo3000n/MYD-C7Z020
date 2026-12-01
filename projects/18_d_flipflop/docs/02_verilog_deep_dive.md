@@ -8,7 +8,7 @@
 | `rtl/evt_detect.v` | erkennt Änderungen des 16-Bit-Statusworts für den Event-Log |
 | `../common/rtl/evt_log.v` | FIFO 64 × 64 Bit im LUTRAM (`20x RAM64M`), 32-Bit-Zeitstempel, Overflow, Drop-Zähler |
 | `rtl/axi_d_flipflop.v` | AXI4-Lite-Slave an `0x43C00000`, W1P-Impulse, `USR_ACCESSE2` |
-| `rtl/version.vh` | `D_FLIPFLOP_HW_VERSION` / `PROJ_HW_VERSION` = `0x1801_0001`, erzeugt von `common/scripts/bump_version.sh` |
+| `rtl/version.vh` | `D_FLIPFLOP_HW_VERSION` / `PROJ_HW_VERSION` = `0x1802_0000`, erzeugt von `common/scripts/bump_version.sh` |
 
 ## Aufbau des Kerns
 
@@ -32,6 +32,17 @@ wire viol_ho = hold_armed && d_chg && (clk_age <= hold_win);
 - `d_age` zählt die Takte seit der letzten Änderung von `d_eff`, `clk_age` die Takte seit der letzten aktiven Flanke (beide sättigen bei 255).
 - `hold_armed` öffnet das Hold-Fenster an einer aktiven Flanke ohne Setup-Verletzung und schließt es nach der ersten Hold-Verletzung oder nach `hold_win` Takten. So gibt es höchstens eine Verletzung pro Flanke.
 
+### Stimulus-Generator
+
+Im synchronen Hauptprozess läuft eine Zustandsmaschine (`st_state`: 0 idle, 1 PRE, 2 RUN). Während sie aktiv ist, ersetzen ihre Register `st_dv` und `st_clk` die Ausgänge des Synchronisierers:
+
+```verilog
+wire d_cdc  = stim_act ? st_dv  : d_sync[1];
+wire en_cdc = stim_act ? st_clk : en_sync[1];
+```
+
+Beide Signale kommen aus Registern im selben Takt, der Abstand zwischen D-Wechsel und Flanke stimmt deshalb auf 10 ns genau. `viol_su` und `viol_ho` werden während RUN in `stim_su`/`stim_ho` festgehalten, am Ende wird Q nach `stim_q` übernommen. Der Stimulus belegt etwa 50 Flipflops (vier 9-Bit-Zähler, D/CLK, Ergebnis-Flags).
+
 ### Nächster Q-Wert
 
 | Modus | `q_nxt` |
@@ -51,13 +62,15 @@ wire viol_ho = hold_armed && d_chg && (clk_age <= hold_win);
 | `0x0C` | `REG_VIOL_CNT` | R | Setup-/Hold-Verletzungen |
 | `0x10` | `REG_CDC_CNT` | R | Eingangswechsel am Synchronisierer |
 | `0x14` | `REG_CHANGE_CNT` | R | Wechsel von Q, auch durch den async Clear |
-| `0x18` | `REG_VERSION` | R | `0x18010001` |
+| `0x18` | `REG_VERSION` | R | `0x18020000` |
 | `0x1C` | `REG_BUILD_TS` | R | `USR_ACCESSE2`: Zeitstempel des Bitstreams |
 | `0x20` | `EVT_STATUS` | R | `[6:0]` Füllstand (0–64), `[8]` overflow, `[31:16]` dropped |
 | `0x24` | `EVT_TS` | R | Zeitstempel des ältesten Eintrags |
 | `0x28` | `EVT_DATA` | R | `[15:0]` Statuswort, `[31:16]` event_seq des ältesten Eintrags |
 | `0x2C` | `EVT_CTRL` | W1P | `[0]` POP, `[1]` FIFO, overflow und dropped löschen |
 | `0x30` | `TIME_NOW` | R | freilaufender 32-Bit-Zähler, 100 MHz |
+| `0x34` | `REG_STIM` | R/W | `[7:0]` offset (−128…+127, t_D − t_Flanke), `[8]` D-Zielwert; W1P `[9]` arm |
+| `0x38` | `REG_STIM_RES` | R | `[0]` done, `[1]` busy, `[2]` Setup-Verletzung, `[3]` Hold-Verletzung, `[4]` Q am Ende, `[15:8]` offset |
 
 Hinweis: In Projekt 17 liegt `overflow` in `EVT_STATUS` auf Bit 15, hier auf Bit 8.
 
@@ -65,5 +78,5 @@ Hinweis: In Projekt 17 liegt `overflow` in `EVT_STATUS` auf Bit 15, hier auf Bit
 
 `scripts/sim.sh` führt beide Testbenches aus und verlangt jeweils `Summary: N/N passed (failed=0)`.
 
-- `tb/tb_d_flipflop.v` (28 Checks, direkt am Kern): Reset; Latch transparent/haltend, Prellen; Modus 2 nur an der Flanke, kein Latch bei CLK=1, sync R auch bei CE=0; Master-Slave mit Single-Step; Setup/Hold (keine Verletzung ohne Flanke, genau eine pro Flanke, Policy 0 und 2); Modus 3 async Clear ohne Hänger, Zähler bleiben erhalten; sync Reset; Event-Log.
-- `tb/tb_axi_d_flipflop.v` (20 Checks, über AXI4-Lite): Handshake, Versionsregister (Byte `0x18`), Modus 2 mit Step, Modus 3 async Clear, Event-FIFO mit POP.
+- `tb/tb_d_flipflop.v` (35 Checks, direkt am Kern): Reset; Latch transparent/haltend, Prellen; Modus 2 nur an der Flanke, kein Latch bei CLK=1, sync R auch bei CE=0; Master-Slave mit Single-Step; Setup/Hold (keine Verletzung ohne Flanke, genau eine pro Flanke, Policy 0 und 2); Modus 3 async Clear ohne Hänger, Zähler bleiben erhalten; sync Reset; Event-Log; Stimulus-Sweep −8…+8 mit exakten Fenstergrenzen, CE=0, Modus 1 und Modus 0.
+- `tb/tb_axi_d_flipflop.v` (30 Checks, über AXI4-Lite): Handshake, Versionsregister (Byte `0x18`), Modus 2 mit Step, Modus 3 async Clear, Event-FIFO mit POP, `REG_STIM`/`REG_STIM_RES` (Setup-Verletzung bei −2, keine bei +6, Rücklesen).
