@@ -84,4 +84,8 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 
 ## Modul 3: `rtl/evt_detect.v` + `../common/rtl/evt_log.v`
 
-Ereignis-FIFO in verteiltem LUTRAM (64 Tiefe) gekoppelt an den 100-MHz-Tickzähler. Jeder relevante Zustands- oder Ereigniswechsel wird mit 32-Bit-Timestamp abgelegt; das Auslesen erfolgt nicht-destruktiv (`EVT_TS` und `EVT_DATA` lesen, erst `EVT_CTRL[0]` poppt den Eintrag).
+Ab `HW 17.2.1` (`0x17020001`) ist das Ereignis-Log in zwei klar getrennte Module aufgeteilt:
+
+- **`rtl/evt_detect.v` (`u_evt_detect`):** Projektspezifische Änderungserkennung. Verzögert `status_15[14:9]` um einen Takt (`in_d`), bildet `aligned_15 = {in_d, status_15[8:0]}` und vergleicht die überwachten Bits `mon_curr` gegen `mon_prev`. Sobald `armed` gesetzt ist, erzeugt jede Änderung einen 1-Takt-Schreibimpuls `wr_en` mit dem 32-Bit-Nutzdatenwort `wr_data = {event_seq, 1'b0, aligned_15}`.
+- **`../common/rtl/evt_log.v` (`u_evt_log`):** Projektübergreifendes Ringpuffer-FIFO mit Parametern `.TS_W(32)`, `.DATA_W(32)`, `.DEPTH(64)`, `.DROP_W(16)` und `.ASYNC_RST(0)`. Ein separater, resetfreier `always @(posedge clk)`-Schreibblock sorgt für verteilten LUT-Speicher (`148` LUTRAM, `0` BRAM) ohne Flipflop-Explosion; Zeiger umbrechen allgemein bei `DEPTH - 1`, und `dropped_cnt` sättigt bei `DROP_MAX`.
+- **Äquivalenznachweis:** Identisches Verhalten auf drei Ebenen verifiziert — `tb_sr_latch.v` (`49/49`), `common/tb/tb_evt_log.v` (`83.141/83.141` inkl. `u_ref`, `u_small`, `u_odd`, `u_async`) sowie Live-Board-Abnahme (`0x17020001`, 5/5 Live-Screenshots).

@@ -7,7 +7,7 @@ Synthetisierbares SR-Latch (`NOR`, `NAND`, `Gated SR`, `D-Latch`) mit Hardware-E
 - **Simulation (`./scripts/sim.sh`):** `49/49` RTL-Checks bestanden (`0` Fehler).
 - **SW/UI-Tests (`./scripts/test_sw.sh`):** Python-, REST-API- und Node-UI-Checks bestanden (`0` Fehler).
 - **Vivado 2026.2 (`100 MHz`, `xc7z020clg400-1`):** `WNS = 3.268 ns`, `TNS = 0.000 ns`, `774` Slice LUTs (`1.45%`), `772` Slice Registers (`0.73%`), `0` BRAM.
-- **Live-Target (`192.168.50.2:8080`):** Bitstream programmiert, `sr_latch_web.py` aktiv, `/api/status` liefert `0x17020000` + `USR_ACCESSE2`-Build-Zeitstempel (`0x1C`).
+- **Live-Target (`192.168.50.2:8080`):** Bitstream programmiert, `sr_latch_web.py` aktiv, `/api/status` liefert `0x17020001` + `USR_ACCESSE2`-Build-Zeitstempel (`0x1C`).
 
 ## Befehle
 

@@ -112,4 +112,4 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 
 ### Aktueller Stand (`HW 0x17020001` / `SW v1.1.4`)
 
-- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind auf `192.168.50.2` deployt; Mock-Screenshots (`01`–`05`, `v1.1.4`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.
+- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind auf `192.168.50.2` deployt; Live-Screenshots (`01`–`05`, `v1.1.4`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.
