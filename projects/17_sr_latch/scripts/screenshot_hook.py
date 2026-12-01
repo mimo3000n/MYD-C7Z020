@@ -164,8 +164,17 @@ def shot_05(page, ctx) -> None:
         time.sleep(0.06)
     ctx["api_post"]("/api/inputs", {"en": 0})
     time.sleep(0.35)
-    if page.locator("#tab-events").count():
-        page.locator("#tab-events").click()
+
+    # #btn-freeze liegt in #sample-controls und wird bei #tab-events ausgeblendet -> vor Tab-Wechsel einfrieren
+    btn_freeze = page.locator("#btn-freeze").first
+    assert btn_freeze.count() >= 1, "Freeze-Button wurde im DOM nicht gefunden"
+    assert btn_freeze.is_visible(), "Freeze-Button ist vor dem Tab-Wechsel nicht sichtbar"
+    btn_freeze.click()
+
+    tab_events = page.locator("#tab-events").first
+    assert tab_events.count() >= 1, "Tab #tab-events wurde im DOM nicht gefunden"
+    assert tab_events.is_visible(), "Tab #tab-events ist nicht sichtbar"
+    tab_events.click()
     time.sleep(0.5)
 
     def check_05(s, st):
@@ -174,8 +183,7 @@ def shot_05(page, ctx) -> None:
         assert len(evs) >= 4, f"Bild 05: Erwartet >= 4 Ereignisse, erhalten {len(evs)}"
         return f"events={len(evs)}, overflow={ev_resp.get('overflow', 0)}, dropped={ev_resp.get('dropped', 0)}"
 
-    ctx["freeze_and_save"](page, "05_event_log.png", check_05, min_history=0, shot_id="05")
-
+    ctx["freeze_and_save"](page, "05_event_log.png", check_05, min_history=0, shot_id="05", require_freeze=False)
 
 def run_shots(page, ctx) -> None:
     if ctx["want_shot"]("01"):

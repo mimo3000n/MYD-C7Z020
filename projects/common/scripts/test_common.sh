@@ -360,7 +360,7 @@ with tempfile.TemporaryDirectory() as td:
         combined = res.stdout + res.stderr
         assert str(busy_port) in combined and "belegt" in combined.lower(), combined
         # 4. Echter 17_sr_latch-Hook besteht Vorprüfung mit unbekannter --only ID (09)
-        real_proj = Path.home() / "FPGA/myd_c7z020_v2/17_sr_latch"
+        real_proj = Path(ms_script).resolve().parents[2] / "17_sr_latch"
         real_hook = real_proj / "scripts/screenshot_hook.py"
         if real_proj.is_dir() and real_hook.is_file():
             res_17 = subprocess.run(

@@ -360,12 +360,15 @@ def wait_ready(page, min_history: int | None = None, timeout_s: float = 48.0) ->
     raise AssertionError(f"Timeout beim Warten auf Live-Daten (min_history={req_hist}, last={last})")
 
 
-def freeze_and_save(page, filename: str, validator, min_history: int | None = None, shot_id: str | None = None) -> None:
+def freeze_and_save(page, filename: str, validator, min_history: int | None = None, shot_id: str | None = None, require_freeze: bool = True) -> None:
     req_hist = default_min_history if min_history is None else int(min_history)
     btn = page.locator("#btn-freeze, #freeze-btn, button:has-text('Hold Freeze'), button:has-text('Freeze')").first
-    assert btn.count() >= 1, "Freeze-Button wurde im DOM nicht gefunden"
-    assert btn.is_visible(), "Freeze-Button ist nicht sichtbar"
-    btn.click()
+    if require_freeze:
+        assert btn.count() >= 1, "Freeze-Button wurde im DOM nicht gefunden"
+        assert btn.is_visible(), "Freeze-Button ist nicht sichtbar"
+        btn.click()
+    elif btn.count() >= 1 and btn.is_visible():
+        btn.click()
     page.wait_for_timeout(180)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
