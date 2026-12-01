@@ -31,6 +31,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --mock)
             MODE="--mock"
+            CUSTOM_URL=""
             shift
             ;;
         --live)
@@ -86,10 +87,10 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -129,11 +130,20 @@ img_dir = proj_dir / "docs/images"
 img_dir.mkdir(parents=True, exist_ok=True)
 readme_path = img_dir / "README.md"
 
+hook_shot_ids = getattr(hook, "SHOT_IDS", None)
+known_shot_ids = {str(x).strip() for x in hook_shot_ids} if hook_shot_ids is not None else set()
 only_tokens = {t.strip() for t in only_arg.split(",") if t.strip()}
 only_all = ("all" in only_tokens) or (len(only_tokens) == 0)
+if not only_all and known_shot_ids:
+    unknown_ids = sorted(only_tokens - known_shot_ids)
+    assert not unknown_ids, f"Unbekannte --only ID(s): {', '.join(unknown_ids)} (erlaubt: {', '.join(sorted(known_shot_ids))})"
+
+produced_shots: set[str] = set()
 
 
 def want_shot(shot_id: str) -> bool:
+    if known_shot_ids:
+        assert shot_id in known_shot_ids, f"Unbekannte Shot-ID im Hook: {shot_id!r}"
     return only_all or (shot_id in only_tokens)
 
 
@@ -164,7 +174,8 @@ def write_readme(rows_map: dict[str, str]) -> None:
         "| :--- | :--- | :--- | :--- | :--- | :--- |",
     ]
     for fname in sorted(rows_map.keys(), key=sort_key_filename):
-        out_lines.append(rows_map[fname])
+        if (img_dir / fname).is_file():
+            out_lines.append(rows_map[fname])
     readme_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 
 
@@ -172,17 +183,44 @@ records: dict[str, str] = load_existing_rows(readme_path)
 mock_proc: subprocess.Popen | None = None
 mock_log_fh = None
 
+def _on_term_signal(signum, _frame):
+    raise SystemExit(128 + int(signum))
+
+
+signal.signal(signal.SIGTERM, _on_term_signal)
+signal.signal(signal.SIGHUP, _on_term_signal)
+
+
+def assert_port_free(host: str, port: int) -> None:
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+        except OSError as exc:
+            raise AssertionError(f"Port {host}:{port} ist bereits belegt ({exc})") from exc
+
+
+mock_log_path: Path | None = None
+
 if mode_arg == "--mock":
     parsed = urllib.parse.urlparse(base_url)
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or 18080
-    mock_cmd = getattr(hook, "MOCK_CMD", None)
-    if mock_cmd is None:
+    assert_port_free(host, port)
+    raw_mock_cmd = getattr(hook, "MOCK_CMD", None)
+    if raw_mock_cmd is None:
         candidates = sorted((proj_dir / "sw").glob("*_web.py"))
         assert candidates, f"Kein *_web.py unter {proj_dir / 'sw'} für --mock gefunden"
         mock_cmd = [sys.executable, str(candidates[0]), "--mock", "--host", host, "--port", str(port)]
-    log_path = Path(f"/tmp/common_mock_{proj_dir.name}_{port}.log")
-    mock_log_fh = log_path.open("w", encoding="utf-8")
+    else:
+        fmt_ctx = {"proj": str(proj_dir), "proj_dir": str(proj_dir), "host": host, "port": str(port)}
+        mock_cmd = [
+            part.format(**fmt_ctx) if isinstance(part, str) else str(part)
+            for part in raw_mock_cmd
+        ]
+    mock_log_path = Path(f"/tmp/common_mock_{proj_dir.name}_{port}.log")
+    mock_log_fh = mock_log_path.open("w", encoding="utf-8")
     mock_proc = subprocess.Popen(
         list(mock_cmd),
         stdout=mock_log_fh,
@@ -230,10 +268,21 @@ def api_post(path: str, payload: dict) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
+def _tail_mock_log(lines_n: int = 20) -> str:
+    if mock_log_path is None or not mock_log_path.exists():
+        return ""
+    lines = mock_log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return "\n".join(lines[-lines_n:])
+
+
 def wait_for_server(timeout_s: float = 8.0) -> None:
     deadline = time.monotonic() + timeout_s
     last_err: Exception | None = None
     while time.monotonic() < deadline:
+        if mock_proc is not None and mock_proc.poll() is not None:
+            rc = mock_proc.returncode
+            tail = _tail_mock_log()
+            raise AssertionError(f"Mock-Prozess vorzeitig beendet (rc={rc})\n--- Mock-Log ---\n{tail}")
         try:
             st = api_get("/api/status")
             if isinstance(st, dict):
@@ -241,7 +290,9 @@ def wait_for_server(timeout_s: float = 8.0) -> None:
         except Exception as exc:
             last_err = exc
         time.sleep(0.1)
-    raise AssertionError(f"Server unter {base_url} nicht rechtzeitig bereit ({last_err})")
+    tail = _tail_mock_log()
+    extra = f"\n--- Mock-Log ---\n{tail}" if tail else ""
+    raise AssertionError(f"Server unter {base_url} nicht rechtzeitig bereit ({last_err}){extra}")
 
 
 def wait_ready(page, min_history: int | None = None, timeout_s: float = 48.0) -> dict:
@@ -260,12 +311,12 @@ def wait_ready(page, min_history: int | None = None, timeout_s: float = 48.0) ->
     raise AssertionError(f"Timeout beim Warten auf Live-Daten (min_history={req_hist}, last={last})")
 
 
-def freeze_and_save(page, filename: str, validator, min_history: int | None = None) -> None:
+def freeze_and_save(page, filename: str, validator, min_history: int | None = None, shot_id: str | None = None) -> None:
     req_hist = default_min_history if min_history is None else int(min_history)
     btn = page.locator("#btn-freeze, #freeze-btn, button:has-text('Hold Freeze'), button:has-text('Freeze')").first
     assert btn.count() >= 1, "Freeze-Button wurde im DOM nicht gefunden"
-    if btn.is_visible():
-        btn.click()
+    assert btn.is_visible(), "Freeze-Button ist nicht sichtbar"
+    btn.click()
     page.wait_for_timeout(180)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
@@ -292,8 +343,10 @@ def freeze_and_save(page, filename: str, validator, min_history: int | None = No
         assert len(data) > 50_000, f"{filename}: PNG too small ({len(data)} B)"
         tmp.chmod(0o644)
         tmp.replace(out)
+        if shot_id is not None:
+            produced_shots.add(str(shot_id).strip())
         ts_now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        src_label = "live" if is_live else "mock"
+        src_label = "url" if mode_arg == "--url" else ("live" if is_live else "mock")
         records[filename] = (
             f"| `{filename}` | `{src_label}` (`{base_url}`) | {ts_now} (Build `{st.get('build_ts', '-')}`) "
             f"| `{expected_hw}` / `v{expected_sw}` | {w}×{h} ({len(data):,} B) | {summary} |"
@@ -329,12 +382,16 @@ try:
         finally:
             browser.close()
 
-    if is_live and getattr(hook, "LIVE_POST_RESET", True):
-        try:
-            api_post("/api/ctrl", {"soft_reset": 1, "clear_cnt": 1})
-        except Exception as exc:
-            print(f"Hinweis: Abschluss-Reset fehlgeschlagen: {exc}", file=sys.stderr)
+    if not only_all and known_shot_ids:
+        missing_produced = [s for s in sorted(known_shot_ids) if want_shot(s) and not any(fn.startswith(f"{s}_") or fn in produced_shots for fn in records)]
+        for s_id in missing_produced:
+            print(f"Warnung: --only enthielt '{s_id}', es wurde aber kein Screenshot erzeugt.", file=sys.stderr)
 finally:
+    if is_live and callable(getattr(hook, "teardown", None)):
+        try:
+            hook.teardown(ctx)
+        except Exception as exc:
+            print(f"Hinweis: Hook-teardown fehlgeschlagen: {exc}", file=sys.stderr)
     try:
         write_readme(records)
         print("OK: docs/images/README.md aktualisiert")

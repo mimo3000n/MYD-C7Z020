@@ -291,3 +291,47 @@ if bad:
 print("COMMON UNREACHABLE CHECK: OK")
 PYAST
 
+MS_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/make_screenshots_common.sh"
+set +e
+"$MS_SCRIPT" --Live >/dev/null 2>&1
+rc_bad_flag=$?
+"$MS_SCRIPT" --url >/dev/null 2>&1
+rc_missing_url=$?
+"$MS_SCRIPT" /tmp /tmp/hook.py extra_pos >/dev/null 2>&1
+rc_extra_pos=$?
+set -e
+[[ "$rc_bad_flag" -eq 2 ]] || { echo "Expected rc=2 for --Live, got $rc_bad_flag" >&2; exit 1; }
+[[ "$rc_missing_url" -eq 2 ]] || { echo "Expected rc=2 for --url without arg, got $rc_missing_url" >&2; exit 1; }
+[[ "$rc_extra_pos" -eq 2 ]] || { echo "Expected rc=2 for extra positional arg, got $rc_extra_pos" >&2; exit 1; }
+
+python3 - "$MS_SCRIPT" <<'PYEOF'
+import socket, subprocess, sys, tempfile
+from pathlib import Path
+
+ms_script = sys.argv[1]
+with tempfile.TemporaryDirectory() as td:
+    pdir = Path(td) / "proj"
+    pdir.mkdir()
+    (pdir / "VERSION").write_text("HW_PROJ=17\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0\n", encoding="utf-8")
+    hook = Path(td) / "hook.py"
+    hook.write_text("READ_UI_JS = '() => ({})'\ndef run_shots(page, ctx): pass\n", encoding="utf-8")
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(1)
+    busy_port = sock.getsockname()[1]
+    try:
+        # Hook nutzt einen bereits belegten Port: darf nicht still an bind scheitern
+        hook.write_text(
+            f"MOCK_URL = 'http://127.0.0.1:{busy_port}'\nREAD_UI_JS = '() => ({{}})'\ndef run_shots(page, ctx): pass\n",
+            encoding="utf-8",
+        )
+        res = subprocess.run([ms_script, str(pdir), str(hook), "--mock"], capture_output=True, text=True, timeout=10)
+        assert res.returncode != 0, "Expected non-zero exit when mock port is already in use"
+        combined = res.stdout + res.stderr
+        assert str(busy_port) in combined and "belegt" in combined.lower(), combined
+    finally:
+        sock.close()
+PYEOF
+echo "MAKE_SCREENSHOTS_COMMON CLI & PORT TESTS: OK"
