@@ -71,6 +71,8 @@ class EventPoller:
         self._now_ext: Optional[int] = None
         self._last_raw_ts: Optional[int] = None
         self._last_t_us: Optional[float] = None
+        self._stop_evt: Optional[threading.Event] = None
+        self._thread: Optional[threading.Thread] = None
 
     def note_now(self, raw_now: int) -> int:
         """Aktualisiert den 32-Bit-Wrap-Zähler anhand der aktuellen Hardware-Zeit (REG_TIME_NOW)."""
@@ -118,3 +120,27 @@ class EventPoller:
             else:
                 self._suppressed += 1
             return None
+
+    def start(self, interval_s: float = 0.025) -> None:
+        if self._thread is None:
+            self._stop_evt = threading.Event()
+            self._thread = threading.Thread(
+                target=self._loop,
+                args=(float(interval_s),),
+                name=f"{self._tag}-poller",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def stop(self) -> None:
+        if self._thread is not None:
+            if self._stop_evt is not None:
+                self._stop_evt.set()
+            self._thread.join(timeout=1.0)
+            self._thread = None
+            self._stop_evt = None
+
+    def _loop(self, interval_s: float) -> None:
+        while self._stop_evt is not None and not self._stop_evt.is_set():
+            self.poll_once()
+            self._stop_evt.wait(interval_s)

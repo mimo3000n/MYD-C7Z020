@@ -106,6 +106,20 @@ assert abs(d_us[0] - 1_000_000.0) <= 1.0, d_us
 assert abs(d_us[1] - 100_000_000.0) <= 1.0, d_us
 assert abs(d_us[2] - 200_000_000.0) <= 1.0, d_us
 
+
+import time
+calls = 0
+def tick_cb() -> int:
+    global calls
+    calls += 1
+    return calls
+
+t_poller = EventPoller(tick_cb, tag="th_test")
+t_poller.start(0.01)
+time.sleep(0.1)
+t_poller.stop()
+assert calls >= 5, f"Expected >= 5 calls, got {calls}"
+
 print("COMMON TIMESTAMP, WRAP & VERSION TEST: OK")
 PY
 
