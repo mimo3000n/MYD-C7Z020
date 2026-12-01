@@ -21,8 +21,8 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 
 ~~~json
 {
-  "version": "0x17020000",
-  "hw_version_expected": "0x17020000",
+  "version": "0x17020001",
+  "hw_version_expected": "0x17020001",
   "sw_version": "1.1.3",
   "build_ts_raw": "0xF5B49121",
   "build_ts": "2026-11-30 09:04:33",
