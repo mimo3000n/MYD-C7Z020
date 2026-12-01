@@ -23,7 +23,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 {
   "version": "0x17020001",
   "hw_version_expected": "0x17020001",
-  "sw_version": "1.1.5",
+  "sw_version": "1.1.6",
   "build_ts_raw": "0x0E34C826",
   "build_ts": "2026-12-01 12:32:38",
   "mode": 0,
@@ -81,7 +81,7 @@ Da sich im Browser mehrere Eingänge manuell nicht garantiert im selben 10-ns-FP
 
 ### Endpunkt `GET /api/events`
 
-Liefert entkoppelte Ereignisse aus dem Ringpuffer (`since`, `limit`) mit entpacktem 32-Bit-Zeitstempel (`t_us`), Delta (`dt_us`), `op`, `mode`, Pin-Zustand und `q` sowie `overflow`/`dropped`-Zählern (SW `v1.1.0`).
+Liefert entkoppelte Ereignisse aus dem Ringpuffer (`since`, `limit`) mit entpacktem, überlaufkorrigiertem 32-Bit-Hardware-Zeitstempel seit Bitstream-Load (`t_us`, in der Tabelle als `t (ms)` dargestellt), Delta zum vorherigen Ereignis (`dt_us`, nach „Log leeren“ über `EventPoller.reset_delta()` wieder bei `0`), `op`, `mode`, Pin-Zustand und `q` sowie `overflow`/`dropped`-Zählern (SW `v1.1.0`, `dt_us`-Reset ab `v1.1.6`).
 
 ## Live-Screenshots (`docs/images/`)
 

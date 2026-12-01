@@ -110,6 +110,6 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 - **GitHub Actions (`.github/workflows/17_sr_latch_ci.yml`):** Prüft `test_common.sh`, `sim_common.sh`, `sim.sh`, `test_sw.sh` und `make_screenshots.sh --mock` automatisiert bei Änderungen unter `projects/17_sr_latch/` oder `projects/common/**`.
 
 
-### Aktueller Stand (`HW 0x17020001` / `SW v1.1.5`)
+### Aktueller Stand (`HW 0x17020001` / `SW v1.1.6`)
 
-- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) laufen auf `192.168.50.2` mit dem auf `common/py` (`EventPoller`, `web_base`) umgestellten Backend in `SW v1.1.5`; Live-Screenshots (`01`–`05`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.
+- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) laufen auf `192.168.50.2` mit dem auf `common/py` (`EventPoller`, `web_base`) umgestellten Backend inklusive `EventPoller.reset_delta()` in `SW v1.1.6`; Live-Screenshots (`01`–`05`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.
