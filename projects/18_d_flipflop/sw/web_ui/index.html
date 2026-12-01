@@ -1,104 +1,92 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>18_d_flipflop — Zynq-7020 Dashboard (__ASSET_VER__)</title>
   <style>
     :root {
-      --bg: #0f141c;
-      --panel: #171f2b;
-      --border: #2a3648;
-      --text: #e6edf5;
-      --muted: #8fa1b7;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --bad: #ef4444;
+      --bg:#0a101a; --panel:#111a29; --panel2:#0d1522; --line:#22324a;
+      --txt:#e2e8f0; --muted:#94a3b8; --cyan:#38bdf8; --green:#22c55e;
+      --amber:#f59e0b; --red:#ef4444; --violet:#a78bfa;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100dvh;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, sans-serif;
-      display: flex;
-      flex-direction: column;
-    }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 18px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-    }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
-    .badge {
-      padding: 4px 10px;
-      border-radius: 6px;
-      background: #202b3b;
-      border: 1px solid var(--border);
-    }
-    .badge.warn { border-color: var(--warn); color: var(--warn); }
-    main {
-      flex: 1;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(320px, 1fr));
-      gap: 14px;
-      padding: 14px;
-    }
-    @media (max-width: 900px) {
-      main { grid-template-columns: 1fr; }
-    }
-    section {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    h2 { margin: 0; font-size: 1rem; color: var(--accent); }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    button, select, input[type="number"] {
-      background: #202b3b;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 0.9rem;
-    }
-    button { cursor: pointer; }
-    button:hover { border-color: var(--accent); }
-    .kv {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      font-size: 0.9rem;
-    }
-    .kv div {
-      background: #111822;
-      border: 1px solid #222d3d;
-      border-radius: 6px;
-      padding: 8px 10px;
-    }
-    .val { font-weight: 700; font-size: 1.05rem; color: var(--ok); }
-    .val.warn { color: var(--warn); }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { border-bottom: 1px solid #243042; padding: 5px 6px; text-align: left; }
+    * { box-sizing:border-box; }
+    html, body { height:100dvh; margin:0; overflow:hidden; background:var(--bg); color:var(--txt); font:13px/1.35 "Segoe UI",system-ui,sans-serif; }
+    body { display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:#0e1726; border-bottom:1px solid var(--line); flex:0 0 auto; }
+    .hdr-left { display:flex; align-items:center; gap:10px; }
+    .hdr-title { font-size:15px; font-weight:700; letter-spacing:.2px; }
+    .pill { padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:#102a43; color:var(--cyan); border:1px solid #1d4f7a; }
+    .badges { display:flex; gap:7px; flex-wrap:wrap; }
+    .badge { padding:3px 9px; border-radius:6px; background:#162235; border:1px solid var(--line); font:11px/1.2 Consolas,monospace; color:#cbd5e1; }
+    .badge.live { border-color:#1e5631; color:#4ade80; background:#0d2318; }
+    .badge.mock { border-color:#7c4a03; color:#fbbf24; background:#291b06; }
+    main { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1.08fr 1fr; grid-template-rows:1.06fr 1fr; gap:10px; padding:10px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+    .card-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex:0 0 auto; }
+    .card-hdr h2 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--cyan); }
+    .sub { font-size:11px; color:var(--muted); font-family:Consolas,monospace; }
+    .svg-wrap { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; background:var(--panel2); border:1px solid #1b2a40; border-radius:8px; padding:4px; }
+    .svg-wrap svg { width:100%; height:100%; max-height:100%; }
+    .ctrl-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+    select, input[type=number] { background:#0c1421; color:var(--txt); border:1px solid #304563; border-radius:6px; padding:4px 8px; font-size:12px; }
+    input[type=number] { width:58px; font-family:Consolas,monospace; }
+    button { background:#18263b; color:var(--txt); border:1px solid #314766; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer; transition:.12s; }
+    button:hover { border-color:var(--cyan); background:#1d304b; }
+    button.accent { border-color:#1e6091; background:#12304a; color:#bae6fd; }
+    button.warn { border-color:#854d0e; background:#2c1d07; color:#fde68a; }
+    button.danger { border-color:#7f1d1d; background:#2c1014; color:#fecaca; }
+    button.on { border-color:var(--green); background:#0f2e1f; color:#86efac; }
+    .sw-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:8px; }
+    .sw-btn { display:flex; align-items:center; justify-content:space-between; padding:6px 9px; font-family:Consolas,monospace; }
+    .sw-left { display:flex; align-items:center; gap:7px; }
+    .led { width:9px; height:9px; border-radius:50%; background:#334155; box-shadow:inset 0 0 2px #000; }
+    .sw-btn.on .led { background:var(--green); box-shadow:0 0 7px var(--green); }
+    .sw-btn.warn.on { border-color:var(--amber); background:#2e2007; color:#fde68a; }
+    .sw-btn.warn.on .led { background:var(--amber); box-shadow:0 0 7px var(--amber); }
+    .win-box { background:var(--panel2); border:1px solid #1d2c42; border-radius:8px; padding:7px 10px; margin-bottom:8px; }
+    .win-bar { position:relative; height:22px; background:#09101a; border:1px solid #22324a; border-radius:5px; margin-top:6px; overflow:hidden; }
+    .win-su { position:absolute; top:0; bottom:0; right:50%; background:rgba(56,189,248,.32); border-left:2px solid var(--cyan); }
+    .win-ho { position:absolute; top:0; bottom:0; left:50%; background:rgba(245,158,11,.32); border-right:2px solid var(--amber); }
+    .win-edge { position:absolute; top:0; bottom:0; left:50%; width:2px; background:var(--red); box-shadow:0 0 6px var(--red); }
+    .win-lbls { position:absolute; inset:0; display:flex; justify-content:space-between; align-items:center; padding:0 8px; font:11px Consolas,monospace; pointer-events:none; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:auto; }
+    .kpi { background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; padding:6px 9px; display:flex; flex-direction:column; gap:2px; }
+    .kpi .k { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); }
+    .kpi .v { font:700 14px/1.2 Consolas,monospace; color:var(--green); }
+    .kpi .v.amber { color:var(--amber); }
+    .kpi .v.cyan { color:var(--cyan); }
+    .tt-desc { font-size:11.5px; color:#cbd5e1; background:var(--panel2); border:1px solid #1d2c42; border-radius:6px; padding:6px 9px; margin-bottom:7px; flex:0 0 auto; }
+    .tbl-wrap { flex:1 1 auto; min-height:0; overflow:auto; border:1px solid #1d2c42; border-radius:7px; background:var(--panel2); }
+    table { width:100%; border-collapse:collapse; font:11.5px/1.3 Consolas,monospace; }
+    th { position:sticky; top:0; background:#142033; color:var(--muted); text-align:left; padding:5px 7px; border-bottom:1px solid var(--line); font-weight:600; }
+    td { padding:4px 7px; border-bottom:1px solid #172438; }
+    tr.tt-row { cursor:pointer; }
+    tr.tt-row:hover { background:#182840; }
+    tr.tt-row.active { background:#0f2e2b; color:#6ee7b7; font-weight:700; }
+    tr.tt-row.active td:first-child { box-shadow:inset 3px 0 0 var(--green); }
+    .reg-strip { display:flex; gap:10px; flex-wrap:wrap; margin-top:7px; font:11px Consolas,monospace; color:var(--muted); flex:0 0 auto; }
+    .tabs { display:flex; gap:4px; }
+    .tab { padding:3px 8px; font-size:11px; border-radius:5px; }
+    .tab.active { border-color:var(--cyan); background:#11314d; color:#e0f2fe; }
+    .q4-body { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:7px; }
+    .wf-wrap { flex:1.15 1 0; min-height:90px; background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; position:relative; overflow:hidden; }
+    #wf-canvas { width:100%; height:100%; display:block; }
+    .log-wrap { flex:1 1 0; min-height:80px; }
+    .hidden { display:none !important; }
+    .flg { display:inline-block; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:700; margin-right:3px; }
+    .flg.v { background:#3b1818; color:#fca5a5; border:1px solid #991b1b; }
+    .flg.c { background:#102a43; color:#7dd3fc; border:1px solid #0369a1; }
   </style>
 </head>
 <body data-asset-ver="__ASSET_VER__">
   <header>
-    <div>
-      <strong>18_d_flipflop</strong> — D-Flipflop, Master-Slave, Setup/Hold &amp; CDC
+    <div class="hdr-left">
+      <div class="hdr-title">18_d_flipflop — D-Latch, Master-Slave, FDRE/FDCE &amp; 2-FF-CDC</div>
+      <span id="hdr-mode-pill" class="pill">MODUS 0: D-LATCH</span>
     </div>
     <div class="badges">
+      <span id="mock-badge" class="badge live">LIVE 100 MHz</span>
       <span id="hw-badge" class="badge">HW: --</span>
       <span id="sw-badge" class="badge">SW: --</span>
       <span id="ts-badge" class="badge">Build: --</span>
@@ -106,205 +94,478 @@
   </header>
 
   <main>
-    <section>
-      <h2>Betriebsmodi &amp; Steuerung</h2>
-      <div class="row">
-        <label for="mode-sel">Modus:</label>
-        <select id="mode-sel">
-          <option value="0">0: D-Latch (transparent + Prell)</option>
-          <option value="1">1: Master-Slave (Flanke)</option>
-          <option value="2">2: Natives FDRE</option>
-          <option value="3">3: Enable + Sync/Async Reset</option>
-        </select>
-        <label for="policy-sel">Verletzung:</label>
-        <select id="policy-sel">
-          <option value="0">0: Undef / 0</option>
-          <option value="1">1: Erzwinge 0</option>
-          <option value="2">2: Erzwinge 1</option>
-          <option value="3">3: 16-bit LFSR</option>
-        </select>
+    <!-- Q1: Live-Schaltbild -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Live-Schaltbild &amp; Signalpfade</h2>
+        <span id="svg-subtitle" class="sub">100 MHz synchron · LUTLP-1-frei</span>
       </div>
-      <div class="row">
-        <button id="btn-d">D toggeln</button>
-        <button id="btn-en">EN toggeln</button>
-        <button id="btn-rst">RST toggeln</button>
-        <button id="btn-step">Single-Step</button>
-        <button id="btn-bounce">Prell-Burst</button>
-      </div>
-      <div class="row">
-        <button id="btn-clr-cnt">Zähler löschen</button>
-        <button id="btn-clr-evt">Event-Log leeren</button>
-        <button id="btn-soft-rst">Soft-Reset</button>
-        <button id="btn-freeze" type="button">Freeze</button>
+      <div class="svg-wrap">
+        <svg id="schem-svg" viewBox="0 0 760 310" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-lo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#475569"/></marker>
+            <marker id="arr-hi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#22c55e"/></marker>
+          </defs>
+          <!-- Input pads -->
+          <rect id="pad-d" x="14" y="42" width="66" height="32" rx="6" fill="#132033" stroke="#334155" stroke-width="1.5"/>
+          <text x="47" y="56" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">D_IN</text>
+          <text id="svg-d-val" x="47" y="69" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="Consolas">0</text>
+
+          <rect id="pad-en" x="14" y="114" width="66" height="32" rx="6" fill="#132033" stroke="#334155" stroke-width="1.5"/>
+          <text id="svg-en-lbl" x="47" y="128" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">EN/CLK</text>
+          <text id="svg-en-val" x="47" y="141" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="Consolas">0</text>
+
+          <rect id="pad-rst" x="14" y="186" width="66" height="32" rx="6" fill="#132033" stroke="#334155" stroke-width="1.5"/>
+          <text x="47" y="200" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">RST</text>
+          <text id="svg-rst-val" x="47" y="213" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="Consolas">0</text>
+
+          <rect id="pad-ce" x="14" y="246" width="66" height="32" rx="6" fill="#132033" stroke="#334155" stroke-width="1.5"/>
+          <text x="47" y="260" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">CE</text>
+          <text id="svg-ce-val" x="47" y="273" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="Consolas">0</text>
+
+          <!-- Wires left -> CDC / Core -->
+          <path id="w-d1" d="M80 58 H134" fill="none" stroke="#475569" stroke-width="2.5"/>
+          <path id="w-d2" d="M276 58 H326" fill="none" stroke="#475569" stroke-width="2.5"/>
+          <path id="w-en" d="M80 130 H326" fill="none" stroke="#475569" stroke-width="2.5"/>
+          <path id="w-rst" d="M80 202 H326" fill="none" stroke="#475569" stroke-width="2.5"/>
+          <path id="w-ce" d="M80 262 H370 V236" fill="none" stroke="#475569" stroke-width="2"/>
+
+          <!-- 2-FF CDC + Setup/Hold Monitor -->
+          <rect id="box-cdc" x="134" y="24" width="142" height="72" rx="8" fill="#0f1d30" stroke="#2563eb" stroke-width="1.6"/>
+          <text x="205" y="42" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="Consolas">2-FF CDC (ASYNC_REG)</text>
+          <rect x="148" y="50" width="44" height="24" rx="4" fill="#13263f" stroke="#38bdf8"/>
+          <text x="170" y="66" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="Consolas">FF1</text>
+          <line x1="192" y1="62" x2="216" y2="62" stroke="#38bdf8" stroke-width="2"/>
+          <rect x="216" y="50" width="44" height="24" rx="4" fill="#13263f" stroke="#38bdf8"/>
+          <text x="238" y="66" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="Consolas">FF2</text>
+          <text id="svg-cdc-stat" x="205" y="90" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">CDC: 0 · VIOL: 0</text>
+
+          <!-- Violation Monitor Badge -->
+          <rect id="box-viol" x="134" y="148" width="142" height="40" rx="7" fill="#121c2c" stroke="#334155" stroke-width="1.4"/>
+          <text x="205" y="164" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">SETUP / HOLD GUARD</text>
+          <text id="svg-win-stat" x="205" y="180" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700" font-family="Consolas">SU=0 · HO=0 · OK</text>
+
+          <!-- Core Stage (Master / Slave or Single FF/Latch) -->
+          <rect id="box-core" x="326" y="24" width="256" height="212" rx="10" fill="#0f1d2e" stroke="#22c55e" stroke-width="1.8"/>
+          <text id="svg-core-title" x="454" y="45" text-anchor="middle" fill="#86efac" font-size="12" font-weight="700" font-family="Consolas">D-LATCH KERN</text>
+
+          <rect id="box-master" x="344" y="64" width="96" height="106" rx="7" fill="#13253a" stroke="#38bdf8" stroke-width="1.5"/>
+          <text id="svg-m-title" x="392" y="84" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="Consolas">MASTER</text>
+          <text id="svg-m-val" x="392" y="124" text-anchor="middle" fill="#e2e8f0" font-size="22" font-weight="700" font-family="Consolas">0</text>
+          <text id="svg-m-sub" x="392" y="156" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">EN=1 transp.</text>
+
+          <path id="w-ms" d="M440 116 H468" fill="none" stroke="#475569" stroke-width="2.5"/>
+
+          <rect id="box-slave" x="468" y="64" width="96" height="106" rx="7" fill="#13253a" stroke="#34d399" stroke-width="1.5"/>
+          <text id="svg-s-title" x="516" y="84" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="Consolas">SLAVE</text>
+          <text id="svg-s-val" x="516" y="124" text-anchor="middle" fill="#e2e8f0" font-size="22" font-weight="700" font-family="Consolas">0</text>
+          <text id="svg-s-sub" x="516" y="156" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">Flanke / Q</text>
+
+          <!-- Clock edge triangle + core footer -->
+          <polygon id="svg-clk-tri" points="326,121 340,130 326,139" fill="#38bdf8" opacity="0.25"/>
+          <text id="svg-core-foot" x="454" y="218" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="Consolas">Mode 0 · Policy 0 · Sync RST</text>
+
+          <!-- Output wires & LEDs -->
+          <path id="w-q" d="M582 88 H646" fill="none" stroke="#475569" stroke-width="3"/>
+          <path id="w-qn" d="M582 182 H646" fill="none" stroke="#475569" stroke-width="3"/>
+
+          <rect id="pad-q" x="646" y="60" width="98" height="56" rx="8" fill="#122032" stroke="#334155" stroke-width="1.8"/>
+          <circle id="led-q" cx="668" cy="88" r="8" fill="#334155"/>
+          <text x="688" y="81" fill="#94a3b8" font-size="10" font-family="Consolas">OUT Q</text>
+          <text id="svg-q-big" x="688" y="102" fill="#e2e8f0" font-size="20" font-weight="700" font-family="Consolas">0</text>
+
+          <rect id="pad-qn" x="646" y="154" width="98" height="56" rx="8" fill="#122032" stroke="#334155" stroke-width="1.8"/>
+          <circle id="led-qn" cx="668" cy="182" r="8" fill="#22c55e"/>
+          <text x="688" y="175" fill="#94a3b8" font-size="10" font-family="Consolas">OUT /Q</text>
+          <text id="svg-qn-big" x="688" y="196" fill="#4ade80" font-size="20" font-weight="700" font-family="Consolas">1</text>
+        </svg>
       </div>
     </section>
 
-    <section>
-      <h2>Setup / Hold &amp; 2-FF-CDC</h2>
-      <div class="row">
-        <label for="setup-num">Setup (0..15):</label>
-        <input id="setup-num" type="number" min="0" max="15" value="0" />
-        <label for="hold-num">Hold (0..15):</label>
-        <input id="hold-num" type="number" min="0" max="15" value="0" />
-        <button id="btn-apply-win">Fenster setzen</button>
+    <!-- Q2: Steuerung, Setup/Hold & Telemetrie -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Steuerung, Setup/Hold &amp; Telemetrie</h2>
+        <button id="btn-freeze" class="accent">Freeze</button>
       </div>
-      <div class="kv">
-        <div>Q / /Q: <span id="st-q" class="val">0 / 1</span></div>
-        <div>Master / Slave: <span id="st-ms" class="val">0 / 0</span></div>
-        <div>Setup/Hold-Verletzungen: <span id="st-viol" class="val warn">0</span></div>
-        <div>CDC-Synchronisierer: <span id="st-cdc" class="val">0</span></div>
-        <div>Q-Wechsel: <span id="st-chg" class="val">0</span></div>
-        <div>Ticks (100 MHz): <span id="st-ticks" class="val">0</span></div>
+      <div class="ctrl-row">
+        <label>Modus:
+          <select id="mode-sel">
+            <option value="0">0: D-Latch (transparent + Prell)</option>
+            <option value="1">1: Master-Slave D-FF</option>
+            <option value="2">2: Natives FDRE (sync)</option>
+            <option value="3">3: FDRE vs. FDCE (Reset-Typ)</option>
+          </select>
+        </label>
+        <label>Verletzung:
+          <select id="viol-sel">
+            <option value="0">0: Undef / 0</option>
+            <option value="1">1: Force 0</option>
+            <option value="2">2: Force 1</option>
+            <option value="3">3: 16-Bit LFSR</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="sw-grid">
+        <button id="btn-d" class="sw-btn"><span class="sw-left"><span class="led"></span>D_IN</span><span class="sv">0</span></button>
+        <button id="btn-en" class="sw-btn"><span class="sw-left"><span class="led"></span>EN / CLK</span><span class="sv">0</span></button>
+        <button id="btn-rst" class="sw-btn warn"><span class="sw-left"><span class="led"></span>RST_IN</span><span class="sv">0</span></button>
+        <button id="btn-ce" class="sw-btn"><span class="sw-left"><span class="led"></span>CE_EN</span><span class="sv">0</span></button>
+        <button id="btn-async-rst" class="sw-btn warn"><span class="sw-left"><span class="led"></span>ASYNC RST</span><span class="sv">0</span></button>
+        <button id="btn-bounce-target" class="sw-btn"><span class="sw-left"><span class="led"></span>PRELL-ZIEL</span><span class="sv">D</span></button>
+      </div>
+
+      <div class="ctrl-row">
+        <button id="btn-step" class="accent">Single-Step</button>
+        <button id="btn-bounce" class="warn">Prell-Burst</button>
+        <button id="btn-clr-cnt">Zähler 0</button>
+        <button id="btn-clr-evt">Log leeren</button>
+        <button id="btn-soft-rst" class="danger">Soft-Reset</button>
+      </div>
+
+      <div class="win-box">
+        <div class="ctrl-row" style="margin-bottom:0;">
+          <label>Setup (0..15): <input id="setup-num" type="number" min="0" max="15" value="0" /></label>
+          <label>Hold (0..15): <input id="hold-num" type="number" min="0" max="15" value="0" /></label>
+          <button id="btn-apply-win" class="accent">Fenster setzen</button>
+        </div>
+        <div class="win-bar">
+          <div id="vis-su" class="win-su" style="width:0%"></div>
+          <div id="vis-ho" class="win-ho" style="width:0%"></div>
+          <div class="win-edge"></div>
+          <div class="win-lbls"><span id="vis-su-lbl">Setup: 0 Zyklen</span><span>↑ Taktflanke</span><span id="vis-ho-lbl">Hold: 0 Zyklen</span></div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><span class="k">Ausgang Q / /Q</span><span id="st-q" class="v">0 / 1</span></div>
+        <div class="kpi"><span class="k">Master / Slave</span><span id="st-ms" class="v cyan">0 / 0</span></div>
+        <div class="kpi"><span class="k">Setup/Hold Viol.</span><span id="st-viol" class="v amber">0</span></div>
+        <div class="kpi"><span class="k">2-FF CDC Events</span><span id="st-cdc" class="v cyan">0</span></div>
+        <div class="kpi"><span class="k">Q-Wechsel</span><span id="st-chg" class="v">0</span></div>
+        <div class="kpi"><span class="k">Ticks (100 MHz)</span><span id="st-ticks" class="v">0</span></div>
+      </div>
+    </section>
+    <!-- Q3: Interaktive Wahrheitstabelle -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Wahrheitstabelle &amp; Betriebsart</h2>
+        <span class="sub">Klick auf Zeile setzt Eingänge</span>
+      </div>
+      <div id="tt-desc" class="tt-desc">Modus 0 (D-Latch): Solange EN=1 ist, folgt Q transparent dem Eingang D.</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead id="tt-head"></thead>
+          <tbody id="tt-body"></tbody>
+        </table>
+      </div>
+      <div id="reg-strip" class="reg-strip">
+        <span>AXI Base: 0x43C00000</span>
+        <span id="reg-seq">Seq: 0</span>
+        <span id="reg-evc">FIFO: 0</span>
+        <span id="reg-pol">Policy: 0</span>
       </div>
     </section>
 
-    <section>
-      <h2>Zustand &amp; Flanken-Modell</h2>
-      <svg id="dff-svg" viewBox="0 0 420 140" width="100%" height="140" aria-label="D-Flipflop Zustandsbild">
-        <rect x="14" y="20" width="95" height="100" rx="8" fill="#111822" stroke="#38bdf8" />
-        <text x="61" y="45" fill="#e6edf5" font-size="12" text-anchor="middle">2-FF CDC</text>
-        <text id="svg-cdc" x="61" y="72" fill="#38bdf8" font-size="13" text-anchor="middle">CDC: 0</text>
-        <text id="svg-viol" x="61" y="96" fill="#f59e0b" font-size="12" text-anchor="middle">VIOL: 0</text>
-
-        <rect x="155" y="20" width="110" height="100" rx="8" fill="#111822" stroke="#22c55e" />
-        <text x="210" y="45" fill="#e6edf5" font-size="12" text-anchor="middle">Master / Slave</text>
-        <text id="svg-ms" x="210" y="74" fill="#22c55e" font-size="13" text-anchor="middle">M:0  S:0</text>
-        <text id="svg-mode" x="210" y="98" fill="#8fa1b7" font-size="11" text-anchor="middle">Mode: 0</text>
-
-        <rect x="310" y="20" width="96" height="100" rx="8" fill="#111822" stroke="#e6edf5" />
-        <text x="358" y="45" fill="#e6edf5" font-size="12" text-anchor="middle">Ausgang</text>
-        <text id="svg-q" x="358" y="76" fill="#22c55e" font-size="16" text-anchor="middle">Q = 0</text>
-      </svg>
-    </section>
-
-    <section>
-      <h2>Hardware Event-Log</h2>
-      <table>
-        <thead>
-          <tr><th>#</th><th>t (ms)</th><th>dt (us)</th><th>Mode</th><th>M/S</th><th>Q</th></tr>
-        </thead>
-        <tbody id="evt-tbody"></tbody>
-      </table>
+    <!-- Q4: Live-Waveform + Hardware-Event-Log -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Live-Waveform &amp; Hardware-Event-Log</h2>
+        <div class="tabs">
+          <span id="wf-info" class="sub" style="align-self:center;margin-right:6px;">0 Samples</span>
+          <button class="tab active" data-view="split">Split</button>
+          <button class="tab" data-view="wave">Waveform</button>
+          <button class="tab" data-view="log">Event-Log</button>
+        </div>
+      </div>
+      <div class="q4-body">
+        <div id="wf-pane" class="wf-wrap">
+          <canvas id="wf-canvas"></canvas>
+        </div>
+        <div id="log-pane" class="tbl-wrap log-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>t (ms)</th><th>dt (us)</th><th>Mode</th><th>M/S</th><th>Q</th><th>Flags</th></tr>
+            </thead>
+            <tbody id="evt-tbody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
   <script>
     let histCount = 0;
-    window.state = { frozen: false };
+    window.state = { frozen: false, st: {}, lastId: 0, wave: [], pending: 0, view: "split", initSynced: false };
     const state = window.state;
-    let curInputs = { d_in: 0, en_in: 0, rst_in: 0, bounce_target: 0, setup_win: 0, hold_win: 0 };
-    let lastEvtId = 0;
+    const $ = (id) => document.getElementById(id);
+
+    const MODES = [
+      { pill: "MODUS 0: D-LATCH", core: "D-LATCH (TRANSPARENT)", enLbl: "EN (LVL)",
+        desc: "Modus 0 (D-Latch): Pegelgesteuert. Bei EN=1 folgt Q transparent dem Eingang D (inkl. Prell-Durchgriff); bei EN=0 wird Q gespeichert.",
+        cols: ["RST", "EN", "D", "Q_next", "Verhalten"],
+        rows: [
+          { rst:1, en:0, d:0, q:"0", txt:"Reset (Q=0)", match:s=>s.rst_in===1 },
+          { rst:0, en:0, d:0, q:"Q_alt", txt:"Speichern (Hold)", match:s=>s.rst_in===0 && s.en_in===0 },
+          { rst:0, en:1, d:0, q:"0", txt:"Transparent (D=0 -> Q=0)", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===0 },
+          { rst:0, en:1, d:1, q:"1", txt:"Transparent (D=1 -> Q=1)", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===1 }
+        ] },
+      { pill: "MODUS 1: MASTER-SLAVE", core: "MASTER-SLAVE D-FF", enLbl: "CLK",
+        desc: "Modus 1 (Master-Slave): Zwei gekoppelte Latches. Master übernimmt bei CLK=1, Slave übernimmt an der Taktflanke — kein Durchgriff.",
+        cols: ["RST", "CLK", "D", "Master / Slave", "Verhalten"],
+        rows: [
+          { rst:1, en:0, d:0, q:"0 / 0", txt:"Reset (M=0, S=0)", match:s=>s.rst_in===1 },
+          { rst:0, en:1, d:0, q:"0 / hold", txt:"Master lädt D=0, Slave hält", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===0 },
+          { rst:0, en:1, d:1, q:"1 / hold", txt:"Master lädt D=1, Slave hält", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===1 },
+          { rst:0, en:0, d:0, q:"hold / M", txt:"Slave übernimmt Master (Single-Step)", match:s=>s.rst_in===0 && s.en_in===0 }
+        ] },
+      { pill: "MODUS 2: NATIVES FDRE", core: "XILINX FDRE (SYNC)", enLbl: "CLK",
+        desc: "Modus 2 (FDRE): Natives 7-Series D-Flipflop mit synchronem Reset (RST) und Clock-Enable (CE) an steigender Flanke.",
+        cols: ["RST", "CE", "D", "Q_next", "Verhalten"],
+        rows: [
+          { rst:1, ce:1, d:0, q:"0", txt:"Synchroner Reset bei Takt", match:s=>s.rst_in===1 },
+          { rst:0, ce:0, d:0, q:"Q_alt", txt:"CE=0: Ausgang eingefroren", match:s=>s.rst_in===0 && s.ce_en===0 },
+          { rst:0, ce:1, d:0, q:"0", txt:"CE=1: Übernahme D=0 bei Flanke", match:s=>s.rst_in===0 && s.ce_en===1 && s.d_in===0 },
+          { rst:0, ce:1, d:1, q:"1", txt:"CE=1: Übernahme D=1 bei Flanke", match:s=>s.rst_in===0 && s.ce_en===1 && s.d_in===1 }
+        ] },
+      { pill: "MODUS 3: FDRE vs. FDCE", core: "FDRE / FDCE RESET-MODUS", enLbl: "CLK",
+        desc: "Modus 3 (FDRE/FDCE): Vergleicht synchronen Reset (ASYNC_RST=0, wartet auf Takt) mit asynchronem Clear (ASYNC_RST=1, sofort aktiv).",
+        cols: ["ASYNC", "RST", "D", "Q_next", "Verhalten"],
+        rows: [
+          { ar:1, rst:1, d:0, q:"0 (sofort)", txt:"FDCE: Asynchroner Clear", match:s=>s.async_rst_sel===1 && s.rst_in===1 },
+          { ar:0, rst:1, d:0, q:"0 (bei CLK)", txt:"FDRE: Synchroner Reset", match:s=>s.async_rst_sel===0 && s.rst_in===1 },
+          { ar:0, rst:0, d:0, q:"0", txt:"Normalbetrieb D=0", match:s=>s.rst_in===0 && s.d_in===0 },
+          { ar:0, rst:0, d:1, q:"1", txt:"Normalbetrieb D=1", match:s=>s.rst_in===0 && s.d_in===1 }
+        ] }
+    ];
+
+    function setWire(id, high, colorHi = "#22c55e") {
+      const el = $(id);
+      if (!el) return;
+      el.setAttribute("stroke", high ? colorHi : "#475569");
+      el.setAttribute("stroke-width", high ? "3.2" : "2.2");
+    }
+
+    function renderSvg(st) {
+      const m = Number(st.mode ?? 0);
+      const info = MODES[m] || MODES[0];
+      $("svg-en-lbl").textContent = info.enLbl;
+      $("svg-d-val").textContent = st.d_in ? "1" : "0";
+      $("svg-en-val").textContent = st.en_in ? "1" : "0";
+      $("svg-rst-val").textContent = st.rst_in ? "1" : "0";
+      $("svg-ce-val").textContent = st.ce_en ? "1" : "0";
+      $("svg-core-title").textContent = m === 3 ? (st.async_rst_sel ? "XILINX FDCE (ASYNC RST)" : "XILINX FDRE (SYNC RST)") : info.core;
+      $("svg-m-title").textContent = m === 1 ? "MASTER" : (m === 0 ? "LATCH" : "INPUT FF");
+      $("svg-s-title").textContent = m === 1 ? "SLAVE" : "STAGE Q";
+      $("svg-m-val").textContent = st.master_q ?? 0;
+      $("svg-s-val").textContent = st.slave_q ?? 0;
+      $("svg-q-big").textContent = st.q ?? 0;
+      $("svg-qn-big").textContent = st.q_n ?? 1;
+      $("svg-q-big").setAttribute("fill", st.q ? "#4ade80" : "#e2e8f0");
+      $("svg-qn-big").setAttribute("fill", st.q_n ? "#4ade80" : "#e2e8f0");
+      $("led-q").setAttribute("fill", st.q ? "#22c55e" : "#334155");
+      $("led-qn").setAttribute("fill", st.q_n ? "#22c55e" : "#334155");
+      $("pad-q").setAttribute("stroke", st.q ? "#22c55e" : "#334155");
+      $("pad-qn").setAttribute("stroke", st.q_n ? "#22c55e" : "#334155");
+      $("svg-cdc-stat").textContent = `CDC: ${st.cdc_cnt ?? 0} · VIOL: ${st.viol_cnt ?? 0}`;
+      $("svg-win-stat").textContent = `SU=${st.setup_win ?? 0} · HO=${st.hold_win ?? 0} · ${st.viol_flag ? "VIOL!" : "OK"}`;
+      $("box-viol").setAttribute("stroke", st.viol_flag ? "#ef4444" : ((st.setup_win || st.hold_win) ? "#f59e0b" : "#334155"));
+      $("box-cdc").setAttribute("stroke", st.cdc_flag ? "#38bdf8" : "#2563eb");
+      $("svg-clk-tri").setAttribute("opacity", m === 0 ? "0.12" : "0.95");
+      $("svg-core-foot").textContent = `Mode ${m} · Policy ${st.viol_policy ?? 0} · ${st.async_rst_sel ? "Async RST" : "Sync RST"} · CE=${st.ce_en ? 1 : 0}`;
+      setWire("w-d1", st.d_in, "#38bdf8");
+      setWire("w-d2", st.d_in, "#38bdf8");
+      setWire("w-en", st.en_in, "#a78bfa");
+      setWire("w-rst", st.rst_in, "#f59e0b");
+      setWire("w-ce", st.ce_en, "#38bdf8");
+      setWire("w-ms", st.master_q, "#fbbf24");
+      setWire("w-q", st.q, "#22c55e");
+      setWire("w-qn", st.q_n, "#22c55e");
+    }
+
+    function renderTruthTable(st) {
+      const m = Number(st.mode ?? 0);
+      const info = MODES[m] || MODES[0];
+      $("tt-desc").textContent = info.desc;
+      $("tt-head").innerHTML = "<tr>" + info.cols.map(c => `<th>${c}</th>`).join("") + "</tr>";
+      const tb = $("tt-body");
+      tb.innerHTML = "";
+      info.rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        tr.className = "tt-row" + (r.match(st) ? " active" : "");
+        const cells = m === 2 ? [r.rst, r.ce, r.d, r.q, r.txt]
+                    : m === 3 ? [r.ar, r.rst, r.d, r.q, r.txt]
+                    : [r.rst, r.en, r.d, r.q, r.txt];
+        tr.innerHTML = cells.map(v => `<td>${v}</td>`).join("");
+        tr.addEventListener("click", async () => {
+          if (m === 2) await postJson("/api/ctrl", { ce_en: r.ce });
+          if (m === 3) await postJson("/api/ctrl", { async_rst_sel: r.ar });
+          await postJson("/api/inputs", { d_in: r.d, en_in: r.en ?? state.st.en_in ?? 0, rst_in: r.rst });
+        });
+        tb.appendChild(tr);
+      });
+    }
+    function drawWave() {
+      const cv = $("wf-canvas");
+      const wrap = $("wf-pane");
+      if (!cv || !wrap || wrap.classList.contains("hidden")) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(120, wrap.clientWidth);
+      const h = Math.max(80, wrap.clientHeight);
+      if (cv.width !== Math.floor(w * dpr) || cv.height !== Math.floor(h * dpr)) {
+        cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr);
+      }
+      const ctx = cv.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#0b121e"; ctx.fillRect(0, 0, w, h);
+      const chs = [
+        { k:"d", lbl:"D", col:"#38bdf8" }, { k:"en", lbl:"EN/CLK", col:"#a78bfa" },
+        { k:"m", lbl:"M", col:"#fbbf24" }, { k:"s", lbl:"S", col:"#34d399" },
+        { k:"q", lbl:"Q", col:"#22c55e" }, { k:"v", lbl:"VIOL", col:"#f87171" }
+      ];
+      const padL = 56, padR = 26, plotW = Math.max(40, w - padL - padR), laneH = h / chs.length;
+      ctx.strokeStyle = "#162235"; ctx.lineWidth = 1;
+      for (let gx = padL; gx <= w - padR; gx += 48) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+      const pts = state.wave;
+      const maxN = 120;
+      chs.forEach((ch, idx) => {
+        const yTop = idx * laneH + 5, yBot = (idx + 1) * laneH - 5;
+        ctx.strokeStyle = "#19263b"; ctx.beginPath(); ctx.moveTo(0, (idx + 1) * laneH); ctx.lineTo(w, (idx + 1) * laneH); ctx.stroke();
+        ctx.fillStyle = ch.col; ctx.font = "bold 11px Consolas,monospace"; ctx.fillText(ch.lbl, 8, yTop + (yBot - yTop) * 0.68);
+        if (pts.length > 0) {
+          ctx.strokeStyle = ch.col; ctx.lineWidth = 2; ctx.beginPath();
+          const step = plotW / Math.max(1, maxN - 1);
+          const xOff = padL + Math.max(0, maxN - pts.length) * step;
+          pts.forEach((p, i) => {
+            const x = xOff + i * step, y = p[ch.k] ? yTop : yBot;
+            if (i === 0) ctx.moveTo(x, y);
+            else { const py = pts[i - 1][ch.k] ? yTop : yBot; ctx.lineTo(x, py); ctx.lineTo(x, y); }
+          });
+          ctx.stroke();
+          const cur = pts[pts.length - 1][ch.k] ? "1" : "0";
+          ctx.fillStyle = cur === "1" ? ch.col : "#64748b";
+          ctx.fillText(cur, w - 18, yTop + (yBot - yTop) * 0.68);
+        }
+      });
+      $("wf-info").textContent = `${pts.length} Samples`;
+    }
+
+    function setSwitch(id, on, valText) {
+      const b = $(id);
+      if (!b) return;
+      b.classList.toggle("on", Boolean(on));
+      const sv = b.querySelector(".sv");
+      if (sv) sv.textContent = valText !== undefined ? valText : (on ? "1" : "0");
+    }
+
+    function applyStatus(st, fromWrite = false) {
+      state.st = st;
+      const m = Number(st.mode ?? 0);
+      $("hdr-mode-pill").textContent = (MODES[m] || MODES[0]).pill;
+      $("hw-badge").textContent = `HW: ${st.hw_version || st.version || "--"}`;
+      $("sw-badge").textContent = `SW: ${st.sw_version || "--"}`;
+      $("ts-badge").textContent = `Build: ${st.build_ts || "--"}`;
+      const mb = $("mock-badge");
+      mb.textContent = st.mock ? "MOCK MODE" : "LIVE 100 MHz";
+      mb.className = "badge " + (st.mock ? "mock" : "live");
+
+      const modeSel = $("mode-sel"), violSel = $("viol-sel");
+      if (fromWrite || !state.initSynced || document.activeElement !== modeSel) modeSel.value = String(m);
+      if (fromWrite || !state.initSynced || document.activeElement !== violSel) violSel.value = String(st.viol_policy ?? 0);
+      if (fromWrite || !state.initSynced) {
+        $("setup-num").value = String(st.setup_win ?? 0);
+        $("hold-num").value = String(st.hold_win ?? 0);
+      }
+      state.initSynced = true;
+
+      setSwitch("btn-d", st.d_in); setSwitch("btn-en", st.en_in); setSwitch("btn-rst", st.rst_in);
+      setSwitch("btn-ce", st.ce_en); setSwitch("btn-async-rst", st.async_rst_sel);
+      setSwitch("btn-bounce-target", st.bounce_target, st.bounce_target ? "EN" : "D");
+
+      const su = Number(st.setup_win ?? 0), ho = Number(st.hold_win ?? 0);
+      $("vis-su").style.width = `${(su / 15) * 48}%`;
+      $("vis-ho").style.width = `${(ho / 15) * 48}%`;
+      $("vis-su-lbl").textContent = `Setup: ${su} Zyklen`;
+      $("vis-ho-lbl").textContent = `Hold: ${ho} Zyklen`;
+
+      $("st-q").textContent = `${st.q ?? 0} / ${st.q_n ?? 1}`;
+      $("st-ms").textContent = `${st.master_q ?? 0} / ${st.slave_q ?? 0}`;
+      $("st-viol").textContent = String(st.viol_cnt ?? 0);
+      $("st-cdc").textContent = String(st.cdc_cnt ?? 0);
+      $("st-chg").textContent = String(st.change_cnt ?? 0);
+      $("st-ticks").textContent = String(st.ticks_now ?? 0);
+      $("reg-seq").textContent = `Seq: ${st.event_seq ?? 0}`;
+      $("reg-evc").textContent = `FIFO: ${st.event_count ?? 0}`;
+      $("reg-pol").textContent = `Policy: ${st.viol_policy ?? 0}`;
+
+      state.wave.push({ d: st.d_in ? 1 : 0, en: st.en_in ? 1 : 0, m: st.master_q ? 1 : 0, s: st.slave_q ? 1 : 0, q: st.q ? 1 : 0, v: st.viol_flag ? 1 : 0 });
+      if (state.wave.length > 120) state.wave.shift();
+      renderSvg(st); renderTruthTable(st); drawWave();
+    }
 
     async function postJson(url, body) {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
-      const data = await res.json();
-      histCount += 1;
-      return data;
-    }
-
-    async function refresh() {
-      if (state.frozen) return;
+      state.pending += 1;
       try {
-        const sRes = await fetch("/api/status", { cache: "no-store" });
-        const st = await sRes.json();
-        curInputs = {
-          d_in: st.d_in ?? 0,
-          en_in: st.en_in ?? 0,
-          rst_in: st.rst_in ?? 0,
-          bounce_target: st.bounce_target ?? 0,
-          setup_win: st.setup_win ?? 0,
-          hold_win: st.hold_win ?? 0
-        };
-        document.getElementById("hw-badge").textContent = `HW: ${st.hw_version || st.version || "--"}`;
-        document.getElementById("sw-badge").textContent = `SW: ${st.sw_version || "--"}`;
-        document.getElementById("ts-badge").textContent = `Build: ${st.build_ts || "--"}`;
-        const hwBadge = document.getElementById("hw-badge");
-        hwBadge.classList.toggle("warn", Boolean(st.hw_mismatch));
-
-        document.getElementById("st-q").textContent = `${st.q ?? 0} / ${st.q_n ?? 1}`;
-        document.getElementById("st-ms").textContent = `${st.master_q ?? 0} / ${st.slave_q ?? 0}`;
-        document.getElementById("st-viol").textContent = st.viol_cnt ?? 0;
-        document.getElementById("st-cdc").textContent = st.cdc_cnt ?? 0;
-        document.getElementById("st-chg").textContent = st.change_cnt ?? 0;
-        document.getElementById("st-ticks").textContent = st.ticks_now ?? 0;
-
-        document.getElementById("svg-cdc").textContent = `CDC: ${st.cdc_cnt ?? 0}`;
-        document.getElementById("svg-viol").textContent = `VIOL: ${st.viol_cnt ?? 0}`;
-        document.getElementById("svg-ms").textContent = `M:${st.master_q ?? 0}  S:${st.slave_q ?? 0}`;
-        document.getElementById("svg-mode").textContent = `Mode: ${st.mode ?? 0}`;
-        document.getElementById("svg-q").textContent = `Q = ${st.q ?? 0}`;
-
-        const eRes = await fetch(`/api/events?since_id=${lastEvtId}&limit=50`, { cache: "no-store" });
-        const evData = await eRes.json();
-        const events = Array.isArray(evData.events) ? evData.events : [];
-        if (events.length > 0) {
-          histCount += events.length;
-          const tbody = document.getElementById("evt-tbody");
-          for (const ev of events) {
-            lastEvtId = Math.max(lastEvtId, ev.id || 0);
-            const tr = document.createElement("tr");
-            const tMs = ((ev.t_us || 0) / 1000.0).toFixed(2);
-            const dtUs = Number(ev.dt_us || 0).toFixed(1);
-            tr.innerHTML = `<td>${ev.id}</td><td>${tMs}</td><td>${dtUs}</td><td>${ev.mode}</td><td>${ev.master_q}/${ev.slave_q}</td><td>${ev.q}</td>`;
-            tbody.prepend(tr);
-          }
-          while (tbody.children.length > 20) {
-            tbody.removeChild(tbody.lastChild);
-          }
-        }
-      } catch (_err) {
-        // Ignoriert kurzzeitige Poll-Fehler
-      }
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const st = await res.json();
+        histCount += 1;
+        applyStatus(st, true);
+        return st;
+      } finally { state.pending = Math.max(0, state.pending - 1); }
     }
 
-    document.getElementById("mode-sel").addEventListener("change", (e) => {
-      postJson("/api/ctrl", { mode: Number(e.target.value) }).then(refresh);
-    });
-    document.getElementById("policy-sel").addEventListener("change", (e) => {
-      postJson("/api/ctrl", { viol_policy: Number(e.target.value) }).then(refresh);
-    });
-    document.getElementById("btn-d").addEventListener("click", () => {
-      postJson("/api/inputs", { d_in: curInputs.d_in ? 0 : 1 }).then(refresh);
-    });
-    document.getElementById("btn-en").addEventListener("click", () => {
-      postJson("/api/inputs", { en_in: curInputs.en_in ? 0 : 1 }).then(refresh);
-    });
-    document.getElementById("btn-rst").addEventListener("click", () => {
-      postJson("/api/inputs", { rst_in: curInputs.rst_in ? 0 : 1 }).then(refresh);
-    });
-    document.getElementById("btn-step").addEventListener("click", () => {
-      postJson("/api/ctrl", { step_clk: true }).then(refresh);
-    });
-    document.getElementById("btn-bounce").addEventListener("click", () => {
-      postJson("/api/ctrl", { bounce_trig: true }).then(refresh);
-    });
-    document.getElementById("btn-clr-cnt").addEventListener("click", () => {
-      postJson("/api/ctrl", { clear_cnt: true }).then(refresh);
-    });
-    document.getElementById("btn-clr-evt").addEventListener("click", () => {
-      lastEvtId = 0;
-      document.getElementById("evt-tbody").innerHTML = "";
-      postJson("/api/ctrl", { clear_events: true }).then(refresh);
-    });
-    document.getElementById("btn-freeze").addEventListener("click", (ev) => {
-      state.frozen = !state.frozen;
-      ev.currentTarget.textContent = state.frozen ? "Unfreeze" : "Freeze";
-    });
-    document.getElementById("btn-soft-rst").addEventListener("click", () => {
-      postJson("/api/ctrl", { soft_reset: true }).then(refresh);
-    });
-    document.getElementById("btn-apply-win").addEventListener("click", () => {
-      const sw = Math.max(0, Math.min(15, Number(document.getElementById("setup-num").value || 0)));
-      const hw = Math.max(0, Math.min(15, Number(document.getElementById("hold-num").value || 0)));
-      postJson("/api/inputs", { setup_win: sw, hold_win: hw }).then(refresh);
-    });
+    async function poll() {
+      if (state.frozen || state.pending > 0) return;
+      try {
+        const st = await (await fetch("/api/status")).json();
+        if (!state.frozen && state.pending === 0) applyStatus(st, false);
+        const evRes = await (await fetch(`/api/events?since_id=${state.lastId}&limit=80`)).json();
+        const events = evRes.events || [];
+        if (events.length > 0 && !state.frozen) {
+          const tb = $("evt-tbody");
+          events.forEach((ev) => {
+            state.lastId = Math.max(state.lastId, ev.id || 0);
+            const tr = document.createElement("tr");
+            const flg = (ev.viol_flag ? '<span class="flg v">VIOL</span>' : "") + (ev.cdc_flag ? '<span class="flg c">CDC</span>' : "");
+            tr.innerHTML = `<td>${ev.id}</td><td>${(ev.t_us / 1000).toFixed(2)}</td><td>${Number(ev.dt_us || 0).toFixed(1)}</td><td>${ev.mode}</td><td>${ev.master_q}/${ev.slave_q}</td><td>${ev.q}</td><td>${flg || "-"}</td>`;
+            tb.insertBefore(tr, tb.firstChild);
+            while (tb.children.length > 80) tb.removeChild(tb.lastChild);
+          });
+          histCount += events.length;
+        }
+      } catch (_err) {}
+    }
 
-    refresh();
-    setInterval(refresh, 120);
+    $("mode-sel").addEventListener("change", (e) => postJson("/api/ctrl", { mode: Number(e.target.value) }));
+    $("viol-sel").addEventListener("change", (e) => postJson("/api/ctrl", { viol_policy: Number(e.target.value) }));
+    $("btn-d").addEventListener("click", () => postJson("/api/inputs", { d_in: state.st.d_in ? 0 : 1 }));
+    $("btn-en").addEventListener("click", () => postJson("/api/inputs", { en_in: state.st.en_in ? 0 : 1 }));
+    $("btn-rst").addEventListener("click", () => postJson("/api/inputs", { rst_in: state.st.rst_in ? 0 : 1 }));
+    $("btn-ce").addEventListener("click", () => postJson("/api/ctrl", { ce_en: state.st.ce_en ? 0 : 1 }));
+    $("btn-async-rst").addEventListener("click", () => postJson("/api/ctrl", { async_rst_sel: state.st.async_rst_sel ? 0 : 1 }));
+    $("btn-bounce-target").addEventListener("click", () => postJson("/api/inputs", { bounce_target: state.st.bounce_target ? 0 : 1 }));
+    $("btn-step").addEventListener("click", () => postJson("/api/ctrl", { step_clk: 1 }));
+    $("btn-bounce").addEventListener("click", () => postJson("/api/ctrl", { bounce_trig: 1 }));
+    $("btn-clr-cnt").addEventListener("click", () => postJson("/api/ctrl", { clear_cnt: 1 }));
+    $("btn-clr-evt").addEventListener("click", () => { $("evt-tbody").innerHTML = ""; state.lastId = 0; postJson("/api/ctrl", { clear_events: 1 }); });
+    $("btn-soft-rst").addEventListener("click", () => postJson("/api/ctrl", { soft_reset: 1 }));
+    $("btn-apply-win").addEventListener("click", () => postJson("/api/inputs", { setup_win: Number($("setup-num").value || 0), hold_win: Number($("hold-num").value || 0) }));
+    $("btn-freeze").addEventListener("click", (e) => {
+      state.frozen = !state.frozen;
+      e.currentTarget.textContent = state.frozen ? "Unfreeze" : "Freeze";
+      e.currentTarget.classList.toggle("on", state.frozen);
+    });
+    document.querySelectorAll(".tab").forEach((btn) => btn.addEventListener("click", () => {
+      state.view = btn.dataset.view;
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === btn));
+      $("wf-pane").classList.toggle("hidden", state.view === "log");
+      $("log-pane").classList.toggle("hidden", state.view === "wave");
+      drawWave();
+    }));
+    new ResizeObserver(drawWave).observe($("wf-pane"));
+    poll();
+    setInterval(poll, 250);
   </script>
 </body>
 </html>

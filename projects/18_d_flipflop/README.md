@@ -2,7 +2,7 @@
 
 Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 MHz `FCLK_CLK0`, AXI4-Lite an `0x43C00000`) mit Hardware-Event-Log (`common/rtl/evt_log.v`), Setup-/Hold-Überwachung, 2-stufigem CDC-Synchronisierer und Web-Dashboard (`http://192.168.50.2:8080`).
 
-## Verifizierte Kennzahlen (`HW 0x18000001` / `SW v0.1.0`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x18000001` / `SW v0.2.0`, Vivado 2026.2)
 
 | Metrik | Wert | Details |
 | :--- | :---: | :--- |
