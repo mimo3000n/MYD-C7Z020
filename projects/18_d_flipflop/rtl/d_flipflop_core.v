@@ -1,5 +1,9 @@
 `timescale 1ns / 1ps
-
+// d_flipflop_core.v - HW 0x1801_0001
+// Alles synchron zu clk (100 MHz). Der logische Takt CLK (en_in) wirkt nur
+// ueber clk_edge (steigende Flanke oder step_clk) als Enable.
+// Q stammt aus zwei FFs: q_fdre (synchron) und q_fdce (async CLR aus dem
+// Register clr_r). Beide laden dasselbe q_nxt, die Ausgabe waehlt per Modus.
 module d_flipflop_core #(
     parameter integer SIM_MODE = 0
 ) (
@@ -19,7 +23,7 @@ module d_flipflop_core #(
     input  wire        bounce_target,
     input  wire [3:0]  setup_win,
     input  wire [3:0]  hold_win,
-    output reg         q,
+    output wire        q,
     output wire        q_n,
     output reg         master_q,
     output reg         slave_q,
@@ -38,130 +42,141 @@ module d_flipflop_core #(
     (* ASYNC_REG = "TRUE" *) reg [1:0] en_sync;
     (* ASYNC_REG = "TRUE" *) reg [1:0] rst_sync;
 
-    reg        d_prev, en_prev, d_in_prev, q_prev;
-    reg [7:0]  d_chg_age, d_in_chg_age, clk_age;
+    reg        en_prev, d_prev, d_in_prev, q_prev;
+    reg [7:0]  d_age;       // Takte seit letztem Wechsel von d_eff (FF = alt)
+    reg [7:0]  clk_age;     // Takte seit letzter aktiver Flanke (FF = alt)
+    reg        hold_armed;  // Hold-Fenster offen, noch keine Verletzung
     reg [15:0] lfsr;
     reg [23:0] bounce_div;
     reg [3:0]  bounce_idx;
     reg        bounce_active;
+    reg        clr_r;       // async CLR fuer q_fdce, kommt aus einem FF
+    reg        q_fdre;
+    reg        q_fdce;
 
-    wire d_cdc      = d_sync[1];
-    wire en_cdc     = en_sync[1];
-    wire rst_cdc    = rst_sync[1];
-    wire bounce_bit = BOUNCE_PATTERN[bounce_idx];
-    wire d_eff      = (bounce_active && !bounce_target) ? bounce_bit : d_cdc;
-    wire rst_eff    = (bounce_active &&  bounce_target) ? bounce_bit : rst_cdc;
+    wire d_cdc   = d_sync[1];
+    wire en_cdc  = en_sync[1];
+    wire rst_cdc = rst_sync[1];
+    wire bounce_bit = BOUNCE_PATTERN[bounce_idx[2:0]];
+    wire d_eff   = (bounce_active && !bounce_target) ? bounce_bit : d_cdc;
+    wire rst_eff = (bounce_active &&  bounce_target) ? bounce_bit : rst_cdc;
 
-    wire clk_edge   = step_clk || (en_cdc && !en_prev);
-    wire ce_ok      = (mode == 2'd0) ? en_cdc :
-                      (mode == 2'd1) ? (clk_edge || en_cdc) :
-                      (ce_en && (clk_edge || en_cdc));
-
-    wire d_chg_now  = (d_cdc != d_prev) || (d_in != d_in_prev);
-    wire win_active = (setup_win != 4'd0) || (hold_win != 4'd0);
-    wire in_hold    = (hold_win != 4'd0) && (clk_age != 8'd0) &&
-                      ({4'd0, clk_age} <= {4'd0, hold_win}) && d_chg_now;
-    wire in_setup   = (setup_win != 4'd0) && (
-                      (clk_edge && (d_chg_now ||
-                        ((d_chg_age != 8'd0) && ({4'd0, d_chg_age} <= {4'd0, setup_win})) ||
-                        ((d_in_chg_age != 8'd0) && ({4'd0, d_in_chg_age} <= {4'd0, setup_win})))) ||
-                      (d_chg_now && ((clk_age != 8'd0) && ({4'd0, clk_age} <= {4'd0, setup_win})))
-                    );
-    wire viol_now   = (mode != 2'd0) && (in_setup || in_hold || (win_active && ce_en && d_chg_now));
-    wire async_d_ev = (!step_clk) && (d_in != d_in_prev);
-
-    // Verletzungs-Policy: 0 = alten Wert halten (q), 1 = 0, 2 = 1, 3 = 16-Bit LFSR
-    wire viol_val   = (viol_policy == 2'd1) ? 1'b0 :
-                      (viol_policy == 2'd2) ? 1'b1 :
-                      (viol_policy == 2'd3) ? lfsr[0] : q;
-
-    wire hard_rst   = (!rst_n) || soft_reset;
-    wire fdce_async = (mode == 2'd3) && async_rst_sel && rst_eff;
-
+    wire use_fdce = (mode == 2'd3) && async_rst_sel;
+    assign q   = use_fdce ? q_fdce : q_fdre;
     assign q_n = ~q;
+
+    // Flanke des logischen Takts; aktiv = darf Q laden
+    wire clk_edge    = step_clk || (en_cdc && !en_prev);
+    wire edge_active = clk_edge && ((mode == 2'd1) || (ce_en && mode[1]));
+
+    // Setup: D-Wechsel weniger als setup_win Takte vor/an der Flanke
+    wire d_chg    = (d_eff != d_prev);
+    wire [7:0] age_now = d_chg ? 8'd0 : d_age;
+    wire viol_su  = edge_active && (setup_win != 4'd0) &&
+                    (age_now < {4'd0, setup_win});
+    // Hold: D-Wechsel 1..hold_win Takte nach der Flanke, einmal pro Flanke
+    wire viol_ho  = hold_armed && d_chg && (clk_age <= {4'd0, hold_win});
+    wire viol_now = viol_su || viol_ho;
+
+    // Policy: 0 = Q halten, 1 = 0, 2 = 1, 3 = LFSR
+    wire viol_val = (viol_policy == 2'd1) ? 1'b0 :
+                    (viol_policy == 2'd2) ? 1'b1 :
+                    (viol_policy == 2'd3) ? lfsr[0] : q;
+
+    // Naechster Q-Wert (fuer beide FFs gleich)
+    reg q_nxt;
+    always @(*) begin
+        q_nxt = q;
+        case (mode)
+            2'd0: if (en_cdc || bounce_active) q_nxt = d_eff;    // D-Latch
+            2'd1: if (clk_edge) q_nxt = viol_su ? viol_val : master_q;
+            default: begin                                      // FDRE / FDCE
+                if (clk_edge && rst_eff && !use_fdce) q_nxt = 1'b0;  // R vor CE
+                else if (edge_active) q_nxt = viol_su ? viol_val : d_eff;
+            end
+        endcase
+        if (viol_ho && (mode != 2'd0)) q_nxt = viol_val;        // Hold-Verletzung
+    end
+
     assign status_word = {7'd0, cdc_flag, viol_flag, changed, slave_q, master_q, mode, q_n, q};
 
-    always @(posedge clk or negedge rst_n or posedge fdce_async) begin
+    // FDCE: einziges FF mit asynchronem Reset, CLR direkt aus Register
+    always @(posedge clk or posedge clr_r) begin
+        if (clr_r)                     q_fdce <= 1'b0;
+        else if (!rst_n || soft_reset) q_fdce <= 1'b0;
+        else                           q_fdce <= q_nxt;
+    end
+
+    // FDRE und gesamte restliche Logik: rein synchron
+    always @(posedge clk) begin
+        if (!rst_n || soft_reset) begin
+            q_fdre <= 1'b0; master_q <= 1'b0; slave_q <= 1'b0; clr_r <= 1'b0;
+            en_prev <= 1'b0; d_prev <= 1'b0; q_prev <= 1'b0;
+            d_age <= 8'hFF; clk_age <= 8'hFF; hold_armed <= 1'b0;
+            bounce_div <= 24'd0; bounce_idx <= 4'd0; bounce_active <= 1'b0;
+            viol_flag <= 1'b0; cdc_flag <= 1'b0; changed <= 1'b0;
+        end else begin
+            q_fdre  <= q_nxt;
+            clr_r   <= use_fdce && rst_eff;
+            en_prev <= en_cdc;
+            d_prev  <= d_eff;
+            q_prev  <= q;
+            changed <= (q != q_prev);
+
+            if (d_chg) d_age <= 8'd1;
+            else if (d_age != 8'hFF) d_age <= d_age + 8'd1;
+
+            if (edge_active) begin
+                clk_age <= 8'd1;
+                hold_armed <= (hold_win != 4'd0) && !viol_su;
+            end else begin
+                if (clk_age != 8'hFF) clk_age <= clk_age + 8'd1;
+                if (viol_ho || (clk_age >= {4'd0, hold_win})) hold_armed <= 1'b0;
+            end
+
+            // Master-Slave: Master transparent bei CLK=0, Slave an der Flanke
+            if (mode == 2'd1) begin
+                if (!en_cdc) master_q <= d_eff;
+                if (clk_edge) slave_q <= q_nxt;
+            end else begin
+                master_q <= d_eff;
+                slave_q  <= q;
+            end
+
+            if (bounce_trig) begin
+                bounce_active <= 1'b1; bounce_idx <= 4'd0; bounce_div <= 24'd0;
+            end else if (bounce_active) begin
+                if (bounce_div >= BOUNCE_DIV_MAX) begin
+                    bounce_div <= 24'd0;
+                    if (bounce_idx == 4'd7) begin bounce_active <= 1'b0; bounce_idx <= 4'd0; end
+                    else bounce_idx <= bounce_idx + 4'd1;
+                end else bounce_div <= bounce_div + 24'd1;
+            end
+
+            if (viol_now) viol_flag <= 1'b1;
+            if (d_in != d_in_prev && !step_clk) cdc_flag <= 1'b1;
+            if (clear_cnt) begin viol_flag <= 1'b0; cdc_flag <= 1'b0; end
+        end
+    end
+
+    // Synchronisierer, LFSR und Zaehler: nur rst_n, laufen immer weiter
+    always @(posedge clk) begin
         if (!rst_n) begin
             d_sync <= 2'b00; en_sync <= 2'b00; rst_sync <= 2'b00;
-            d_prev <= 1'b0; en_prev <= 1'b0; d_in_prev <= 1'b0; q_prev <= 1'b0;
-            d_chg_age <= 8'd0; d_in_chg_age <= 8'd0; clk_age <= 8'd0;
-            lfsr <= 16'hACE1; bounce_div <= 24'd0; bounce_idx <= 4'd0; bounce_active <= 1'b0;
-            master_q <= 1'b0; slave_q <= 1'b0; q <= 1'b0;
-            viol_flag <= 1'b0; cdc_flag <= 1'b0; changed <= 1'b0;
+            d_in_prev <= 1'b0; lfsr <= 16'hACE1;
             viol_cnt <= 32'd0; cdc_cnt <= 32'd0; change_cnt <= 32'd0;
-        end else if (fdce_async && !hard_rst) begin
-            q <= 1'b0; slave_q <= 1'b0;
         end else begin
-            d_sync <= {d_sync[0], d_in};
-            en_sync <= {en_sync[0], en_in};
+            d_sync   <= {d_sync[0], d_in};
+            en_sync  <= {en_sync[0], en_in};
             rst_sync <= {rst_sync[0], rst_in};
             d_in_prev <= d_in;
-
-            if (soft_reset) begin
-                d_prev <= 1'b0; en_prev <= 1'b0; q_prev <= 1'b0;
-                d_chg_age <= 8'd0; d_in_chg_age <= 8'd0; clk_age <= 8'd0;
-                bounce_div <= 24'd0; bounce_idx <= 4'd0; bounce_active <= 1'b0;
-                master_q <= 1'b0; slave_q <= 1'b0; q <= 1'b0;
-                viol_flag <= 1'b0; cdc_flag <= 1'b0; changed <= 1'b0;
+            lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
+            if (clear_cnt) begin
+                viol_cnt <= 32'd0; cdc_cnt <= 32'd0; change_cnt <= 32'd0;
             end else begin
-                lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
-                d_prev <= d_cdc; en_prev <= en_cdc;
-
-                if (d_cdc != d_prev) d_chg_age <= 8'd1;
-                else if ((d_chg_age != 8'd0) && (d_chg_age != 8'hFF)) d_chg_age <= d_chg_age + 8'd1;
-
-                if (d_in != d_in_prev) d_in_chg_age <= 8'd1;
-                else if ((d_in_chg_age != 8'd0) && (d_in_chg_age != 8'hFF)) d_in_chg_age <= d_in_chg_age + 8'd1;
-
-                if (clk_edge) clk_age <= 8'd1;
-                else if ((clk_age != 8'd0) && (clk_age != 8'hFF)) clk_age <= clk_age + 8'd1;
-
-                if (bounce_trig) begin
-                    bounce_active <= 1'b1; bounce_idx <= 4'd0; bounce_div <= 24'd0;
-                end else if (bounce_active) begin
-                    if (bounce_div >= BOUNCE_DIV_MAX) begin
-                        bounce_div <= 24'd0;
-                        if (bounce_idx == 4'd7) begin bounce_active <= 1'b0; bounce_idx <= 4'd0; end
-                        else bounce_idx <= bounce_idx + 4'd1;
-                    end else bounce_div <= bounce_div + 24'd1;
-                end
-
-                if (clear_cnt) begin
-                    viol_cnt <= 32'd0; cdc_cnt <= 32'd0; change_cnt <= 32'd0;
-                    viol_flag <= 1'b0; cdc_flag <= 1'b0;
-                end else begin
-                    if (viol_now) begin viol_flag <= 1'b1; viol_cnt <= viol_cnt + 32'd1; end
-                    if (async_d_ev) begin cdc_flag <= 1'b1; cdc_cnt <= cdc_cnt + 32'd1; end
-                end
-
-                q_prev <= q;
-                case (mode)
-                    2'd0: begin
-                        if (en_cdc || bounce_active) q <= d_eff;
-                        master_q <= d_eff; slave_q <= q;
-                    end
-                    2'd1: begin
-                        if (!en_cdc) master_q <= d_eff;
-                        if (clk_edge) begin slave_q <= master_q; q <= viol_now ? viol_val : master_q; end
-                    end
-                    2'd2: begin
-                        if (ce_ok) begin
-                            if (rst_eff) q <= 1'b0;
-                            else if (viol_now) q <= viol_val;
-                            else q <= d_eff;
-                        end
-                        master_q <= d_eff; slave_q <= q;
-                    end
-                    default: begin
-                        if (!async_rst_sel && ce_ok && rst_eff) q <= 1'b0;
-                        else if (ce_ok) q <= viol_now ? viol_val : d_eff;
-                        master_q <= d_eff; slave_q <= q;
-                    end
-                endcase
-
-                changed <= (q != q_prev);
-                if (!clear_cnt && (q != q_prev)) change_cnt <= change_cnt + 32'd1;
+                if (viol_now && !soft_reset) viol_cnt <= viol_cnt + 32'd1;
+                if (d_in != d_in_prev && !step_clk) cdc_cnt <= cdc_cnt + 32'd1;
+                if (q != q_prev && !soft_reset) change_cnt <= change_cnt + 32'd1;
             end
         end
     end

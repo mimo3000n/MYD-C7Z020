@@ -149,106 +149,93 @@ module tb_d_flipflop;
         end
     endtask
 
+    task edge_clk;  // CLK 0 -> 1 ueber en_in (2 Takte Synchronisierer)
+        begin en_in = 1'b0; tick(4); en_in = 1'b1; tick(4); end
+    endtask
+
+    integer v0, c0;
+
     initial begin
-        clk           = 1'b0;
-        rst_n         = 1'b0;
-        soft_reset    = 1'b0;
-        clear_cnt     = 1'b0;
-        step_clk      = 1'b0;
-        bounce_trig   = 1'b0;
-        mode          = 2'd0;
-        viol_policy   = 2'd0;
-        async_rst_sel = 1'b0;
-        ce_en         = 1'b0;
-        d_in          = 1'b0;
-        en_in         = 1'b0;
-        rst_in        = 1'b0;
-        bounce_target = 1'b0;
-        setup_win     = 4'd0;
-        hold_win      = 4'd0;
-        evt_pop_en    = 1'b0;
-        evt_clr_log   = 1'b0;
+        clk = 0; rst_n = 0; soft_reset = 0; clear_cnt = 0; step_clk = 0;
+        bounce_trig = 0; mode = 0; viol_policy = 0; async_rst_sel = 0;
+        ce_en = 0; d_in = 0; en_in = 0; rst_in = 0; bounce_target = 0;
+        setup_win = 0; hold_win = 0; evt_pop_en = 0; evt_clr_log = 0;
+        tick(3); rst_n = 1; tick(4);
+        check_cond(q === 1'b0 && q_n === 1'b1, "R: Reset Q=0, /Q=1");
 
-        tick(3);
-        rst_n = 1'b1;
-        tick(4);
-        check_cond(q === 1'b0 && q_n === 1'b1, "Reset clears Q=0 and sets Q_N=1");
+        // Modus 0: D-Latch
+        en_in = 1; d_in = 1; tick(4);
+        check_cond(q === 1'b1, "L1: D-Latch transparent bei EN=1");
+        en_in = 0; tick(3); d_in = 0; tick(4);
+        check_cond(q === 1'b1, "L2: D-Latch haelt bei EN=0");
+        bounce_trig = 1; tick(1); bounce_trig = 0; tick(40);
+        check_cond(change_cnt >= 2, "L3: Prell-Burst toggelt Q");
 
-        // Test 1: Modus 0 (D-Latch transparent mit en_in + Bounce)
-        mode = 2'd0;
-        en_in = 1'b1;
-        d_in = 1'b1;
-        tick(3);
-        check_cond(q === 1'b1 && q_n === 1'b0, "Mode 0 D-Latch passes D=1 when EN=1");
+        // Modus 2: FDRE nur an der Flanke
+        pulse_clear(); mode = 2; en_in = 0; d_in = 0; tick(4);
+        soft_reset = 1; tick(1); soft_reset = 0; tick(2);
+        ce_en = 0; d_in = 1; tick(6);
+        check_cond(q === 1'b0, "A1: M2 CE=0, CLK=0: Q bleibt 0");
+        ce_en = 1; tick(6);
+        check_cond(q === 1'b0, "A2: M2 CE=1, ohne Flanke: Q bleibt 0");
+        en_in = 1; tick(4);
+        check_cond(q === 1'b1, "A3: M2 Flanke uebernimmt D=1");
+        d_in = 0; tick(8);
+        check_cond(q === 1'b1, "D1: M2 CLK=1 konstant, D->0: Q haelt (kein Latch)");
+        ce_en = 0; rst_in = 1; tick(6);
+        check_cond(q === 1'b1, "R1: M2 sync R wartet auf Flanke");
+        edge_clk();
+        check_cond(q === 1'b0, "R2: M2 R wirkt an Flanke auch bei CE=0");
+        rst_in = 0; ce_en = 1; tick(4);
 
-        en_in = 1'b0;
-        d_in = 1'b0;
-        tick(3);
-        check_cond(q === 1'b1, "Mode 0 D-Latch holds Q=1 when EN=0");
+        // Modus 1: Master-Slave + Single-Step
+        mode = 1; en_in = 0; tick(4); d_in = 1; tick(4);
+        check_cond(master_q === 1'b1 && q === 1'b0, "S1: M1 Master folgt D bei CLK=0, Q haelt");
+        step_clk = 1; tick(1); step_clk = 0; tick(2);
+        check_cond(slave_q === 1'b1 && q === 1'b1, "S2: M1 Single-Step: Slave = Q = 1");
+        en_in = 1; tick(4); d_in = 0; tick(6);
+        check_cond(master_q === 1'b1 && q === 1'b1, "S3: M1 CLK=1: Master gesperrt, Q haelt");
 
-        bounce_target = 1'b0;
-        bounce_trig = 1'b1;
-        tick(1);
-        bounce_trig = 1'b0;
-        tick(40);
-        check_cond(change_cnt >= 32'd2, "Mode 0 bounce burst toggles Q and increments change_cnt");
+        // Setup/Hold (Modus 2, CE=1): nur an der Flanke, einmal pro Flanke
+        mode = 2; ce_en = 1; en_in = 0; d_in = 0; setup_win = 4; hold_win = 4;
+        viol_policy = 0; tick(30); edge_clk(); en_in = 0; tick(10);
+        check_cond(q === 1'b0, "V0: Q=0 nach sauberer Flanke"); v0 = viol_cnt;
+        d_in = 1; tick(10); d_in = 0; tick(10);
+        check_cond(viol_cnt == v0, "V1: D-Wechsel ohne Flanke: keine Verletzung");
+        tick(20); v0 = viol_cnt; d_in = 1; tick(2); en_in = 1; tick(20);
+        check_cond(viol_cnt == v0 + 1, "W1: D 2 Takte vor Flanke: genau 1 Setup-Verletzung");
+        check_cond(q === 1'b0 && viol_flag === 1'b1, "W2: Policy 0 haelt alten Wert Q=0");
+        en_in = 0; tick(20); v0 = viol_cnt;
+        en_in = 1; tick(20);
+        check_cond(viol_cnt == v0 && q === 1'b1, "W3: D stabil: keine Verletzung, Q=D");
+        en_in = 0; tick(20); viol_policy = 2; d_in = 0; tick(30); v0 = viol_cnt;
+        en_in = 1; tick(2); d_in = 1; tick(20);
+        check_cond(viol_cnt == v0 + 1 && q === 1'b1, "H1: D 2 Takte nach Flanke: 1 Hold-Verletzung, Policy 2 -> Q=1");
+        en_in = 0; tick(20); setup_win = 0; hold_win = 0; viol_policy = 0;
+        d_in = 0; tick(2); en_in = 1; tick(10);
+        check_cond(q === 1'b0, "W4: Fenster 0: knappe Aenderung wird uebernommen");
 
-        // Test 2: Modus 1 (Master-Slave)
-        pulse_clear();
-        mode = 2'd1;
-        ce_en = 1'b0;
-        en_in = 1'b0;
-        d_in = 1'b1;
-        tick(4);
-        check_cond(master_q === 1'b1 && q === 1'b0, "Mode 1 Master captures D=1 while transparent phase active");
+        // Modus 3: FDCE async vs. FDRE sync
+        en_in = 0; d_in = 1; mode = 3; async_rst_sel = 1; tick(4); edge_clk();
+        check_cond(q === 1'b1, "C0: M3 Flanke laedt Q=1");
+        c0 = change_cnt; rst_in = 1; tick(5);
+        check_cond(q === 1'b0, "C1: M3 async CLR loescht Q ohne Flanke");
+        check_cond(change_cnt == c0 + 1, "C1b: Zaehler bleiben, Loeschung wird gezaehlt");
+        rst_in = 0; tick(5); edge_clk();
+        check_cond(q === 1'b1, "C2: nach CLR-Ende laedt die naechste Flanke wieder (kein Haenger)");
+        async_rst_sel = 0; tick(2); rst_in = 1; en_in = 0; tick(6);
+        check_cond(q === 1'b1, "C3: M3 sync R ohne Flanke: Q haelt");
+        en_in = 1; tick(4);
+        check_cond(q === 1'b0, "C4: M3 sync R an der Flanke: Q=0");
+        rst_in = 0; tick(4);
 
-        en_in = 1'b1;
-        tick(18);
-        check_cond(q === 1'b1 && slave_q === 1'b1, "Mode 1 transfers master_q to slave_q and Q");
+        // Event-Log
+        check_cond(evt_count > 7'd0 && evt_time_now > 32'd0, "E1: evt_log hat Eintraege");
+        evt_pop_en = 1; tick(1); evt_pop_en = 0; tick(1);
+        check_cond(evt_head_ts !== 32'hxxxx_xxxx, "E2: Head nach POP lesbar");
 
-        // Test 3: Setup/Hold Verletzung und viol_policy
-        pulse_clear();
-        mode = 2'd2;
-        ce_en = 1'b1;
-        en_in = 1'b1;
-        setup_win = 4'd6;
-        hold_win = 4'd6;
-        viol_policy = 2'd2;
-        d_in = 1'b0;
-        tick(4);
-        d_in = 1'b1;
-        tick(4);
-        d_in = 1'b0;
-        tick(4);
-        check_cond(viol_flag === 1'b1 && viol_cnt >= 32'd1, "Setup/Hold window detects violation and increments viol_cnt");
-
-        // Test 4: Modus 3 Sync vs. Async Reset (FDRE vs. FDCE)
-        pulse_clear();
-        mode = 2'd3;
-        async_rst_sel = 1'b1;
-        d_in = 1'b1;
-        en_in = 1'b1;
-        tick(5);
-        rst_in = 1'b1;
-        tick(3);
-        check_cond(q === 1'b0, "Mode 3 async reset clears Q");
-        rst_in = 1'b0;
-        tick(3);
-
-        // Test 5: CDC-Ereigniszaehler und evt_log FIFO
-        check_cond(cdc_cnt >= 32'd1, "2-FF CDC synchronizer increments cdc_cnt");
-        check_cond(evt_count > 7'd0 && evt_time_now > 32'd0, "evt_log recorded state transitions and advanced time_now");
-
-        evt_pop_en = 1'b1;
-        tick(1);
-        evt_pop_en = 1'b0;
-        tick(1);
-        check_cond(evt_head_ts !== 32'hxxxx_xxxx && evt_head_data !== 32'hxxxx_xxxx, "evt_log provides valid head_ts and head_data");
-
-        $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt + fail_cnt, pass_cnt + fail_cnt, fail_cnt);
-        if (fail_cnt != 0) begin
-            $fatal(1, "Simulation failed with %0d errors", fail_cnt);
-        end
+        $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
+        if (fail_cnt != 0) $fatal(1, "Simulation failed with %0d errors", fail_cnt);
         $finish;
     end
 endmodule

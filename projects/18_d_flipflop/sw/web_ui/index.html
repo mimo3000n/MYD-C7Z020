@@ -152,7 +152,7 @@
           <rect id="box-master" x="344" y="64" width="96" height="106" rx="7" fill="#13253a" stroke="#38bdf8" stroke-width="1.5"/>
           <text id="svg-m-title" x="392" y="84" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="Consolas">MASTER</text>
           <text id="svg-m-val" x="392" y="124" text-anchor="middle" fill="#e2e8f0" font-size="22" font-weight="700" font-family="Consolas">0</text>
-          <text id="svg-m-sub" x="392" y="156" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">EN=1 transp.</text>
+          <text id="svg-m-sub" x="392" y="156" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">CLK=0 transp. (Mode 1)</text>
 
           <path id="w-ms" d="M440 116 H468" fill="none" stroke="#475569" stroke-width="2.5"/>
 
@@ -199,7 +199,7 @@
         </label>
         <label>Verletzung:
           <select id="viol-sel">
-            <option value="0">0: Undef / 0</option>
+            <option value="0">0: Alten Wert halten</option>
             <option value="1">1: Force 0</option>
             <option value="2">2: Force 1</option>
             <option value="3">3: 16-Bit LFSR</option>
@@ -304,21 +304,20 @@
     const MODES = [
       { pill: "MODUS 0: D-LATCH", core: "D-LATCH (TRANSPARENT)", enLbl: "EN (LVL)",
         desc: "Modus 0 (D-Latch): Pegelgesteuert. Bei EN=1 folgt Q transparent dem Eingang D (inkl. Prell-Durchgriff); bei EN=0 wird Q gespeichert.",
-        cols: ["RST", "EN", "D", "Q_next", "Verhalten"],
+        cols: ["EN", "D", "Q_next", "Verhalten"],
         rows: [
-          { rst:1, en:0, d:0, q:"0", txt:"Reset (Q=0)", match:s=>s.rst_in===1 },
-          { rst:0, en:0, d:0, q:"Q_alt", txt:"Speichern (Hold)", match:s=>s.rst_in===0 && s.en_in===0 },
-          { rst:0, en:1, d:0, q:"0", txt:"Transparent (D=0 -> Q=0)", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===0 },
-          { rst:0, en:1, d:1, q:"1", txt:"Transparent (D=1 -> Q=1)", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===1 }
+          { en:0, d:0, q:"Q_alt", txt:"Speichern (Hold)", match:s=>s.en_in===0 },
+          { en:1, d:0, q:"0", txt:"Transparent (D=0 -> Q=0)", match:s=>s.en_in===1 && s.d_in===0 },
+          { en:1, d:1, q:"1", txt:"Transparent (D=1 -> Q=1)", match:s=>s.en_in===1 && s.d_in===1 }
         ] },
       { pill: "MODUS 1: MASTER-SLAVE", core: "MASTER-SLAVE D-FF", enLbl: "CLK",
-        desc: "Modus 1 (Master-Slave): Zwei gekoppelte Latches. Master übernimmt bei CLK=1, Slave übernimmt an der Taktflanke — kein Durchgriff.",
-        cols: ["RST", "CLK", "D", "Master / Slave", "Verhalten"],
+        desc: "Modus 1 (Master-Slave): Zwei gekoppelte Latches. Master transparent bei CLK=0, Slave übernimmt bei steigender Flanke — kein Durchgriff.",
+        cols: ["CLK", "D", "Master / Slave", "Verhalten"],
         rows: [
-          { rst:1, en:0, d:0, q:"0 / 0", txt:"Reset (M=0, S=0)", match:s=>s.rst_in===1 },
-          { rst:0, en:1, d:0, q:"0 / hold", txt:"Master lädt D=0, Slave hält", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===0 },
-          { rst:0, en:1, d:1, q:"1 / hold", txt:"Master lädt D=1, Slave hält", match:s=>s.rst_in===0 && s.en_in===1 && s.d_in===1 },
-          { rst:0, en:0, d:0, q:"hold / M", txt:"Slave übernimmt Master (Single-Step)", match:s=>s.rst_in===0 && s.en_in===0 }
+          { en:0, d:0, q:"0 / hold", txt:"CLK=0: Master transparent (D=0)", match:s=>s.en_in===0 && s.d_in===0 },
+          { en:0, d:1, q:"1 / hold", txt:"CLK=0: Master transparent (D=1)", match:s=>s.en_in===0 && s.d_in===1 },
+          { en:1, d:0, q:"hold / M", txt:"Steigende Flanke / Step: Slave übernimmt Master", match:s=>s.en_in===1 && s.d_in===0 },
+          { en:1, d:1, q:"hold / M", txt:"Steigende Flanke / Step: Slave übernimmt Master", match:s=>s.en_in===1 && s.d_in===1 }
         ] },
       { pill: "MODUS 2: NATIVES FDRE", core: "XILINX FDRE (SYNC)", enLbl: "CLK",
         desc: "Modus 2 (FDRE): Natives 7-Series D-Flipflop mit synchronem Reset (RST) und Clock-Enable (CE) an steigender Flanke.",

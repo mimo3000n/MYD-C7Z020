@@ -180,7 +180,7 @@ module tb_axi_d_flipflop;
 
         // 1. HW-Versionsregister (0x18) lesen und Zähler löschen (0x00 bit7)
         axi_read(6'h18, rd_val);
-        check_cond(rd_val[31:24] == 8'h18 || rd_val[31:24] == 8'h12, "AXI version register returns project word");
+        check_cond(rd_val[31:24] == 8'h18, "AXI version register returns project word");
         axi_write(6'h00, 32'h0000_0080, 4'hF);
         wait_clks(3);
 
@@ -211,7 +211,7 @@ module tb_axi_d_flipflop;
         axi_read(6'h24, rd_val);
         check_cond(rd_val !== 32'hxxxx_xxxx, "AXI event log head timestamp readable after pop");
 
-        $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt + fail_cnt, pass_cnt + fail_cnt, fail_cnt);
+        $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) begin
             $fatal(1, "AXI simulation failed with %0d errors", fail_cnt);
         end
