@@ -104,4 +104,14 @@ do
     AFTER_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
     [[ "$BEFORE_HASH" == "$AFTER_HASH" ]] || { echo "FAIL: VERSION wurde trotz Fehler verändert" >&2; exit 1; }
 done
+
+# Negativtest: Umgebungsvariable HW_PATCH=5 darf fehlendes HW_PATCH in VERSION nicht überdecken
+printf '%s\n' 'HW_PROJ=18' 'HW_MAJOR=1' 'SW_MAJOR=1' 'SW_MINOR=0' 'SW_PATCH=0' > "$TMP_PROJ/VERSION"
+BEFORE_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
+if HW_PATCH=5 "$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" hw patch >/dev/null 2>&1; then
+    echo "FAIL: HW_PATCH=5 in Umgebung hätte bei fehlendem HW_PATCH abbrechen müssen" >&2
+    exit 1
+fi
+AFTER_HASH="$(sha256sum "$TMP_PROJ/VERSION" | awk '{print $1}')"
+[[ "$BEFORE_HASH" == "$AFTER_HASH" ]] || { echo "FAIL: VERSION wurde trotz Fehler verändert" >&2; exit 1; }
 echo "COMMON BUMP_VERSION & NEGATIVE TESTS: OK"
