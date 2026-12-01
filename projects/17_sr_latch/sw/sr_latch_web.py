@@ -12,6 +12,20 @@ from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+_CPY = Path(__file__).resolve().parents[2] / "common" / "py"
+if not _CPY.is_dir():
+    _CPY = Path(__file__).resolve().parent / "common_py"
+if _CPY.is_dir() and str(_CPY) not in sys.path:
+    sys.path.insert(0, str(_CPY))
+
+from fpga_common import EventPoller, decode_usr_access_ts
+from web_base import (
+    ReusableThreadingHTTPServer,
+    build_status_payload,
+    load_version_info as _base_load_version_info,
+    make_handler as _base_make_handler,
+)
+
 AXI_BASE = 0x43C00000
 AXI_SIZE = 0x10000
 
@@ -123,9 +137,9 @@ class SrLatchHw:
                 mmap.PROT_READ | mmap.PROT_WRITE,
                 offset=base_addr,
             )
+        self._poller = EventPoller(self.drain_hw_fifo, tag="sr_latch_web", log_interval_s=10.0)
         if start_poller:
-            self._poller = threading.Thread(target=self._poll_loop, daemon=True)
-            self._poller.start()
+            self._poller.start(interval_s=0.025)
 
     def _rd32(self, offset: int) -> int:
         if self.mock:
@@ -139,34 +153,19 @@ class SrLatchHw:
         self._mem[offset : offset + 4] = struct.pack("<I", val & 0xFFFFFFFF)
 
     def close(self) -> None:
-        self._stop_evt.set()
-        if self._poller and self._poller.is_alive():
-            self._poller.join(timeout=0.5)
+        self._poller.stop()
         if self._mem is not None:
             self._mem.close(); self._mem = None
         if self._fd is not None:
             os.close(self._fd); self._fd = None
 
-    def _unwrap_ticks(self, ts32: int, now32: int) -> int:
-        ts32 &= 0xFFFFFFFF; now32 &= 0xFFFFFFFF
-        if self._ts_last is None:
-            self._ts_base = ts32; self._ts_last = now32
-        else:
-            if now32 < self._ts_last:
-                self._ts_wrap_offset += 1 << 32
-            self._ts_last = now32
-        abs_ts = self._ts_wrap_offset + ts32
-        if ts32 > now32 and (ts32 - now32) > (1 << 31):
-            abs_ts -= 1 << 32
-        return max(0, abs_ts - self._ts_base)
-
     def _push_ring_event(self, ts32: int, data32: int, now32: int) -> None:
-        abs_ticks = self._unwrap_ticks(ts32, now32)
-        dt_ticks = 0 if (self._prev_evt_ticks is None or abs_ticks < self._prev_evt_ticks) else (abs_ticks - self._prev_evt_ticks)
-        self._prev_evt_ticks = abs_ticks
+        ts32 &= 0xFFFFFFFF; data32 &= 0xFFFFFFFF
+        self._poller.note_now(now32)
+        t_us, dt_us = self._poller.unwrap_us(ts32, tick_hz=100_000_000.0)
         op_code = (data32 >> 6) & 0x7
         self._events.append({
-            "id": self._next_evt_id, "t_us": round(abs_ticks * 0.01, 2), "dt_us": round(dt_ticks * 0.01, 2),
+            "id": self._next_evt_id, "t_us": round(t_us, 2), "dt_us": round(dt_us, 2),
             "q": data32 & 1, "q_n": (data32 >> 1) & 1, "invalid": (data32 >> 3) & 1, "race": (data32 >> 4) & 1,
             "op": OP_NAMES.get(op_code, "HOLD"), "mode": (data32 >> 9) & 3,
             "s": (data32 >> 12) & 1, "r": (data32 >> 13) & 1, "en": (data32 >> 14) & 1,
@@ -195,6 +194,7 @@ class SrLatchHw:
                 if self._m_bounce_rem > 0:
                     self._mock_step()
                 now32 = int((time.monotonic() - self._m_t0) * 100_000_000) & 0xFFFFFFFF
+                self._poller.note_now(now32)
                 self._evt_overflow, self._evt_dropped = self._m_overflow, self._m_dropped
                 n = len(self._m_fifo)
                 while self._m_fifo:
@@ -206,32 +206,18 @@ class SrLatchHw:
             st = self._rd32(REG_EVT_STATUS); cnt = st & 0x7F
             self._evt_overflow = (st >> 15) & 1; self._evt_dropped = (st >> 16) & 0xFFFF
             now32 = self._rd32(REG_TIME_NOW)
+            self._poller.note_now(now32)
             for _ in range(cnt):
                 ts32 = self._rd32(REG_EVT_TS); d32 = self._rd32(REG_EVT_DATA)
                 self._wr32(REG_EVT_CTRL, 0x1)
                 self._push_ring_event(ts32, d32, now32)
             return cnt
 
-    def _poll_loop(self) -> None:
-        last_err, last_log = "", 0.0
-        while not self._stop_evt.is_set():
-            try:
-                self.drain_hw_fifo()
-                last_err = ""
-            except Exception as exc:
-                msg = f"{type(exc).__name__}: {exc}"
-                now = time.monotonic()
-                if msg != last_err or (now - last_log) >= 10.0:
-                    print(f"[sr_latch_web] _poll_loop error: {msg}", file=sys.stderr, flush=True)
-                    last_err, last_log = msg, now
-            self._stop_evt.wait(0.025)
-
     def read_events(self, since_id: int = 0, limit: int = 500) -> dict:
         self.drain_hw_fifo()
         with self._lock:
             items = [e for e in self._events if e["id"] > since_id][-max(1, min(2000, int(limit))):]
             return {"events": items, "overflow": self._evt_overflow, "dropped": self._evt_dropped}
-
     def _mock_step(self) -> None:
         mode = self._m_ctrl & 0x3
         policy = (self._m_ctrl >> 2) & 0x3
@@ -405,37 +391,23 @@ class SrLatchHw:
                 r_in = (self._m_inputs >> 1) & 0x1
                 en_in = (self._m_inputs >> 2) & 0x1
                 b_tgt = (self._m_inputs >> 3) & 0x1
-                return {
-                    "version": self.ver_info["hw_version_expected"] or "0x00000000",
-                    "hw_version_expected": self.ver_info["hw_version_expected"],
-                    "sw_version": self.ver_info["sw_version"],
-                    "build_ts_raw": "0xF5B4C8B8",
-                    "build_ts": decode_usr_access_ts(0xF5B4C8B8),
-                    "mode": mode,
-                    "mode_name": MODE_NAMES.get(mode, "NOR"),
-                    "race_policy": policy,
-                    "race_policy_name": POLICY_NAMES.get(policy, "Q0"),
-                    "s": s_in,
-                    "r": r_in,
-                    "en": en_in,
-                    "bounce_target": b_tgt,
+                ver_int = int(self.ver_info["hw_version_expected"] or "0", 16)
+                extra = {
+                    "mode": mode, "mode_name": MODE_NAMES.get(mode, "NOR"),
+                    "race_policy": policy, "race_policy_name": POLICY_NAMES.get(policy, "Q0"),
+                    "s": s_in, "r": r_in, "en": en_in, "bounce_target": b_tgt,
                     "bounce_active": 1 if self._m_bounce_rem > 0 else 0,
-                    "s_eff": s_in,
-                    "r_eff": r_in,
-                    "en_eff": en_in if mode in (2, 3) else 1, "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
-                    "q": self._m_q,
-                    "q_n": self._m_qn,
-                    "q_prev": self._m_q_prev,
-                    "invalid": self._m_invalid,
-                    "race_flag": self._m_race,
-                    "changed": self._m_changed,
-                    "last_op": self._m_op,
+                    "s_eff": s_in, "r_eff": r_in,
+                    "en_eff": en_in if mode in (2, 3) else 1,
+                    "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
+                    "q": self._m_q, "q_n": self._m_qn, "q_prev": self._m_q_prev,
+                    "invalid": self._m_invalid, "race_flag": self._m_race,
+                    "changed": self._m_changed, "last_op": self._m_op,
                     "last_op_name": OP_NAMES.get(self._m_op, "HOLD"),
-                    "event_seq": self._m_seq,
-                    "change_cnt": self._m_chg_cnt,
-                    "invalid_cnt": self._m_inv_cnt,
-                    "race_cnt": self._m_race_cnt,
+                    "event_seq": self._m_seq, "change_cnt": self._m_chg_cnt,
+                    "invalid_cnt": self._m_inv_cnt, "race_cnt": self._m_race_cnt,
                 }
+                return build_status_payload(self.ver_info, ver_int, 0xF5B4C8B8, extra)
 
             ctrl = self._rd32(REG_CTRL)
             inputs = self._rd32(REG_INPUTS)
@@ -445,118 +417,41 @@ class SrLatchHw:
             race_cnt = self._rd32(REG_RACE_CNT)
             ver = self._rd32(REG_VERSION)
             ts_raw = self._rd32(REG_BUILD_TS)
-
             mode = ctrl & 0x3
             policy = (ctrl >> 2) & 0x3
             op_code = (status >> 6) & 0x7
 
-            return {
-                "version": f"0x{ver:08X}",
-                "hw_version_expected": self.ver_info["hw_version_expected"],
-                "sw_version": self.ver_info["sw_version"],
-                "build_ts_raw": f"0x{ts_raw:08X}",
-                "build_ts": decode_usr_access_ts(ts_raw),
-                "mode": mode,
-                "mode_name": MODE_NAMES.get(mode, "NOR"),
-                "race_policy": policy,
-                "race_policy_name": POLICY_NAMES.get(policy, "Q0"),
-                "s": inputs & 0x1,
-                "r": (inputs >> 1) & 0x1,
-                "en": (inputs >> 2) & 0x1,
-                "bounce_target": (inputs >> 3) & 0x1,
-                "bounce_active": (status >> 11) & 0x1,
-                "s_eff": (status >> 12) & 0x1,
-                "r_eff": (status >> 13) & 0x1,
-                "en_eff": (status >> 14) & 0x1,
-                "q": status & 0x1,
-                "q_n": (status >> 1) & 0x1,
-                "q_prev": (status >> 2) & 0x1,
-                "invalid": (status >> 3) & 0x1,
-                "race_flag": (status >> 4) & 0x1,
-                "changed": (status >> 5) & 0x1,
-                "last_op": op_code,
+            extra = {
+                "mode": mode, "mode_name": MODE_NAMES.get(mode, "NOR"),
+                "race_policy": policy, "race_policy_name": POLICY_NAMES.get(policy, "Q0"),
+                "s": inputs & 0x1, "r": (inputs >> 1) & 0x1,
+                "en": (inputs >> 2) & 0x1, "bounce_target": (inputs >> 3) & 0x1,
+                "bounce_active": (status >> 11) & 0x1, "s_eff": (status >> 12) & 0x1,
+                "r_eff": (status >> 13) & 0x1, "en_eff": (status >> 14) & 0x1,
+                "q": status & 0x1, "q_n": (status >> 1) & 0x1, "q_prev": (status >> 2) & 0x1,
+                "invalid": (status >> 3) & 0x1, "race_flag": (status >> 4) & 0x1,
+                "changed": (status >> 5) & 0x1, "last_op": op_code,
                 "last_op_name": OP_NAMES.get(op_code, "HOLD"),
                 "event_seq": (status >> 16) & 0xFFFF,
-                "change_cnt": chg_cnt,
-                "invalid_cnt": inv_cnt,
-                "race_cnt": race_cnt, "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
+                "change_cnt": chg_cnt, "invalid_cnt": inv_cnt, "race_cnt": race_cnt,
+                "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
             }
-
+            return build_status_payload(self.ver_info, ver, ts_raw, extra)
 
 def make_handler(hw: SrLatchHw, ui_dir: Path):
-    content_types = {
-        ".html": "text/html; charset=utf-8",
-        ".css": "text/css; charset=utf-8",
-        ".js": "application/javascript; charset=utf-8",
-        ".svg": "image/svg+xml; charset=utf-8",
-        ".json": "application/json; charset=utf-8",
+    base = Path(__file__).resolve().parent
+    ver_file = base / "VERSION" if (base / "VERSION").is_file() else base.parent / "VERSION"
+    post_handlers = {
+        "/api/ctrl": lambda payload: (hw.write_ctrl(payload), hw.read_state())[1],
+        "/api/inputs": lambda payload: (hw.write_inputs(payload), hw.read_state())[1],
     }
-
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            pass
-
-        def _send_json(self, code: int, obj: dict) -> None:
-            body = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_GET(self):
-            parsed = urlparse(self.path)
-            clean_path = parsed.path
-            if clean_path == "/api/status":
-                self._send_json(200, hw.read_state())
-                return
-            if clean_path == "/api/events":
-                qs = parse_qs(parsed.query)
-                self._send_json(200, hw.read_events(int(qs.get("since", ["0"])[0]), int(qs.get("limit", ["500"])[0])))
-                return
-
-            rel = "index.html" if clean_path == "/" else clean_path.lstrip("/")
-            target = (ui_dir / rel).resolve()
-            if not str(target).startswith(str(ui_dir.resolve())) or not target.is_file():
-                self.send_error(404, "Not found")
-                return
-
-            ctype = content_types.get(target.suffix.lower(), "application/octet-stream")
-            if target.name == "index.html":
-                mtimes = [int(f.stat().st_mtime) for f in ui_dir.glob("*") if f.is_file()]
-                asset_ver = f"{hw.ver_info['sw_version']}-{max(mtimes) if mtimes else 0}"
-                data = target.read_text(encoding="utf-8").replace("__ASSET_VER__", asset_ver).encode("utf-8")
-            else:
-                data = target.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def do_POST(self):
-            clean_path = self.path.split("?", 1)[0]
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length) if length > 0 else b"{}"
-            try:
-                payload = json.loads(raw.decode("utf-8")) if raw else {}
-            except json.JSONDecodeError:
-                self._send_json(400, {"error": "Invalid JSON"})
-                return
-
-            if clean_path == "/api/ctrl":
-                hw.write_ctrl(payload)
-                self._send_json(200, hw.read_state())
-            elif clean_path == "/api/inputs":
-                hw.write_inputs(payload)
-                self._send_json(200, hw.read_state())
-            else:
-                self._send_json(404, {"error": "Unknown endpoint"})
-
-    return Handler
-
+    return _base_make_handler(
+        web_dir=Path(ui_dir),
+        version_path=ver_file,
+        status_fn=hw.read_state,
+        events_fn=hw.read_events,
+        post_handlers=post_handlers,
+    )
 
 def main():
     parser = argparse.ArgumentParser(description="17_sr_latch AXI4-Lite Web Server")
@@ -569,7 +464,7 @@ def main():
 
     ver_info = load_version_info(Path(__file__).resolve().parent)
     hw = SrLatchHw(base_addr=args.base, mock=args.mock, ver_info=ver_info)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(hw, Path(args.ui_dir)))
+    server = ReusableThreadingHTTPServer((args.host, args.port), make_handler(hw, Path(args.ui_dir)))
     print(f"17_sr_latch web listening on http://{args.host}:{args.port} (base=0x{args.base:08X}, mock={args.mock})", flush=True)
     try:
         server.serve_forever()

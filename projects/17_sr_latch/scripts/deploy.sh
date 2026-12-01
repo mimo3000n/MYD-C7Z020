@@ -25,7 +25,7 @@ TARGET="root@192.168.50.2"
 REMOTE_DIR="/root/17_sr_latch"
 
 echo ">>> Bereite Zielverzeichnis ${REMOTE_DIR} auf ${TARGET} vor ..."
-ssh -n "$TARGET" "mkdir -p ${REMOTE_DIR}/web_ui"
+ssh -n "$TARGET" "mkdir -p ${REMOTE_DIR}/web_ui ${REMOTE_DIR}/common_py"
 
 if [[ $NO_FPGA -eq 0 ]]; then
     if [[ ! -f build/sr_latch.bit.bin ]]; then
@@ -43,6 +43,7 @@ fi
 
 echo ">>> Kopiere Web-Backend & UI ..."
 scp VERSION "${TARGET}:${REMOTE_DIR}/VERSION"
+scp ../common/py/fpga_common.py ../common/py/web_base.py "${TARGET}:${REMOTE_DIR}/common_py/"
 scp sw/sr_latch_web.py "${TARGET}:${REMOTE_DIR}/sr_latch_web.py"
 scp sw/web_ui/index.html sw/web_ui/style.css sw/web_ui/app.js "${TARGET}:${REMOTE_DIR}/web_ui/"
 
