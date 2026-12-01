@@ -240,7 +240,7 @@
 
       <div class="kpi-grid">
         <div class="kpi"><span class="k">Ausgang Q / /Q</span><span id="st-q" class="v">0 / 1</span></div>
-        <div class="kpi"><span class="k">Master / Slave</span><span id="st-ms" class="v cyan">0 / 0</span></div>
+        <div class="kpi"><span id="st-ms-k" class="k">Master / Slave</span><span id="st-ms" class="v cyan">0 / 0</span></div>
         <div class="kpi"><span class="k">Setup/Hold Viol.</span><span id="st-viol" class="v amber">0</span></div>
         <div class="kpi"><span class="k">2-FF CDC Events</span><span id="st-cdc" class="v cyan">0</span></div>
         <div class="kpi"><span class="k">Q-Wechsel</span><span id="st-chg" class="v">0</span></div>
@@ -355,8 +355,17 @@
       $("svg-rst-val").textContent = st.rst_in ? "1" : "0";
       $("svg-ce-val").textContent = st.ce_en ? "1" : "0";
       $("svg-core-title").textContent = m === 3 ? (st.async_rst_sel ? "XILINX FDCE (ASYNC RST)" : "XILINX FDRE (SYNC RST)") : info.core;
-      $("svg-m-title").textContent = m === 1 ? "MASTER" : (m === 0 ? "LATCH" : "INPUT FF");
-      $("svg-s-title").textContent = m === 1 ? "SLAVE" : "STAGE Q";
+      // Kasten links/rechts je Modus: [Titel, Unterzeile, Titel, Unterzeile]
+      const DIN = ["D-EINGANG", "nach 2-FF-Sync"];
+      const LBL = m === 0 ? [...DIN, "LATCH Q", "EN=1 transp."]
+                : m === 1 ? ["MASTER", "CLK=0 transp.", "SLAVE", "Flanke / Q"]
+                : m === 2 ? [...DIN, "FDRE Q", "Flanke & CE"]
+                : st.async_rst_sel ? [...DIN, "FDCE Q", "CLR sofort"]
+                : [...DIN, "FDRE Q", "R an Flanke"];
+      $("svg-m-title").textContent = LBL[0];
+      $("svg-m-sub").textContent = LBL[1];
+      $("svg-s-title").textContent = LBL[2];
+      $("svg-s-sub").textContent = LBL[3];
       $("svg-m-val").textContent = st.master_q ?? 0;
       $("svg-s-val").textContent = st.slave_q ?? 0;
       $("svg-q-big").textContent = st.q ?? 0;
@@ -492,6 +501,7 @@
       $("vis-ho-lbl").textContent = `Hold: ${ho} Zyklen`;
 
       $("st-q").textContent = `${st.q ?? 0} / ${st.q_n ?? 1}`;
+      $("st-ms-k").textContent = Number(st.mode ?? 0) === 1 ? "Master / Slave" : "D-Eingang / Q";
       $("st-ms").textContent = `${st.master_q ?? 0} / ${st.slave_q ?? 0}`;
       $("st-viol").textContent = String(st.viol_cnt ?? 0);
       $("st-cdc").textContent = String(st.cdc_cnt ?? 0);

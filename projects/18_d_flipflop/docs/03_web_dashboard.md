@@ -9,20 +9,20 @@
 
 | Bereich | Inhalt |
 | :--- | :--- |
-| oben links | Live-Schaltbild: Eingänge, 2-FF-Synchronisierer, Setup/Hold-Wächter, Master/Slave bzw. Latch, Q und /Q |
+| oben links | Live-Schaltbild: Eingänge, 2-FF-Synchronisierer, Setup/Hold-Wächter, zwei Kästen (Modus 1: Master und Slave; Modus 0/2/3: D-Eingang und Q), Q und /Q |
 | oben rechts | Modus, Policy, Eingänge (D, CLK, RST, CE, ASYNC RST, Prell-Ziel), Single-Step, Prell-Burst, Fenster setzen, Zähler |
 | unten links | Wahrheitstabelle des aktiven Modus; die passende Zeile ist markiert, ein Klick setzt die Eingänge |
 | unten rechts | Live-Waveform (D, CLK, M, S, Q, VIOL) und Hardware-Event-Log mit Zeitstempeln |
 
 Kopfzeile: `LIVE 100 MHz` bzw. `MOCK MODE`, HW-Version, SW-Version und Build-Zeitstempel aus `USR_ACCESSE2`. Der Screenshot-Test bricht ab, wenn HW- oder SW-Version nicht zu `VERSION` passen.
 
-## Screenshots (live, HW `0x18010001`, SW `v0.2.2`)
+## Screenshots (live, HW `0x18010001`, SW `v0.2.3`)
 
 ### 01 — D-Latch, EN=0
 
 ![D-Latch, EN=0](images/01_18_d_flipflop.png)
 
-D=1, EN=0: Der Latch-Kasten zeigt den Wert an seinem Eingang (1), Q bleibt 0. Das Latch hält, solange EN=0 ist. Die Wahrheitstabelle markiert „Speichern (Hold)“.
+D=1, EN=0: Links steht der D-Eingang nach dem Synchronisierer (1), rechts der Latch-Ausgang Q (0). Das Latch hält, solange EN=0 ist. Die Wahrheitstabelle markiert „Speichern (Hold)“.
 
 ### 02 — Master-Slave, Ruhezustand
 

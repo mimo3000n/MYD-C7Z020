@@ -4,7 +4,7 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard, Modus 1 Master-Slave](docs/images/02_18_d_flipflop.png)
 
-## Verifizierte Kennzahlen (`HW 0x18010001` / `SW v0.2.2`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x18010001` / `SW v0.2.3`, Vivado 2026.2)
 
 Build `2026-12-01 18:31:37` (`USR_ACCESSE2` = `0x0E3527E5`).
 
