@@ -83,7 +83,7 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
         freeze_and_save(
             page,
             "03_18_d_flipflop.png",
-            _make_validator("Setup/Hold window & D toggle"),
+            _make_validator("Setup/Hold window set, D toggle without edge (no violation)"),
             min_history=0,
             shot_id="03",
         )

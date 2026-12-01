@@ -75,7 +75,7 @@ class DFlipFlopBackend:
         self._mock_change_cnt = 0
         self._mock_seq = 0
         self._mock_ticks = 10_000_000
-        self._mock_version = 0x18000001
+        self._mock_version = int(load_version_info(HERE)["hw_version_expected_int"])  # folgt VERSION
         self._mock_build_ts = 0x0E34C826
 
         if not self.mock:

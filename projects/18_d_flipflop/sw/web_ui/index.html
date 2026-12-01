@@ -152,7 +152,7 @@
           <rect id="box-master" x="344" y="64" width="96" height="106" rx="7" fill="#13253a" stroke="#38bdf8" stroke-width="1.5"/>
           <text id="svg-m-title" x="392" y="84" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="Consolas">MASTER</text>
           <text id="svg-m-val" x="392" y="124" text-anchor="middle" fill="#e2e8f0" font-size="22" font-weight="700" font-family="Consolas">0</text>
-          <text id="svg-m-sub" x="392" y="156" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">CLK=0 transp. (Mode 1)</text>
+          <text id="svg-m-sub" x="392" y="156" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">CLK=0 transp.</text>
 
           <path id="w-ms" d="M440 116 H468" fill="none" stroke="#475569" stroke-width="2.5"/>
 
@@ -323,7 +323,7 @@
         desc: "Modus 2 (FDRE): Natives 7-Series D-Flipflop mit synchronem Reset (RST) und Clock-Enable (CE) an steigender Flanke.",
         cols: ["RST", "CE", "D", "Q_next", "Verhalten"],
         rows: [
-          { rst:1, ce:1, d:0, q:"0", txt:"Synchroner Reset bei Takt", match:s=>s.rst_in===1 },
+          { rst:1, ce:"x", d:"x", q:"0", txt:"Sync. Reset an der Flanke (R vor CE)", match:s=>s.rst_in===1 },
           { rst:0, ce:0, d:0, q:"Q_alt", txt:"CE=0: Ausgang eingefroren", match:s=>s.rst_in===0 && s.ce_en===0 },
           { rst:0, ce:1, d:0, q:"0", txt:"CE=1: Übernahme D=0 bei Flanke", match:s=>s.rst_in===0 && s.ce_en===1 && s.d_in===0 },
           { rst:0, ce:1, d:1, q:"1", txt:"CE=1: Übernahme D=1 bei Flanke", match:s=>s.rst_in===0 && s.ce_en===1 && s.d_in===1 }
@@ -334,8 +334,8 @@
         rows: [
           { ar:1, rst:1, d:0, q:"0 (sofort)", txt:"FDCE: Asynchroner Clear", match:s=>s.async_rst_sel===1 && s.rst_in===1 },
           { ar:0, rst:1, d:0, q:"0 (bei CLK)", txt:"FDRE: Synchroner Reset", match:s=>s.async_rst_sel===0 && s.rst_in===1 },
-          { ar:0, rst:0, d:0, q:"0", txt:"Normalbetrieb D=0", match:s=>s.rst_in===0 && s.d_in===0 },
-          { ar:0, rst:0, d:1, q:"1", txt:"Normalbetrieb D=1", match:s=>s.rst_in===0 && s.d_in===1 }
+          { ar:"x", rst:0, d:0, q:"0", txt:"CE=1, Flanke: Q=D=0", match:s=>s.rst_in===0 && s.ce_en===1 && s.d_in===0 },
+          { ar:"x", rst:0, d:1, q:"1", txt:"CE=1, Flanke: Q=D=1", match:s=>s.rst_in===0 && s.ce_en===1 && s.d_in===1 }
         ] }
     ];
 
@@ -395,12 +395,15 @@
         tr.className = "tt-row" + (r.match(st) ? " active" : "");
         const cells = m === 2 ? [r.rst, r.ce, r.d, r.q, r.txt]
                     : m === 3 ? [r.ar, r.rst, r.d, r.q, r.txt]
-                    : [r.rst, r.en, r.d, r.q, r.txt];
+                    : [r.en, r.d, r.q, r.txt];
         tr.innerHTML = cells.map(v => `<td>${v}</td>`).join("");
         tr.addEventListener("click", async () => {
-          if (m === 2) await postJson("/api/ctrl", { ce_en: r.ce });
-          if (m === 3) await postJson("/api/ctrl", { async_rst_sel: r.ar });
-          await postJson("/api/inputs", { d_in: r.d, en_in: r.en ?? state.st.en_in ?? 0, rst_in: r.rst });
+          // nur 0/1 senden, "x" und fehlende Felder bleiben unveraendert
+          const pick = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v === 0 || v === 1));
+          const ctl = pick(m === 2 ? { ce_en: r.ce } : m === 3 ? { async_rst_sel: r.ar } : {});
+          if (Object.keys(ctl).length) await postJson("/api/ctrl", ctl);
+          const inp = pick({ d_in: r.d, en_in: r.en, rst_in: r.rst });
+          if (Object.keys(inp).length) await postJson("/api/inputs", inp);
         });
         tb.appendChild(tr);
       });
