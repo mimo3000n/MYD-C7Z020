@@ -70,6 +70,54 @@ done
 [[ -n "$PROJ_DIR" && -d "$PROJ_DIR" ]] || { echo "FEHLER: PROJ_DIR fehlt oder ist kein Verzeichnis" >&2; exit 1; }
 [[ -n "$HOOK_PY" && -f "$HOOK_PY" ]]   || { echo "FEHLER: HOOK_PY fehlt oder ist keine Datei" >&2; exit 1; }
 
+PYTHONPATH="$COMMON_DIR/py" python3 - "$PROJ_DIR" "$HOOK_PY" "$MODE" "$CUSTOM_URL" "$ONLY" <<'PRE_PY'
+import importlib.util
+import socket
+import sys
+import urllib.parse
+from pathlib import Path
+from web_base import load_version_info
+
+proj_dir = Path(sys.argv[1]).resolve()
+hook_py = Path(sys.argv[2]).resolve()
+mode_arg, custom_url_s, only_arg = sys.argv[3:6]
+
+load_version_info(proj_dir / "VERSION")
+
+spec = importlib.util.spec_from_file_location("proj_screenshot_hook_pre", str(hook_py))
+hook = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(hook)
+
+assert callable(getattr(hook, "run_shots", None)), "Hook muss callable run_shots(page, ctx) bereitstellen"
+read_ui_js = getattr(hook, "READ_UI_JS", None)
+assert isinstance(read_ui_js, str) and read_ui_js.strip(), "Hook muss nicht-leeres READ_UI_JS bereitstellen"
+
+hook_shot_ids = getattr(hook, "SHOT_IDS", None)
+if hook_shot_ids is not None:
+    known_ids = {str(x).strip() for x in hook_shot_ids}
+    only_tokens = {t.strip() for t in only_arg.split(",") if t.strip()}
+    if only_tokens and "all" not in only_tokens:
+        unknown = sorted(only_tokens - known_ids)
+        assert not unknown, f"Unbekannte --only ID(s): {', '.join(unknown)}"
+
+if mode_arg == "--mock":
+    if custom_url_s:
+        base_url = custom_url_s.rstrip("/")
+    else:
+        base_url = str(getattr(hook, "MOCK_URL", "http://127.0.0.1:18080")).rstrip("/")
+    parsed = urllib.parse.urlparse(base_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 18080
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+        except OSError as exc:
+            raise AssertionError(f"Port {host}:{port} ist bereits belegt ({exc})") from exc
+PRE_PY
+
 PW_VENV="${PW_VENV:-$HOME/.venvs/playwright}"
 if [[ ! -x "$PW_VENV/bin/python" ]] || ! "$PW_VENV/bin/python" -c "import playwright" >/dev/null 2>&1; then
     echo "Richte Playwright-venv unter $PW_VENV ein ..."
@@ -139,6 +187,7 @@ if not only_all and known_shot_ids:
     assert not unknown_ids, f"Unbekannte --only ID(s): {', '.join(unknown_ids)} (erlaubt: {', '.join(sorted(known_shot_ids))})"
 
 produced_shots: set[str] = set()
+produced_files: set[str] = set()
 
 
 def want_shot(shot_id: str) -> bool:
@@ -343,6 +392,7 @@ def freeze_and_save(page, filename: str, validator, min_history: int | None = No
         assert len(data) > 50_000, f"{filename}: PNG too small ({len(data)} B)"
         tmp.chmod(0o644)
         tmp.replace(out)
+        produced_files.add(filename)
         if shot_id is not None:
             produced_shots.add(str(shot_id).strip())
         ts_now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -356,6 +406,8 @@ def freeze_and_save(page, filename: str, validator, min_history: int | None = No
         tmp.unlink(missing_ok=True)
 
 
+run_err: BaseException | None = None
+ctx: dict | None = None
 try:
     wait_for_server()
     st_init = api_get("/api/status")
@@ -383,18 +435,22 @@ try:
             browser.close()
 
     if not only_all and known_shot_ids:
-        missing_produced = [s for s in sorted(known_shot_ids) if want_shot(s) and not any(fn.startswith(f"{s}_") or fn in produced_shots for fn in records)]
+        missing_produced = [
+            s for s in sorted(known_shot_ids)
+            if want_shot(s) and (s not in produced_shots) and not any(fn.startswith(f"{s}_") for fn in produced_files)
+        ]
         for s_id in missing_produced:
             print(f"Warnung: --only enthielt '{s_id}', es wurde aber kein Screenshot erzeugt.", file=sys.stderr)
 finally:
-    if is_live and callable(getattr(hook, "teardown", None)):
+    if is_live and ctx is not None and callable(getattr(hook, "teardown", None)):
         try:
             hook.teardown(ctx)
         except Exception as exc:
             print(f"Hinweis: Hook-teardown fehlgeschlagen: {exc}", file=sys.stderr)
     try:
-        write_readme(records)
-        print("OK: docs/images/README.md aktualisiert")
+        if records or readme_path.exists():
+            write_readme(records)
+            print("OK: docs/images/README.md aktualisiert")
     finally:
         cleanup_mock()
 PY

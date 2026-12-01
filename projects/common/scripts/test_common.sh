@@ -327,7 +327,8 @@ with tempfile.TemporaryDirectory() as td:
             f"MOCK_URL = 'http://127.0.0.1:{busy_port}'\nREAD_UI_JS = '() => ({{}})'\ndef run_shots(page, ctx): pass\n",
             encoding="utf-8",
         )
-        res = subprocess.run([ms_script, str(pdir), str(hook), "--mock"], capture_output=True, text=True, timeout=10)
+        env = dict(**__import__("os").environ, PW_VENV="/proc/no_venv")
+        res = subprocess.run([ms_script, str(pdir), str(hook), "--mock"], env=env, capture_output=True, text=True, timeout=10)
         assert res.returncode != 0, "Expected non-zero exit when mock port is already in use"
         combined = res.stdout + res.stderr
         assert str(busy_port) in combined and "belegt" in combined.lower(), combined
