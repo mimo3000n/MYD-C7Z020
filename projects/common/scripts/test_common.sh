@@ -21,10 +21,12 @@ fi
 
 PYTHONPATH="$COMMON_DIR/py" python3 - <<'PY'
 from fpga_common import EventPoller, decode_usr_access_ts
+from web_base import load_version_info
+import tempfile
+from pathlib import Path
 
 assert decode_usr_access_ts(0) == "n/a"
 assert decode_usr_access_ts(0xFFFFFFFF) == "n/a"
-# 30.11.2026 17:42:40 -> tag=30 (0x1E), mon=11 (0xB), yr=26 (0x1A), hr=17 (0x11), min=42 (0x2A), sec=40 (0x28)
 raw = (30 << 27) | (11 << 23) | (26 << 17) | (17 << 12) | (42 << 6) | 40
 assert decode_usr_access_ts(raw) == "2026-11-30 17:42:40"
 
@@ -32,6 +34,32 @@ poller = EventPoller(lambda: 0, tag="test")
 t0, dt0 = poller.unwrap_us(0xFFFFFF00, tick_hz=100_000_000.0)
 t1, dt1 = poller.unwrap_us(0x000000FF, tick_hz=100_000_000.0)
 assert dt0 == 0.0
-assert t1 > t0 and abs(dt1 - 5.11) < 1e-6, f"Unexpected wrap: t0={t0}, t1={t1}, dt1={dt1}"
-print("COMMON TIMESTAMP & WRAP TEST: OK")
+assert t1 > t0 and abs(dt1 - 5.11) < 1e-6
+
+with tempfile.TemporaryDirectory() as td:
+    vf = Path(td) / "VERSION"
+    vf.write_text("HW_PROJ=17\nHW_MAJOR=2\nHW_PATCH=08\nSW_MAJOR=1\nSW_MINOR=1\nSW_PATCH=3\n", encoding="utf-8")
+    info = load_version_info(vf)
+    assert info["hw_version_expected"] == "0x17020008", info
+print("COMMON TIMESTAMP, WRAP & VERSION TEST: OK")
 PY
+
+TMP_PROJ="$(mktemp -d)"
+trap 'rm -rf "$TMP_PROJ"' EXIT
+cat <<VER > "$TMP_PROJ/VERSION"
+HW_PROJ=17
+HW_MAJOR=2
+HW_PATCH=0
+SW_MAJOR=1
+SW_MINOR=1
+SW_PATCH=3
+VER
+
+"$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" sw patch >/dev/null
+CNT_NO_PFX=$(grep -c "PROJ_HW_VERSION" "$TMP_PROJ/rtl/version.vh")
+[[ "$CNT_NO_PFX" -eq 1 ]] || { echo "FAIL: PROJ_HW_VERSION count=$CNT_NO_PFX" >&2; exit 1; }
+
+HW_MACRO_PREFIX="SR_LATCH" "$COMMON_DIR/scripts/bump_version.sh" "$TMP_PROJ" hw patch >/dev/null
+grep -q "define SR_LATCH_HW_VERSION 32'h1702_0001" "$TMP_PROJ/rtl/version.vh"
+grep -q "define PROJ_HW_VERSION 32'h1702_0001" "$TMP_PROJ/rtl/version.vh"
+echo "COMMON BUMP_VERSION MACRO TEST: OK"
