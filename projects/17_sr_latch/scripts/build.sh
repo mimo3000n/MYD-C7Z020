@@ -10,7 +10,7 @@ root, mode = pathlib.Path(sys.argv[1]), sys.argv[2]
 ver = dict(l.split("=", 1) for l in (root / "VERSION").read_text().splitlines() if "=" in l)
 hw = (int(ver["HW_PROJ"]), int(ver["HW_MAJOR"]), int(ver["HW_PATCH"]))
 h = hashlib.sha256()
-for f in sorted(glob.glob(str(root / "rtl/*.v"))):
+for f in sorted(glob.glob(str(root / "rtl/*.v"))) + [str(root.parent / "common/rtl/evt_log.v")]:
     pf = pathlib.Path(f); h.update(pf.name.encode()); h.update(pf.read_bytes())
 sha, sf = h.hexdigest(), root / ".rtl_sha256"
 if mode == "write" or not sf.exists():
@@ -44,7 +44,8 @@ mkdir -p build
 if [[ $SW_ONLY -eq 0 ]]; then
     echo ">>> Synchronisiere RTL & Vivado-Skripte nach ${WIN_BUILD_WSL} ..."
     mkdir -p "${WIN_BUILD_WSL}/rtl" "${WIN_BUILD_WSL}/vivado" "${WIN_BUILD_WSL}/out"
-    cp -f rtl/*.v rtl/*.vh "${WIN_BUILD_WSL}/rtl/"
+    rm -f "${WIN_BUILD_WSL}/rtl/"*.v "${WIN_BUILD_WSL}/rtl/"*.vh
+    cp -f rtl/*.v rtl/*.vh ../common/rtl/evt_log.v "${WIN_BUILD_WSL}/rtl/"
     cp -f vivado/build.tcl vivado/myir_ps7_preset.tcl vivado/constraints.xdc vivado/sr_latch.bif "${WIN_BUILD_WSL}/vivado/"
 
     echo ">>> Starte Vivado 2026.2 Batch-Build via cmd.exe ..."

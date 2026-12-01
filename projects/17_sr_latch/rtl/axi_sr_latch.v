@@ -120,6 +120,8 @@ module axi_sr_latch #(
     );
 
 
+    wire        evt_wr_en;
+    wire [31:0] evt_wr_data;
     wire [6:0]  evt_count;
     wire        evt_overflow;
     wire [15:0] evt_dropped;
@@ -129,12 +131,20 @@ module axi_sr_latch #(
     reg         evt_pop_p;
     reg         evt_clr_p;
 
-    evt_log u_evt_log (
+    evt_detect u_evt_detect (
         .clk(S_AXI_ACLK), .rst_n(S_AXI_ARESETN),
         .status_15(status_word[14:0]), .event_seq(status_word[31:16]),
-        .evt_pop(evt_pop_p), .evt_clear(evt_clr_p),
-        .evt_count(evt_count), .evt_overflow(evt_overflow), .evt_dropped(evt_dropped),
-        .evt_ts(evt_ts), .evt_data(evt_data), .time_now(time_now)
+        .wr_en(evt_wr_en), .wr_data(evt_wr_data)
+    );
+
+    evt_log #(
+        .TS_W(32), .DATA_W(32), .DEPTH(64), .DROP_W(16), .ASYNC_RST(0)
+    ) u_evt_log (
+        .clk(S_AXI_ACLK), .rst_n(S_AXI_ARESETN),
+        .wr_en(evt_wr_en), .wr_data(evt_wr_data),
+        .pop_en(evt_pop_p), .clr_log(evt_clr_p),
+        .time_now(time_now), .head_ts(evt_ts), .head_data(evt_data),
+        .count(evt_count), .overflow(evt_overflow), .dropped_cnt(evt_dropped)
     );
     wire slv_reg_wren = axi_wready && S_AXI_WVALID && axi_awready && S_AXI_AWVALID;
     wire slv_reg_rden = axi_arready && S_AXI_ARVALID && ~axi_rvalid;

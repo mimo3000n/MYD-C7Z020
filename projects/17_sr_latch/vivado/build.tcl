@@ -9,6 +9,7 @@ create_project -force $proj_name $build_dir -part $part_name
 add_files -norecurse [list \
     "${build_dir}/rtl/version.vh" \
     "${build_dir}/rtl/sr_latch_core.v" \
+    "${build_dir}/rtl/evt_detect.v" \
     "${build_dir}/rtl/evt_log.v" \
     "${build_dir}/rtl/axi_sr_latch.v" \
 ]
