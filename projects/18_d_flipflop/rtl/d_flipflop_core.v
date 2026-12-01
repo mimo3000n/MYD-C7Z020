@@ -1,5 +1,5 @@
 `timescale 1ns / 1ps
-// d_flipflop_core.v - HW 0x1801_0001
+// d_flipflop_core.v - HW 0x1802_0000
 // Alles synchron zu clk (100 MHz). Der logische Takt CLK (en_in) wirkt nur
 // ueber clk_edge (steigende Flanke oder step_clk) als Enable.
 // Q stammt aus zwei FFs: q_fdre (synchron) und q_fdce (async CLR aus dem
@@ -23,6 +23,9 @@ module d_flipflop_core #(
     input  wire        bounce_target,
     input  wire [3:0]  setup_win,
     input  wire [3:0]  hold_win,
+    input  wire        stim_arm,     // W1P: Stimulus starten
+    input  wire [7:0]  stim_offset,  // t_D - t_Flanke in Takten (signed)
+    input  wire        stim_d,       // D-Zielwert
     output wire        q,
     output wire        q_n,
     output reg         master_q,
@@ -33,7 +36,12 @@ module d_flipflop_core #(
     output reg  [31:0] viol_cnt,
     output reg  [31:0] cdc_cnt,
     output reg  [31:0] change_cnt,
-    output wire [15:0] status_word
+    output wire [15:0] status_word,
+    output reg         stim_busy,
+    output reg         stim_done,
+    output reg         stim_su,      // Setup-Verletzung im letzten Stimulus
+    output reg         stim_ho,      // Hold-Verletzung im letzten Stimulus
+    output reg         stim_q        // Q am Ende des Stimulus
 );
     localparam [23:0] BOUNCE_DIV_MAX = (SIM_MODE != 0) ? 24'd3 : 24'd12_499_999;
     localparam [7:0]  BOUNCE_PATTERN = 8'b0111_0101;
@@ -54,8 +62,16 @@ module d_flipflop_core #(
     reg        q_fdre;
     reg        q_fdce;
 
-    wire d_cdc   = d_sync[1];
-    wire en_cdc  = en_sync[1];
+    // Stimulus-Generator: uebernimmt D und CLK hinter dem Synchronisierer
+    localparam [8:0] ST_SETTLE = 9'd32, ST_POST = 9'd32;
+    reg [1:0]  st_state;    // 0 idle, 1 PRE (D stabil, CLK=0), 2 RUN
+    reg [8:0]  st_t, st_td, st_te, st_end;
+    reg        st_dv, st_clk, st_dtgt;
+    wire       stim_act = (st_state != 2'd0);
+    wire [8:0] off_abs  = stim_offset[7] ? {1'b0, (~stim_offset + 8'd1)} : {1'b0, stim_offset};
+
+    wire d_cdc   = stim_act ? st_dv  : d_sync[1];
+    wire en_cdc  = stim_act ? st_clk : en_sync[1];
     wire rst_cdc = rst_sync[1];
     wire bounce_bit = BOUNCE_PATTERN[bounce_idx[2:0]];
     wire d_eff   = (bounce_active && !bounce_target) ? bounce_bit : d_cdc;
@@ -115,6 +131,9 @@ module d_flipflop_core #(
             d_age <= 8'hFF; clk_age <= 8'hFF; hold_armed <= 1'b0;
             bounce_div <= 24'd0; bounce_idx <= 4'd0; bounce_active <= 1'b0;
             viol_flag <= 1'b0; cdc_flag <= 1'b0; changed <= 1'b0;
+            st_state <= 2'd0; st_t <= 9'd0; st_td <= 9'd0; st_te <= 9'd0; st_end <= 9'd0;
+            st_dv <= 1'b0; st_clk <= 1'b0; st_dtgt <= 1'b0;
+            stim_busy <= 1'b0; stim_done <= 1'b0; stim_su <= 1'b0; stim_ho <= 1'b0; stim_q <= 1'b0;
         end else begin
             q_fdre  <= q_nxt;
             clr_r   <= use_fdce && rst_eff;
@@ -152,6 +171,30 @@ module d_flipflop_core #(
                     else bounce_idx <= bounce_idx + 4'd1;
                 end else bounce_div <= bounce_div + 24'd1;
             end
+
+            // Stimulus: PRE 32 Takte, dann D bei st_td und Flanke bei st_te, POST 32 Takte
+            case (st_state)
+                2'd0: if (stim_arm) begin
+                    st_dtgt <= stim_d; st_dv <= ~stim_d; st_clk <= 1'b0; st_t <= 9'd0;
+                    st_td  <= stim_offset[7] ? 9'd0 : off_abs;
+                    st_te  <= stim_offset[7] ? off_abs : 9'd0;
+                    st_end <= off_abs + ST_POST;
+                    stim_busy <= 1'b1; stim_done <= 1'b0; stim_su <= 1'b0; stim_ho <= 1'b0;
+                    st_state <= 2'd1;
+                end
+                2'd1: if (st_t == ST_SETTLE - 9'd1) begin st_t <= 9'd0; st_state <= 2'd2; end
+                      else st_t <= st_t + 9'd1;
+                default: begin
+                    st_t <= st_t + 9'd1;
+                    if (st_t == st_td) st_dv  <= st_dtgt;
+                    if (st_t == st_te) st_clk <= 1'b1;
+                    if (viol_su) stim_su <= 1'b1;
+                    if (viol_ho) stim_ho <= 1'b1;
+                    if (st_t == st_end) begin
+                        st_state <= 2'd0; stim_busy <= 1'b0; stim_done <= 1'b1; stim_q <= q;
+                    end
+                end
+            endcase
 
             if (viol_now) viol_flag <= 1'b1;
             if (d_in != d_in_prev && !step_clk) cdc_flag <= 1'b1;

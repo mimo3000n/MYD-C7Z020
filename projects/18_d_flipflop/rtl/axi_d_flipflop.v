@@ -55,6 +55,9 @@ module axi_d_flipflop #(
     reg         bounce_target_r;
     reg  [3:0]  setup_win_r;
     reg  [3:0]  hold_win_r;
+    reg  [7:0]  stim_offset_r;
+    reg         stim_d_r;
+    reg         stim_arm_p;
 
     reg         evt_pop_p;
     reg         evt_clr_log_p;
@@ -71,6 +74,7 @@ module axi_d_flipflop #(
     wire [31:0] cdc_cnt_w;
     wire [31:0] change_cnt_w;
     wire [15:0] status_word_w;
+    wire        stim_busy_w, stim_done_w, stim_su_w, stim_ho_w, stim_q_w;
 
     wire        evt_wr_en_w;
     wire [31:0] evt_wr_data_w;
@@ -154,6 +158,9 @@ module axi_d_flipflop #(
             evt_pop_p       <= 1'b0;
             evt_clr_log_p   <= 1'b0;
             event_seq_r     <= 16'd0;
+            stim_offset_r   <= 8'd0;
+            stim_d_r        <= 1'b0;
+            stim_arm_p      <= 1'b0;
         end else begin
             soft_reset_p  <= 1'b0;
             clear_cnt_p   <= 1'b0;
@@ -161,6 +168,7 @@ module axi_d_flipflop #(
             bounce_trig_p <= 1'b0;
             evt_pop_p     <= 1'b0;
             evt_clr_log_p <= 1'b0;
+            stim_arm_p    <= 1'b0;
 
             if (evt_wr_en_w) begin
                 event_seq_r <= event_seq_r + 16'd1;
@@ -192,6 +200,13 @@ module axi_d_flipflop #(
                         end
                         if (S_AXI_WSTRB[1]) begin
                             hold_win_r      <= S_AXI_WDATA[11:8];
+                        end
+                    end
+                    4'hD: begin // 0x34 REG_STIM: [7:0] offset, [8] D-Ziel, W1P [9] arm
+                        if (S_AXI_WSTRB[0]) stim_offset_r <= S_AXI_WDATA[7:0];
+                        if (S_AXI_WSTRB[1]) begin
+                            stim_d_r   <= S_AXI_WDATA[8];
+                            stim_arm_p <= S_AXI_WDATA[9];
                         end
                     end
                     4'hB: begin // 0x2C EVT_CTRL
@@ -238,6 +253,8 @@ module axi_d_flipflop #(
                     4'hA: axi_rdata <= evt_head_data_w;
                     4'hB: axi_rdata <= 32'd0;
                     4'hC: axi_rdata <= evt_time_now_w;
+                    4'hD: axi_rdata <= {23'd0, stim_d_r, stim_offset_r};
+                    4'hE: axi_rdata <= {16'd0, stim_offset_r, 3'd0, stim_q_w, stim_ho_w, stim_su_w, stim_busy_w, stim_done_w};
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (S_AXI_RREADY && axi_rvalid) begin
@@ -273,7 +290,15 @@ module axi_d_flipflop #(
         .viol_cnt(viol_cnt_w),
         .cdc_cnt(cdc_cnt_w),
         .change_cnt(change_cnt_w),
-        .status_word(status_word_w)
+        .status_word(status_word_w),
+        .stim_arm(stim_arm_p),
+        .stim_offset(stim_offset_r),
+        .stim_d(stim_d_r),
+        .stim_busy(stim_busy_w),
+        .stim_done(stim_done_w),
+        .stim_su(stim_su_w),
+        .stim_ho(stim_ho_w),
+        .stim_q(stim_q_w)
     );
 
     evt_detect u_evt_detect (

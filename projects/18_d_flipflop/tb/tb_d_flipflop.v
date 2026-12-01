@@ -17,6 +17,9 @@ module tb_d_flipflop;
     reg         bounce_target;
     reg  [3:0]  setup_win;
     reg  [3:0]  hold_win;
+    reg         stim_arm = 1'b0;
+    reg  [7:0]  stim_offset = 8'd0;
+    reg         stim_d = 1'b0;
 
     wire        q;
     wire        q_n;
@@ -29,6 +32,7 @@ module tb_d_flipflop;
     wire [31:0] cdc_cnt;
     wire [31:0] change_cnt;
     wire [15:0] status_word;
+    wire        stim_busy, stim_done, stim_su, stim_ho, stim_q;
 
     reg  [15:0] event_seq;
     wire        evt_wr_en;
@@ -72,7 +76,10 @@ module tb_d_flipflop;
         .viol_cnt(viol_cnt),
         .cdc_cnt(cdc_cnt),
         .change_cnt(change_cnt),
-        .status_word(status_word)
+        .status_word(status_word),
+        .stim_arm(stim_arm), .stim_offset(stim_offset), .stim_d(stim_d),
+        .stim_busy(stim_busy), .stim_done(stim_done), .stim_su(stim_su),
+        .stim_ho(stim_ho), .stim_q(stim_q)
     );
 
     evt_detect u_evt_detect (
@@ -153,7 +160,16 @@ module tb_d_flipflop;
         begin en_in = 1'b0; tick(4); en_in = 1'b1; tick(4); end
     endtask
 
-    integer v0, c0;
+    integer v0, c0, k, bad;
+
+    task run_stim;  // ein Stimulus: D -> dval, Abstand off = t_D - t_Flanke
+        input integer off;
+        input         dval;
+        begin
+            stim_offset = off[7:0]; stim_d = dval; stim_arm = 1'b1; tick(1); stim_arm = 1'b0;
+            tick(2); while (stim_busy) tick(1); tick(1);
+        end
+    endtask
 
     initial begin
         clk = 0; rst_n = 0; soft_reset = 0; clear_cnt = 0; step_clk = 0;
@@ -228,6 +244,32 @@ module tb_d_flipflop;
         en_in = 1; tick(4);
         check_cond(q === 1'b0, "C4: M3 sync R an der Flanke: Q=0");
         rst_in = 0; tick(4);
+
+        // Stimulus-Generator: Sweep -8..+8, Setup 4 / Hold 3, Modus 2, CE=1, Policy 2 (=1)
+        mode = 2; async_rst_sel = 0; ce_en = 1; en_in = 0; d_in = 0; rst_in = 0;
+        setup_win = 4; hold_win = 3; viol_policy = 2; tick(10);
+        v0 = viol_cnt; bad = 0;
+        for (k = -8; k <= 8; k = k + 1) begin
+            run_stim(k, 1'b0);
+            if (stim_done !== 1'b1) bad = bad + 1;
+            if (stim_su !== ((k >= -3) && (k <= 0))) bad = bad + 1;
+            if (stim_ho !== ((k >=  1) && (k <= 3))) bad = bad + 1;
+            if (stim_q  !== ((k <= -4) ? 1'b0 : 1'b1)) bad = bad + 1;
+            if (bad != 0 && k > -9) $display("  STIM off=%0d su=%b ho=%b q=%b", k, stim_su, stim_ho, stim_q);
+        end
+        check_cond(bad == 0, "T1: Sweep -8..+8: Setup bei -3..0, Hold bei 1..3, sonst Q korrekt");
+        check_cond(viol_cnt == v0 + 7, "T2: genau 7 Verletzungen im Sweep");
+        run_stim(-10, 1'b1);
+        check_cond(!stim_su && !stim_ho && stim_q === 1'b1, "T3: D 10 Takte vor Flanke: keine Verletzung, Q=D");
+        run_stim(10, 1'b1);
+        check_cond(!stim_su && !stim_ho && stim_q === 1'b0, "T4: D 10 Takte nach Flanke: keine Verletzung, Q=alter Wert");
+        ce_en = 0; run_stim(-1, 1'b1);
+        check_cond(!stim_su && !stim_ho, "T5: CE=0: Flanke nicht aktiv, keine Verletzung");
+        ce_en = 1; mode = 1; tick(4); run_stim(-2, 1'b0);
+        check_cond(stim_su === 1'b1 && stim_q === 1'b1, "T6: Modus 1 Setup-Verletzung, Policy 2 -> Q=1");
+        mode = 0; tick(4); run_stim(0, 1'b1);
+        check_cond(!stim_su && !stim_ho && stim_q === 1'b1, "T7: Modus 0 (Latch): kein Setup/Hold");
+        viol_policy = 0; setup_win = 0; hold_win = 0; mode = 2; tick(4);
 
         // Event-Log
         check_cond(evt_count > 7'd0 && evt_time_now > 32'd0, "E1: evt_log hat Eintraege");

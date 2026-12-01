@@ -211,6 +211,23 @@ module tb_axi_d_flipflop;
         axi_read(6'h24, rd_val);
         check_cond(rd_val !== 32'hxxxx_xxxx, "AXI event log head timestamp readable after pop");
 
+        // 5. Stimulus (0x34 REG_STIM / 0x38 REG_STIM_RES): Modus 2, CE=1, Setup 4 / Hold 3
+        axi_write(6'h04, 32'h0000_0340, 4'hF); // D=0, RST=0, setup 4, hold 3
+        axi_write(6'h00, 32'h0000_0022, 4'hF); // mode 2, ce_en=1
+        wait_clks(4);
+        axi_write(6'h34, 32'h0000_03FE, 4'hF); // offset -2, D-Ziel 1, arm
+        wait_clks(80);
+        axi_read(6'h38, rd_val);
+        check_cond(rd_val[0] && !rd_val[1] && rd_val[2] && !rd_val[3] && rd_val[15:8] == 8'hFE,
+                   "AXI REG_STIM offset -2: done, Setup-Verletzung");
+        axi_write(6'h34, 32'h0000_0306, 4'hF); // offset +6, D-Ziel 1, arm
+        wait_clks(90);
+        axi_read(6'h38, rd_val);
+        check_cond(rd_val[0] && !rd_val[2] && !rd_val[3] && rd_val[4] == 1'b0,
+                   "AXI REG_STIM offset +6: keine Verletzung, Q = alter Wert 0");
+        axi_read(6'h34, rd_val);
+        check_cond(rd_val[9:0] == 10'h106, "AXI REG_STIM liest offset/D zurueck, arm liest 0");
+
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) begin
             $fatal(1, "AXI simulation failed with %0d errors", fail_cnt);
