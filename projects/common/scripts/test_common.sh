@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory() as http_td:
         st, body = req("")
         assert st == 200 and calls_log[-1] == (0, 500)
 
-        for bad_q in ("?since=abc", "?since=-1", "?since=1.5", "?limit=0"):
+        for bad_q in ("?since=abc", "?since=-1", "?since=1.5", "?limit=0", "?limit=", "?since=7&since_id=abc"):
             st, body = req(bad_q)
             assert st == 400 and body["ok"] is False, (bad_q, st, body)
 
