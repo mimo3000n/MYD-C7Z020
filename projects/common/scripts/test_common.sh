@@ -378,9 +378,9 @@ with tempfile.TemporaryDirectory() as td:
 PYEOF
 
 echo "MAKE_SCREENSHOTS_COMMON CLI & PORT TESTS: OK"
-python3 - <<'PYEOF'
+python3 - "$COMMON_DIR/py" <<'PYEOF'
 import sys
-sys.path.insert(0, "py")
+sys.path.insert(0, sys.argv[1])  # unabhaengig vom Arbeitsverzeichnis (CI startet in 17_sr_latch)
 from fpga_common import EventPoller
 p = EventPoller(read_fn=lambda: 0)
 t1, dt1 = p.unwrap_us(1000)

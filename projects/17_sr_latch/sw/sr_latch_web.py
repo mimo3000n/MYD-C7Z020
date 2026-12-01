@@ -15,7 +15,7 @@ if not _CPY.is_dir():
 if _CPY.is_dir() and str(_CPY) not in sys.path:
     sys.path.insert(0, str(_CPY))
 
-from fpga_common import EventPoller, decode_usr_access_ts
+from fpga_common import EventPoller
 from web_base import (
     ReusableThreadingHTTPServer,
     build_status_payload,
@@ -53,38 +53,17 @@ OP_NAMES = {
 }
 
 
-
-def decode_usr_access_ts(raw: int) -> str:
-    if raw in (0, 0xFFFFFFFF):
-        return "unbekannt"
-    day = (raw >> 27) & 0x1F
-    mon = (raw >> 23) & 0x0F
-    year = 2000 + ((raw >> 17) & 0x3F)
-    hour = (raw >> 12) & 0x1F
-    minute = (raw >> 6) & 0x3F
-    sec = raw & 0x3F
-    if not (1 <= day <= 31 and 1 <= mon <= 12 and hour <= 23 and minute <= 59 and sec <= 59):
-        return f"raw:0x{raw:08X}"
-    return f"{year:04d}-{mon:02d}-{day:02d} {hour:02d}:{minute:02d}:{sec:02d}"
-
-
 def load_version_info(base_dir: Path) -> dict:
-    info = {}
-    for cand in (base_dir / "VERSION", base_dir.parent / "VERSION"):
+    """VERSION neben dem Skript (Board) oder im Projektordner (Repo) ueber common/py lesen."""
+    for cand in (Path(base_dir) / "VERSION", Path(base_dir).parent / "VERSION"):
         if cand.is_file():
-            for line in cand.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    k, v = line.split("=", 1)
-                    if k.strip().lower() in ("hw_proj","hw_major","hw_patch","sw_major","sw_minor","sw_patch"):
-                        info[k.strip().lower()] = int(v.strip())
-            break
-    if len(info) < 6:
-        return {"sw_version": None, "hw_version_expected": None}
-    return {
-        "sw_version": f"{info['sw_major']}.{info['sw_minor']}.{info['sw_patch']}",
-        "hw_version_expected": f"0x{info['hw_proj']:02d}{info['hw_major']:02d}{info['hw_patch']:04d}",
-    }
+            try:
+                return _base_load_version_info(cand)
+            except (ValueError, KeyError) as exc:
+                print(f"[sr_latch_web] VERSION ungueltig ({cand}): {exc}", file=sys.stderr)
+                break
+    return {"sw_version": None, "hw_version_expected": None}
+
 
 class SrLatchHw:
     def __init__(self, base_addr: int = AXI_BASE, mock: bool = False, ver_info: dict = None, start_poller: bool = True):
