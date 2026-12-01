@@ -4,40 +4,50 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMMON_DIR="$(cd "$ROOT/../common" && pwd)"
 BUILD_DIR="$ROOT/build"
-VVP_OUT="$BUILD_DIR/tb_d_flipflop.vvp"
-LOG_OUT="$BUILD_DIR/sim.log"
 
 mkdir -p "$BUILD_DIR"
 
-SRCS=(
-    "$ROOT/rtl/d_flipflop_core.v"
-    "$ROOT/rtl/evt_detect.v"
-    "$COMMON_DIR/rtl/evt_log.v"
-    "$ROOT/tb/tb_d_flipflop.v"
-)
+run_tb() {
+    local tb_name="$1"
+    local vvp_out="$BUILD_DIR/${tb_name}.vvp"
+    local log_out="$BUILD_DIR/${tb_name}.log"
+    local srcs=(
+        "$ROOT/rtl/d_flipflop_core.v"
+        "$ROOT/rtl/evt_detect.v"
+        "$COMMON_DIR/rtl/evt_log.v"
+        "$ROOT/tb/${tb_name}.v"
+    )
 
-for f in "${SRCS[@]}"; do
-    [[ -f "$f" ]] || { echo "Missing source file: $f" >&2; exit 1; }
-done
+    if [[ "$tb_name" == "tb_axi_d_flipflop" ]]; then
+        srcs=("$ROOT/rtl/axi_d_flipflop.v" "${srcs[@]}")
+    fi
 
-set +e
-iverilog -Wall -g2012 -I "$ROOT/rtl" -o "$VVP_OUT" "${SRCS[@]}" >"$LOG_OUT" 2>&1
-RC_IV=$?
-if [[ $RC_IV -ne 0 ]]; then
-    cat "$LOG_OUT" >&2
-    exit "$RC_IV"
-fi
+    for f in "${srcs[@]}"; do
+        [[ -f "$f" ]] || { echo "Missing source file: $f" >&2; exit 1; }
+    done
 
-vvp "$VVP_OUT" >>"$LOG_OUT" 2>&1
-RC_VVP=$?
-set -e
+    set +e
+    iverilog -Wall -g2012 -I "$ROOT/rtl" -o "$vvp_out" "${srcs[@]}" >"$log_out" 2>&1
+    local rc_iv=$?
+    if [[ $rc_iv -ne 0 ]]; then
+        cat "$log_out" >&2
+        return "$rc_iv"
+    fi
 
-cat "$LOG_OUT"
-if [[ $RC_VVP -ne 0 ]]; then
-    exit "$RC_VVP"
-fi
+    vvp "$vvp_out" >>"$log_out" 2>&1
+    local rc_vvp=$?
+    set -e
 
-if ! grep -Eq '^Summary: ([1-9][0-9]*)/\1 passed \(failed=0\)$' "$LOG_OUT"; then
-    echo "ERROR: Missing or failing Summary line in $LOG_OUT" >&2
-    exit 1
-fi
+    cat "$log_out"
+    if [[ $rc_vvp -ne 0 ]]; then
+        return "$rc_vvp"
+    fi
+
+    if ! grep -Eq '^Summary: ([1-9][0-9]*)/\1 passed \(failed=0\)$' "$log_out"; then
+        echo "ERROR: Missing or failing Summary line in $log_out" >&2
+        return 1
+    fi
+}
+
+run_tb "tb_d_flipflop"
+run_tb "tb_axi_d_flipflop"
