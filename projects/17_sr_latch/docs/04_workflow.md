@@ -59,7 +59,7 @@ Ablauf im Voll-Build:
 Ablauf:
 1. Beendet laufende `sr_latch_web.py`-Prozesse **vor** dem FPGA-Load (verhindert AXI-Bus-Freeze durch Browser-Polling auf `0x43C00000` während `fpga_manager` schreibt).
 2. Überträgt (ohne `--no-fpga`) `build/sr_latch.bit.bin` nach `/lib/firmware/sr_latch.bit.bin` und programmiert den FPGA über `/sys/class/fpga_manager/fpga0/{flags,firmware}`.
-2. Kopiert `sw/sr_latch_web.py` und `sw/web_ui/{index.html,style.css,app.js}` nach `/root/17_sr_latch/`.
+2. Kopiert `common/py/{fpga_common.py,web_base.py}` nach `/root/17_sr_latch/common_py/` sowie `sw/sr_latch_web.py` und `sw/web_ui/{index.html,style.css,app.js}` nach `/root/17_sr_latch/`.
 3. Stoppt eventuelle Altprozesse auf Port `8080` (erst `SIGTERM`, dann `SIGKILL` via `netstat -tlnp` bzw. `ps | awk`), um `Address already in use` beim Projektwechsel zu verhindern.
 4. Setzt `chmod +x` getrennt vom Hintergrundstart und startet den Server entkoppelt via `ssh -n ... "nohup python3 /root/17_sr_latch/sr_latch_web.py --host 0.0.0.0 --port 8080 >/var/log/sr_latch_web.log 2>&1 </dev/null &"`.
 5. Führt den Health-Check gegen `http://127.0.0.1:8080/api/status` über `python3` (`urllib.request`) aus, da `curl` auf dem PetaLinux-Image nicht installiert ist.
@@ -110,6 +110,6 @@ Prüft `--mock`, `FakeBoardHw` (Hardware-Register-Sync nach Neustart/Moduswechse
 - **GitHub Actions (`.github/workflows/17_sr_latch_ci.yml`):** Prüft `test_common.sh`, `sim_common.sh`, `sim.sh`, `test_sw.sh` und `make_screenshots.sh --mock` automatisiert bei Änderungen unter `projects/17_sr_latch/` oder `projects/common/**`.
 
 
-### Aktueller Stand (`HW 0x17020001` / `SW v1.1.4`)
+### Aktueller Stand (`HW 0x17020001` / `SW v1.1.5`)
 
-- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) sind auf `192.168.50.2` deployt; Live-Screenshots (`01`–`05`, `v1.1.4`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.
+- Modus 3 (`D-Latch`) und Hardware-Ereignis-Log (`0x20`–`0x30`) laufen auf `192.168.50.2` mit dem auf `common/py` (`EventPoller`, `web_base`) umgestellten Backend in `SW v1.1.5`; Live-Screenshots (`01`–`05`) sind über den Common-Wrapper erzeugt, während `./scripts/make_screenshots.sh --live` bei Bedarf frische Board-Aufnahmen mit Teardown erfasst.

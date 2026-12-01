@@ -4,7 +4,7 @@
 
 Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MYD-C7Z020-V2 (`192.168.50.2:8080`)** und bildet eine leichtgewichtige Brücke zwischen dem AXI4-Lite-Hardware-Registerraum und dem Browser:
 
-- **Backend (`sw/sr_latch_web.py`):** Multi-threaded `ThreadingHTTPServer` auf `0.0.0.0:8080`. Die Hardware-Klasse `SrLatchHw` öffnet `/dev/mem` (`os.O_RDWR | os.O_SYNC`), mappt `0x43C00000` (`AXI_SIZE = 0x10000`) per `mmap.mmap` und synchronisiert parallele HTTP-Requests über ein `threading.Lock`.
+- **Backend (`sw/sr_latch_web.py` + `common/py`):** Nutzt `ReusableThreadingHTTPServer`, `make_handler`, `load_version_info` und `build_status_payload` aus `common/py/web_base.py` sowie `EventPoller` (`note_now`, `unwrap_us`, `start`, `stop`) aus `common/py/fpga_common.py` auf `0.0.0.0:8080`. Die Hardware-Klasse `SrLatchHw` öffnet `/dev/mem` (`os.O_RDWR | os.O_SYNC`), mappt `0x43C00000` (`AXI_SIZE = 0x10000`) per `mmap.mmap` und synchronisiert parallele HTTP-Requests über ein `threading.Lock`.
 - **Mock-Modus (`--mock`):** Bildet alle drei Modi, Race-Policies und den 8-Schritt-Prellburst in Software nach, um UI-Änderungen lokal ohne Board zu testen.
 - **Caching & Auslieferung:** Alle Antworten (JSON und statische Assets) senden `Cache-Control: no-store`. Beim Ausliefern von `index.html` ersetzt das Backend `__ASSET_VER__` dynamisch durch `<sw_version>-<mtime>` als automatischen Cache-Buster.
 
@@ -23,7 +23,7 @@ Das Analyse-Dashboard läuft direkt auf dem ARM-Core (PetaLinux 2026.2) des **MY
 {
   "version": "0x17020001",
   "hw_version_expected": "0x17020001",
-  "sw_version": "1.1.4",
+  "sw_version": "1.1.5",
   "build_ts_raw": "0x0E34C826",
   "build_ts": "2026-12-01 12:32:38",
   "mode": 0,

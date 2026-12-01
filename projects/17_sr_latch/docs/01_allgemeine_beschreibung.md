@@ -59,7 +59,7 @@ Mechanische Schaltkontakte prellen beim Schließen über mehrere Millisekunden. 
 │   ├── constraints.xdc          # BITSTREAM.CONFIG.USR_ACCESS TIMESTAMP
 │   └── sr_latch.bif             # Zynq-7000 Bootgen-Konfiguration
 ├── sw/
-│   ├── sr_latch_web.py          # ThreadingHTTPServer + /dev/mem mmap-Treiber
+│   ├── sr_latch_web.py          # ReusableThreadingHTTPServer + EventPoller + /dev/mem mmap-Treiber
 │   └── web_ui/                  # 100dvh 2x2 Analyse-Frontend (index.html, style.css, app.js)
 ├── scripts/
 │   ├── sim.sh                   # Icarus-Simulation
