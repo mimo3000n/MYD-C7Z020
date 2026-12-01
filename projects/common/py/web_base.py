@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
+import sys
+from urllib.parse import parse_qs
 
 import json
 import mimetypes
@@ -16,6 +18,23 @@ def _parse_dec_field(raw: str) -> int:
         raise ValueError(f"'{raw}' ist keine Dezimalzahl")
     return int(s, 10)
 
+
+
+def _query_int(params: dict[str, list[str]], names: tuple[str, ...], default: int, lo: int, hi: int) -> int:
+    present = [(n, params[n][0]) for n in names if n in params and params[n]]
+    if not present:
+        return default
+    vals = {v for _, v in present}
+    if len(vals) > 1:
+        raise ValueError(f"Widersprüchliche Parameter für {'/'.join(names)}: {present}")
+    name, raw = present[0]
+    s = raw.strip()
+    if not s.isdigit():
+        raise ValueError(f"{name}: '{raw}' ist keine Dezimalzahl")
+    val = int(s, 10)
+    if not (lo <= val <= hi):
+        raise ValueError(f"{name}={val} außerhalb des gültigen Bereichs [{lo}..{hi}]")
+    return val
 
 def load_version_info(version_path: Path) -> dict[str, Any]:
     """Liest VERSION ein und liefert erwartete HW-Hex-ID (Dezimal-Hex) sowie SW-Version."""
@@ -132,10 +151,29 @@ def make_handler(
                 return
             if path == "/api/events" and events_fn is not None:
                 qs = self.path.split("?", 1)[1] if "?" in self.path else ""
-                params = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
-                since_id = int(params.get("since_id", "0"))
-                limit = int(params.get("limit", "500"))
-                self._send_json(200, events_fn(since_id, limit))
+                params = parse_qs(qs, keep_blank_values=True)
+                try:
+                    since_id = _query_int(params, ("since", "since_id"), default=0, lo=0, hi=(1 << 63) - 1)
+                    limit_raw = _query_int(params, ("limit",), default=500, lo=1, hi=(1 << 63) - 1)
+                    limit = min(limit_raw, 2000)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                try:
+                    payload = events_fn(since_id, limit)
+                except Exception as exc:
+                    print(f"[web_base] /api/events error: {exc}", file=sys.stderr)
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                    return
+                self._send_json(200, payload)
+                return
+                try:
+                    payload = events_fn(since_id, limit)
+                except Exception as exc:
+                    print(f"[web_base] /api/events error: {exc}", file=sys.stderr)
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                    return
+                self._send_json(200, payload)
                 return
             if path in ("/", "/index.html"):
                 idx = web_dir / "index.html"

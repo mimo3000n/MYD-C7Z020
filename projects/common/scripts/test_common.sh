@@ -120,6 +120,89 @@ time.sleep(0.1)
 t_poller.stop()
 assert calls >= 5, f"Expected >= 5 calls, got {calls}"
 
+
+import json
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from web_base import ReusableThreadingHTTPServer, make_handler
+
+calls_log = []
+raise_flag = {"boom": False}
+
+def fake_events(since_id: int, limit: int):
+    if raise_flag["boom"]:
+        raise RuntimeError("simulated bus error")
+    calls_log.append((since_id, limit))
+    return {"ok": True, "since_id": since_id, "limit": limit, "events": []}
+
+with tempfile.TemporaryDirectory() as http_td:
+    web_dir = Path(http_td)
+    (web_dir / "index.html").write_text("<html><body>ok</body></html>", encoding="utf-8")
+    ver_file = web_dir / "VERSION"
+    ver_file.write_text(
+        "HW_PROJ=18\nHW_MAJOR=1\nHW_PATCH=0\nSW_MAJOR=1\nSW_MINOR=0\nSW_PATCH=0\n",
+        encoding="utf-8",
+    )
+    handler_cls = make_handler(
+        web_dir=web_dir,
+        version_path=ver_file,
+        status_fn=lambda: {"ok": True},
+        events_fn=fake_events,
+        post_handlers={},
+    )
+
+    srv = ReusableThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+
+    def req(query: str):
+        url = f"http://127.0.0.1:{port}/api/events{query}"
+        try:
+            with urllib.request.urlopen(url, timeout=2.0) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    try:
+        calls_log.clear()
+        st, body = req("?since=7&limit=10")
+        assert st == 200 and body["ok"] is True and calls_log[-1] == (7, 10)
+
+        st, body = req("?since_id=7")
+        assert st == 200 and calls_log[-1] == (7, 500)
+
+        st, body = req("?since=7&since_id=7")
+        assert st == 200 and calls_log[-1] == (7, 500)
+
+        st, body = req("?since=7&since_id=8")
+        assert st == 400 and body["ok"] is False
+
+        st, body = req("")
+        assert st == 200 and calls_log[-1] == (0, 500)
+
+        for bad_q in ("?since=abc", "?since=-1", "?since=1.5", "?limit=0"):
+            st, body = req(bad_q)
+            assert st == 400 and body["ok"] is False, (bad_q, st, body)
+
+        st, body = req("?limit=99999")
+        assert st == 200 and calls_log[-1] == (0, 2000)
+
+        st, body = req("?since=%37")
+        assert st == 200 and calls_log[-1] == (7, 500)
+
+        raise_flag["boom"] = True
+        st, body = req("?since=1")
+        assert st == 500 and body["ok"] is False
+        raise_flag["boom"] = False
+
+        st, body = req("?since=9")
+        assert st == 200 and calls_log[-1] == (9, 500)
+    finally:
+        srv.shutdown()
+        srv.server_close()
 print("COMMON TIMESTAMP, WRAP & VERSION TEST: OK")
 PY
 
