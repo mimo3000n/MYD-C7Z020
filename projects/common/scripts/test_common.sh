@@ -66,6 +66,46 @@ with tempfile.TemporaryDirectory() as td:
     except ValueError:
         pass
 
+
+def sim_drain(events_with_t_s, tick_hz=100_000_000.0, drain_step_s=0.025):
+    """Simuliert 25-ms-Drains (Erst EVT_STATUS, dann note_now(REG_TIME_NOW), dann Einträge)."""
+    poller = EventPoller(lambda: 0, tag="sim_wrap")
+    ev_iter = iter(sorted(events_with_t_s))
+    pending = []
+    cur_ev = next(ev_iter, None)
+    max_t = max((t for t, _ in events_with_t_s), default=0.0)
+    out_us = []
+    t = 0.0
+    while t <= max_t + drain_step_s:
+        while cur_ev is not None and cur_ev[0] <= t + 1e-12:
+            pending.append(cur_ev)
+            cur_ev = next(ev_iter, None)
+        now_ticks = int(round(t * tick_hz)) & 0xFFFFFFFF
+        poller.note_now(now_ticks)
+        while pending:
+            _, ev_t = pending.pop(0)
+            ev_ticks = int(round(ev_t * tick_hz)) & 0xFFFFFFFF
+            t_us, _ = poller.unwrap_us(ev_ticks, tick_hz=tick_hz)
+            out_us.append(t_us)
+        t += drain_step_s
+    return out_us
+
+a_us = sim_drain([(1.0, 1.0), (44.0, 44.0)])
+assert abs(a_us[0] - 1_000_000.0) <= 1.0, a_us
+assert abs(a_us[1] - 44_000_000.0) <= 1.0, a_us
+
+b_us = sim_drain([(1.0, 1.0), (43.5, 43.5)])
+assert abs(b_us[0] - 1_000_000.0) <= 1.0, b_us
+assert abs(b_us[1] - 43_500_000.0) <= 1.0, b_us
+
+c_us = sim_drain([(42.94, 42.94)])
+assert abs(c_us[0] - 42_940_000.0) <= 1.0, c_us
+
+d_us = sim_drain([(1.0, 1.0), (100.0, 100.0), (200.0, 200.0)])
+assert abs(d_us[0] - 1_000_000.0) <= 1.0, d_us
+assert abs(d_us[1] - 100_000_000.0) <= 1.0, d_us
+assert abs(d_us[2] - 200_000_000.0) <= 1.0, d_us
+
 print("COMMON TIMESTAMP, WRAP & VERSION TEST: OK")
 PY
 

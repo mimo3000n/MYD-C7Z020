@@ -59,68 +59,62 @@ class DevMemRegFile:
 
 
 class EventPoller:
-    """Hintergrund-Poller mit 32-Bit-Timestamp-Abwicklung und gedrosseltem Fehler-Log."""
+    """Pollt ein Hardware-Ereignis-Log, entpackt 32-Bit-Zeitstempel und drosselt Fehler-Logs."""
 
-    def __init__(
-        self,
-        drain_fn: Callable[[], int],
-        poll_interval_s: float = 0.025,
-        log_interval_s: float = 10.0,
-        tag: str = "fpga_common",
-    ) -> None:
-        self._drain_fn = drain_fn
-        self._poll_interval_s = poll_interval_s
-        self._log_interval_s = log_interval_s
+    def __init__(self, read_fn: Callable[[], int], tag: str = "evt", log_interval_s: float = 5.0) -> None:
+        self._read_fn = read_fn
         self._tag = tag
-        self._stop_evt = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._log_interval_s = float(log_interval_s)
+        self._last_err_t = 0.0
+        self._suppressed = 0
         self._ts_high = 0
+        self._now_ext: Optional[int] = None
         self._last_raw_ts: Optional[int] = None
         self._last_t_us: Optional[float] = None
-        self._last_now: Optional[int] = None
-
-    def start(self) -> None:
-        if self._thread is None:
-            self._thread = threading.Thread(target=self._run, name="evt-poller", daemon=True)
-            self._thread.start()
-
-    def stop(self) -> None:
-        self._stop_evt.set()
-        if self._thread is not None:
-            self._thread.join(timeout=1.0)
 
     def note_now(self, raw_now: int) -> int:
-        """Aktualisiert den 32-Bit-Wrap-Zähler anhand eines aktuellen Zeitstempels."""
+        """Aktualisiert den 32-Bit-Wrap-Zähler anhand der aktuellen Hardware-Zeit (REG_TIME_NOW)."""
         now32 = int(raw_now) & 0xFFFFFFFF
-        if self._last_now is not None and now32 < self._last_now:
-            self._ts_high += (1 << 32)
-        self._last_now = now32
-        return self._ts_high + now32
+        if self._now_ext is None:
+            self._now_ext = now32
+        else:
+            prev_now32 = self._now_ext & 0xFFFFFFFF
+            if now32 < prev_now32:
+                self._ts_high += (1 << 32)
+            self._now_ext = self._ts_high + now32
+        return self._now_ext
 
     def unwrap_us(self, raw_ts: int, tick_hz: float = 100_000_000.0) -> tuple[float, float]:
         ts32 = int(raw_ts) & 0xFFFFFFFF
-        if self._last_raw_ts is not None and ts32 < self._last_raw_ts:
-            self._ts_high += (1 << 32)
-        self._last_raw_ts = ts32
-        if self._last_now is None or ts32 >= self._last_now:
-            self._last_now = ts32
-        t_us = ((self._ts_high + ts32) / tick_hz) * 1_000_000.0
+        if self._now_ext is not None:
+            now32 = self._now_ext & 0xFFFFFFFF
+            age32 = (now32 - ts32) & 0xFFFFFFFF
+            if age32 >= (1 << 31):
+                age_signed = age32 - (1 << 32)
+            else:
+                age_signed = age32
+            ev_ext = self._now_ext - age_signed
+            t_us = (ev_ext * 1_000_000.0) / float(tick_hz)
+        else:
+            if self._last_raw_ts is not None and ts32 < self._last_raw_ts:
+                self._ts_high += (1 << 32)
+            self._last_raw_ts = ts32
+            t_us = ((self._ts_high + ts32) * 1_000_000.0) / float(tick_hz)
+
         dt_us = 0.0 if self._last_t_us is None else max(0.0, t_us - self._last_t_us)
         self._last_t_us = t_us
         return t_us, dt_us
 
-    def _run(self) -> None:
-        last_err = ""
-        last_log = 0.0
-        while not self._stop_evt.is_set():
-            try:
-                self._drain_fn()
-                last_err = ""
-            except Exception as exc:
-                msg = f"{type(exc).__name__}: {exc}"
-                now = time.monotonic()
-                if msg != last_err or (now - last_log) >= self._log_interval_s:
-                    print(f"[{self._tag}] _poll_loop error: {msg}", file=sys.stderr, flush=True)
-                    last_err = msg
-                    last_log = now
-            self._stop_evt.wait(self._poll_interval_s)
+    def poll_once(self) -> Optional[int]:
+        try:
+            return self._read_fn()
+        except Exception as exc:
+            now = time.monotonic()
+            if now - self._last_err_t >= self._log_interval_s:
+                sup = f" ({self._suppressed} unterdrückt)" if self._suppressed else ""
+                print(f"[{self._tag}] poll error{sup}: {exc}", file=sys.stderr)
+                self._last_err_t = now
+                self._suppressed = 0
+            else:
+                self._suppressed += 1
+            return None
