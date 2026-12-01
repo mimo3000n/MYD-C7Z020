@@ -2,25 +2,68 @@
 
 ## Modul-Hierarchie
 
-- `rtl/d_flipflop_core.v`: Synchroner 100-MHz-Kern (`LUTLP-1`-frei), 4 Modi (`0=D-Latch`, `1=Master-Slave`, `2=FDRE`, `3=FDRE/FDCE`), Prell-Burst, Setup-/Hold-Fenster (`0..15`), `viol_policy` und 2-stufiger CDC-Synchronisierer.
-- `rtl/evt_detect.v`: Zustandswechsel-Detektor für den Event-Log.
-- `../common/rtl/evt_log.v`: 64-Einträge-LUTRAM-FIFO (`20x RAM64M`) mit 32-Bit-Zeitstempel, Overflow-Flag und sättigendem Drop-Zähler.
-- `rtl/axi_d_flipflop.v`: AXI4-Lite-Slave an `0x43C00000` mit `rtl/version.vh` (`0x18000001`) und `USR_ACCESSE2` (`USE_USR_ACCESSE2=1`).
+| Datei | Inhalt |
+| :--- | :--- |
+| `rtl/d_flipflop_core.v` | Kern: 4 Modi, Flankenerkennung, Setup/Hold-Modell, Policy, Prellgenerator, Zähler |
+| `rtl/evt_detect.v` | erkennt Änderungen des 16-Bit-Statusworts für den Event-Log |
+| `../common/rtl/evt_log.v` | FIFO 64 × 64 Bit im LUTRAM (`20x RAM64M`), 32-Bit-Zeitstempel, Overflow, Drop-Zähler |
+| `rtl/axi_d_flipflop.v` | AXI4-Lite-Slave an `0x43C00000`, W1P-Impulse, `USR_ACCESSE2` |
+| `rtl/version.vh` | `D_FLIPFLOP_HW_VERSION` / `PROJ_HW_VERSION` = `0x1801_0001`, erzeugt von `common/scripts/bump_version.sh` |
 
-## AXI4-Lite Register-Map (`0x43C00000`)
+## Aufbau des Kerns
 
-| Offset | Index | Register | Zugriff | Beschreibung |
-| :--- | :---: | :--- | :---: | :--- |
-| `0x00` | `0x0` | `REG_CTRL` | R/W | `[1:0]` mode, `[3:2]` viol_policy, `[4]` async_rst_sel, `[5]` ce_en; W1P: `[6]` soft_reset, `[7]` clear_cnt, `[8]` step_clk, `[9]` bounce_trig |
-| `0x04` | `0x1` | `REG_INPUTS` | R/W | `[0]` d_in, `[1]` en_in, `[2]` rst_in, `[3]` bounce_target, `[7:4]` setup_win, `[11:8]` hold_win |
-| `0x08` | `0x2` | `REG_STATUS` | R | `[15:0]` Status (`q`, `q_n`, `master_q`, `slave_q`, `changed`, `viol_flag`, `cdc_flag`, Echo), `[31:16]` `event_seq` |
-| `0x0C` | `0x3` | `REG_VIOL_CNT` | R | 32-Bit Setup-/Hold-Verletzungszähler |
-| `0x10` | `0x4` | `REG_CDC_CNT` | R | 32-Bit CDC-Synchronisierer-Zähler |
-| `0x14` | `0x5` | `REG_CHANGE_CNT` | R | 32-Bit `Q`-Wechselzähler |
-| `0x18` | `0x6` | `REG_VERSION` | R | Hardware-Version (`0x18000001`) |
-| `0x1C` | `0x7` | `REG_BUILD_TS` | R | Xilinx `USR_ACCESSE2` Bitstream-Timestamp |
-| `0x20` | `0x8` | `EVT_STATUS` | R | `[6:0]` FIFO-Füllstand, `[8]` overflow, `[31:16]` dropped |
-| `0x24` | `0x9` | `EVT_TS` | R | 32-Bit Zeitstempel des FIFO-Head-Eintrags |
-| `0x28` | `0xA` | `EVT_DATA` | R | 32-Bit Payload des FIFO-Head-Eintrags |
-| `0x2C` | `0xB` | `EVT_CTRL` | W1P | `[0]` `evt_pop`, `[1]` `evt_clr_log` |
-| `0x30` | `0xC` | `TIME_NOW` | R | 32-Bit 100-MHz-Freilaufzähler (`ticks_now`) |
+Der Kern hat drei Prozesse mit klar getrennten Aufgaben:
+
+1. **`q_fdce`** — `always @(posedge clk or posedge clr_r)`: das einzige Flipflop mit asynchronem Reset. `clr_r` kommt selbst aus einem Register (`clr_r <= use_fdce && rst_eff`), ist also glitchfrei. Vivado setzt genau dieses FF als **FDCE** um.
+2. **Synchroner Hauptprozess** — `q_fdre`, Master, Slave, Flankenalter, Hold-Fenster, Prellgenerator, Flags. Reset über `rst_n` oder `soft_reset`.
+3. **Synchronisierer, LFSR, Zähler** — nur `rst_n`. Dieser Block läuft auch während eines async Clear weiter, sonst würde der Clear seinen eigenen Synchronisierer festhalten.
+
+Beide Q-Flipflops laden in jedem Takt dasselbe `q_nxt`. Der Ausgang wählt: `q = use_fdce ? q_fdce : q_fdre` mit `use_fdce = (mode == 3) && async_rst_sel`. Beim Umschalten springt Q deshalb nicht.
+
+### Wichtige Signale
+
+```verilog
+wire clk_edge    = step_clk || (en_cdc && !en_prev);           // steigende Flanke oder Step
+wire edge_active = clk_edge && ((mode == 2'd1) || (ce_en && mode[1]));
+wire viol_su = edge_active && (setup_win != 0) && (age_now < setup_win);
+wire viol_ho = hold_armed && d_chg && (clk_age <= hold_win);
+```
+
+- `d_age` zählt die Takte seit der letzten Änderung von `d_eff`, `clk_age` die Takte seit der letzten aktiven Flanke (beide sättigen bei 255).
+- `hold_armed` öffnet das Hold-Fenster an einer aktiven Flanke ohne Setup-Verletzung und schließt es nach der ersten Hold-Verletzung oder nach `hold_win` Takten. So gibt es höchstens eine Verletzung pro Flanke.
+
+### Nächster Q-Wert
+
+| Modus | `q_nxt` |
+| :---: | :--- |
+| 0 | `d_eff`, solange EN=1 (oder Prellen aktiv), sonst `q` |
+| 1 | an `clk_edge`: `master_q` (bei Setup-Verletzung `viol_val`) |
+| 2 / 3 | an `clk_edge` mit RST und FDRE-Pfad: `0`; an aktiver Flanke: `d_eff` (bei Setup-Verletzung `viol_val`) |
+| 1–3 | bei Hold-Verletzung zusätzlich: `viol_val` |
+
+## Register-Map (`0x43C00000`)
+
+| Offset | Register | Zugriff | Inhalt |
+| :--- | :--- | :---: | :--- |
+| `0x00` | `REG_CTRL` | R/W | `[1:0]` mode, `[3:2]` viol_policy, `[4]` async_rst_sel, `[5]` ce_en; W1P: `[6]` soft_reset, `[7]` clear_cnt, `[8]` step_clk, `[9]` bounce_trig |
+| `0x04` | `REG_INPUTS` | R/W | `[0]` D, `[1]` EN/CLK, `[2]` RST, `[3]` bounce_target (0 = D, 1 = RST), `[7:4]` setup_win, `[11:8]` hold_win |
+| `0x08` | `REG_STATUS` | R | `[0]` Q, `[1]` /Q, `[3:2]` mode, `[4]` master_q, `[5]` slave_q, `[6]` changed, `[7]` viol_flag, `[8]` cdc_flag; `[31:16]` event_seq |
+| `0x0C` | `REG_VIOL_CNT` | R | Setup-/Hold-Verletzungen |
+| `0x10` | `REG_CDC_CNT` | R | Eingangswechsel am Synchronisierer |
+| `0x14` | `REG_CHANGE_CNT` | R | Wechsel von Q, auch durch den async Clear |
+| `0x18` | `REG_VERSION` | R | `0x18010001` |
+| `0x1C` | `REG_BUILD_TS` | R | `USR_ACCESSE2`: Zeitstempel des Bitstreams |
+| `0x20` | `EVT_STATUS` | R | `[6:0]` Füllstand (0–64), `[8]` overflow, `[31:16]` dropped |
+| `0x24` | `EVT_TS` | R | Zeitstempel des ältesten Eintrags |
+| `0x28` | `EVT_DATA` | R | `[15:0]` Statuswort, `[31:16]` event_seq des ältesten Eintrags |
+| `0x2C` | `EVT_CTRL` | W1P | `[0]` POP, `[1]` FIFO, overflow und dropped löschen |
+| `0x30` | `TIME_NOW` | R | freilaufender 32-Bit-Zähler, 100 MHz |
+
+Hinweis: In Projekt 17 liegt `overflow` in `EVT_STATUS` auf Bit 15, hier auf Bit 8.
+
+## Tests
+
+`scripts/sim.sh` führt beide Testbenches aus und verlangt jeweils `Summary: N/N passed (failed=0)`.
+
+- `tb/tb_d_flipflop.v` (28 Checks, direkt am Kern): Reset; Latch transparent/haltend, Prellen; Modus 2 nur an der Flanke, kein Latch bei CLK=1, sync R auch bei CE=0; Master-Slave mit Single-Step; Setup/Hold (keine Verletzung ohne Flanke, genau eine pro Flanke, Policy 0 und 2); Modus 3 async Clear ohne Hänger, Zähler bleiben erhalten; sync Reset; Event-Log.
+- `tb/tb_axi_d_flipflop.v` (20 Checks, über AXI4-Lite): Handshake, Versionsregister (Byte `0x18`), Modus 2 mit Step, Modus 3 async Clear, Event-FIFO mit POP.

@@ -1,13 +1,40 @@
 # 18_d_flipflop — Allgemeine Beschreibung
 
-Aufbau auf Basis des `17-sr-latch`-Workflows und der gemeinsamen `common/`-Bausteine für das MYIR MYD-C7Z020-V2 (`xc7z020clg400-1`, AXI4-Lite an `0x43C00000`, `192.168.50.2:8080`).
+Projekt 18 baut auf `17_sr_latch` und den gemeinsamen Bausteinen in `projects/common/` auf. Es führt vom pegelgesteuerten D-Latch zum flankengesteuerten D-Flipflop und zeigt dabei, woher Setup- und Hold-Zeit kommen.
 
-## Betriebsmodi (`0..3`)
-- **Modus 0 (`D-Latch`):** Transparent bei aktivem Enable mit optionalem Prell-Burst.
-- **Modus 1 (`Master-Slave`):** Zwei gekoppelte D-Latches mit sichtbarem `master_q` und `slave_q`; `Q` wechselt nur an der steigenden Taktflanke.
-- **Modus 2 (`Natives FDRE`):** Synchrone Übernahme an `posedge clk` mit Clock-Enable und synchronem Reset.
-- **Modus 3 (`FDRE vs. FDCE`):** Umschaltbare Reset-Semantik zwischen synchronem und asynchronem Reset.
+## Grundidee
 
-## Setup/Hold & 2-stufiger CDC-Synchronisierer
-- Konfigurierbares Setup/Hold-Fenster (`0..15`) mit Verletzungszähler (`viol_cnt`) und Auflösung (`0=Undef/0`, `1=0`, `2=1`, `3=16-bit LFSR`).
-- Zweistufiger Flipflop-Synchronisierer (`ASYNC_REG`) mit Ereigniszähler (`cdc_cnt`) sowie Anbindung an `evt_detect.v` und `../common/rtl/evt_log.v`.
+Alles läuft synchron im 100-MHz-Takt `S_AXI_ACLK`. Der Takt des Flipflops ist ein **logischer Takt** `CLK` (Register `en_in`). Er wird nie als echter Takt verwendet: Seine steigende Flanke wird zum 1-Takt-Impuls `clk_edge`, der als Enable wirkt. `Single-Step` erzeugt denselben Impuls. So bleibt die statische Timing-Analyse sauber.
+
+Alle Eingänge (D, CLK, RST) laufen durch einen 2-FF-Synchronisierer. Weil D und CLK gleich verzögert werden, bleibt ihr zeitlicher Abstand erhalten.
+
+## Betriebsmodi
+
+**Modus 0 — D-Latch.** Bei EN=1 folgt Q dem Eingang D (transparent), bei EN=0 hält Q. Ein prellendes D läuft bei EN=1 bis Q durch.
+
+**Modus 1 — Master-Slave.** Zwei Latches hintereinander. Der Master ist bei CLK=0 transparent und folgt D, der Slave hält. An der steigenden Flanke schließt der Master, der Slave übernimmt seinen Wert. Q ändert sich nur an der Flanke, eine Änderung von D bei CLK=1 erreicht Q nicht. Das ist der Schritt vom Latch zum Flipflop, dieselbe Idee wie beim Master-Slave-JK-Flipflop in Projekt 15.
+
+**Modus 2 — FDRE.** Das D-Flipflop der 7-Series mit synchronem Reset R und Clock-Enable CE:
+
+| Flanke | R | CE | Q danach |
+| :---: | :---: | :---: | :--- |
+| nein | x | x | hält |
+| ja | 1 | x | 0 (R hat Vorrang vor CE) |
+| ja | 0 | 0 | hält |
+| ja | 0 | 1 | D |
+
+**Modus 3 — FDRE vs. FDCE.** Mit `ASYNC_RST=0` wirkt RST wie in Modus 2 erst an der Flanke. Mit `ASYNC_RST=1` übernimmt ein FDCE: sein `CLR` löscht Q sofort, ohne Flanke. Nach dem Ende von CLR lädt die nächste Flanke wieder normal.
+
+## Setup/Hold-Modell
+
+Ein echtes Flipflop braucht D eine Setup-Zeit vor und eine Hold-Zeit nach der Flanke stabil. Projekt 18 bildet das in Takten zu 10 ns nach (`setup_win`, `hold_win`, je 0–15):
+
+- **Setup-Verletzung:** D hat sich weniger als `setup_win` Takte vor der Flanke (oder an ihr) geändert.
+- **Hold-Verletzung:** D ändert sich 1 bis `hold_win` Takte nach der Flanke.
+- Ausgewertet wird nur an **aktiven** Flanken (Modus 1 immer, Modus 2/3 nur mit CE=1). Pro Flanke wird höchstens eine Verletzung gezählt.
+
+Bei einer Verletzung wählt `viol_policy` das Ergebnis: 0 = alten Wert halten, 1 = 0, 2 = 1, 3 = Zufall aus einem 16-Bit-LFSR. Das ist ein Modell der Metastabilität, keine echte: Im AXI-Pfad kann keine reale Setup-/Hold-Verletzung entstehen.
+
+## Event-Log
+
+Jede Änderung des Statusworts schreibt die Hardware mit 32-Bit-Zeitstempel (10 ns) in ein FIFO mit 64 Einträgen (`common/rtl/evt_log.v`, LUTRAM). Das Dashboard liest es über `EVT_*`-Register aus.

@@ -1,32 +1,76 @@
 # 18_d_flipflop — Build-, Deploy- & Test-Workflow
 
-Alle Befehle in WSL2 aus `~/FPGA/myd_c7z020_v2/18_d_flipflop` ausführen:
+Bearbeitet wird nur in der WSL-Arbeitskopie `~/FPGA/myd_c7z020_v2/18_d_flipflop`. Das Repo unter `~/git/MYD-C7Z020` ist reine Durchgangsstation.
 
-1. **Common-Tests & Simulation:**
+## 1. Tests
 
-    PW_VENV="/proc/no_venv" ../common/scripts/test_common.sh
-    ../common/scripts/sim_common.sh
-    ./scripts/sim.sh
-    ./scripts/test_sw.sh
+```bash
+cd ~/FPGA/myd_c7z020_v2/18_d_flipflop
+../common/scripts/test_common.sh
+../common/scripts/sim_common.sh
+./scripts/sim.sh        # tb_d_flipflop 28/28, tb_axi_d_flipflop 20/20
+./scripts/test_sw.sh    # SW_TEST_OK
+```
 
-2. **Schematics (Yosys + netlistsvg):**
+## 2. Version erhöhen
 
-    ./scripts/gen_schematics.sh
+Einzige Quelle ist `VERSION`; `rtl/version.vh` wird daraus erzeugt. Immer das Skript aus `common/` verwenden, **mit Präfix**:
 
-3. **Vivado 2026.2 + Bootgen (100 MHz via cmd.exe /c):**
+```bash
+HW_MACRO_PREFIX=D_FLIPFLOP ../common/scripts/bump_version.sh . hw patch   # nach RTL-Änderung
+HW_MACRO_PREFIX=D_FLIPFLOP ../common/scripts/bump_version.sh . sw patch   # nach SW/UI-Änderung
+grep -c D_FLIPFLOP_HW_VERSION rtl/version.vh                              # muss 1 sein
+```
 
-    ./scripts/build.sh
+Ohne `HW_MACRO_PREFIX` fehlt `D_FLIPFLOP_HW_VERSION`, dann kompiliert `axi_d_flipflop.v` nicht. Das projekteigene `scripts/bump_version.sh` nicht verwenden: Es schreibt die Projektnummer hexadezimal falsch (`0x12…` statt `0x18…`).
 
-   Hinweis: `vivado/build.tcl` benötigt `CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {100}` (sonst fällt Vivado auf 50 MHz zurück).
+## 3. Schematics (Yosys + netlistsvg)
 
-4. **Deployment auf MYD-C7Z020-V2 (`192.168.50.2:8080`):**
+```bash
+./scripts/gen_schematics.sh
+```
 
-    ./scripts/deploy.sh
-    ./scripts/deploy.sh --no-fpga
+## 4. Vivado 2026.2 + Bootgen
 
-   Hintergrundstart erfolgt entkoppelt via `setsid` in einem separaten `ssh ... "sh -s"`-Block ohne SSH-Hänger.
+```bash
+./scripts/build.sh
+```
 
-5. **Screenshots (`--mock` oder `--live`):**
+Gebaut wird unter `D:\vivado_builds\18_d_flipflop`, Berichte landen in `build/`. Prüfen nach jedem Build:
 
-    ./scripts/make_screenshots.sh --mock
-    ./scripts/make_screenshots.sh --live
+```bash
+grep -E "All user specified timing constraints are met" build/timing_summary.rpt
+grep -E "^\| (FDRE|FDCE|FDSE|LDCE|LDPE) " build/utilization.rpt   # genau 1 FDCE, kein LDCE/LDPE
+grep -iE "latch|multi-driven|CRITICAL WARNING" \
+  /mnt/d/vivado_builds/18_d_flipflop/prj/d_flipflop_proj.runs/synth_1/runme.log
+```
+
+`vivado/build.tcl` braucht `CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {100}`, sonst fällt Vivado auf 50 MHz zurück. Die Meldung „UNC-Pfade werden nicht unterstützt“ von `cmd.exe` ist harmlos.
+
+## 5. Deploy
+
+```bash
+./scripts/deploy.sh             # Bitstream + Software
+./scripts/deploy.sh --no-fpga   # nur Software und VERSION
+```
+
+Am Ende zeigt `deploy.sh` `/api/status`; `version` und `hw_version_expected` müssen gleich sein. Das Backend startet per `setsid` entkoppelt, Log unter `/var/log/d_flipflop_web.log` auf dem Board.
+
+## 6. Screenshots
+
+```bash
+./scripts/make_screenshots.sh --live   # vom Board, für docs/images
+./scripts/make_screenshots.sh --mock   # ohne Board, so läuft es in der CI
+```
+
+Beide schreiben nach `docs/images/`. Ins Repo gehören die Live-Bilder, also `--live` zuletzt ausführen.
+
+## 7. Commit & Push
+
+```bash
+cd ~/FPGA/myd_c7z020_v2
+common/scripts/push_project.sh -n 18_d_flipflop                 # Vorschau
+common/scripts/push_project.sh -m "Titel" -b "Text" 18_d_flipflop
+```
+
+Das Skript führt die Tests aus, synchronisiert mit `sync_to_repo.sh`, zeigt die Änderungen, prüft auf Passwörter, fragt nach und committet nur `projects/<PROJ>`.
