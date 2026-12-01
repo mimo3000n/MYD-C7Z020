@@ -28,6 +28,7 @@ module tb_axi_d_flipflop;
 
     reg  [31:0]         rd_val;
     reg  [31:0]         cdc_before_rst;
+    reg  [31:0]         st_before;
     reg  [31:0]         cdc_after_rst;
     integer             pass_cnt = 0;
     integer             fail_cnt = 0;
@@ -192,6 +193,12 @@ module tb_axi_d_flipflop;
         wait_clks(4);
         axi_read(6'h08, rd_val);
         check_cond(rd_val[0] === 1'b1, "AXI mode 2 step_clk latches Q=1");
+        st_before = rd_val;
+        axi_write(6'h04, 32'h0000_0000, 4'hF); // d_in=0 -> cdc_tgl kippt
+        wait_clks(4);
+        axi_read(6'h08, rd_val);
+        check_cond(rd_val[10] === ~st_before[10] && rd_val[9] === st_before[9] && rd_val[15:11] == 5'd0,
+                   "AXI STATUS[10] cdc_tgl kippt bei d_in-Wechsel, [9] viol_tgl bleibt");
 
         // 3. Modus 3 (FDCE async reset): async_rst_sel=1 (bit4), mode=3 (bits1:0)
         axi_read(6'h10, cdc_before_rst);

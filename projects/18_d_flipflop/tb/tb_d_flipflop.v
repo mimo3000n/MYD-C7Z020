@@ -162,6 +162,17 @@ module tb_d_flipflop;
 
     integer v0, c0, k, bad;
 
+    // Event-Monitor: ein Event ist eine Verletzung/CDC-Aenderung, wenn sein Toggle-Bit
+    // vom vorherigen Event abweicht (genau so wertet das Backend aus)
+    reg [1:0] ev_tgl_prev = 2'b00;
+    integer   ev_vhit = 0, ev_chit = 0, e0, e1;
+    reg [1:0] t0;
+    always @(posedge clk) if (evt_wr_en) begin
+        if (evt_wr_data[9]  != ev_tgl_prev[0]) ev_vhit = ev_vhit + 1;
+        if (evt_wr_data[10] != ev_tgl_prev[1]) ev_chit = ev_chit + 1;
+        ev_tgl_prev <= evt_wr_data[10:9];
+    end
+
     task run_stim;  // ein Stimulus: D -> dval, Abstand off = t_D - t_Flanke
         input integer off;
         input         dval;
@@ -248,7 +259,7 @@ module tb_d_flipflop;
         // Stimulus-Generator: Sweep -8..+8, Setup 4 / Hold 3, Modus 2, CE=1, Policy 2 (=1)
         mode = 2; async_rst_sel = 0; ce_en = 1; en_in = 0; d_in = 0; rst_in = 0;
         setup_win = 4; hold_win = 3; viol_policy = 2; tick(10);
-        v0 = viol_cnt; bad = 0;
+        v0 = viol_cnt; bad = 0; e0 = ev_vhit;
         for (k = -8; k <= 8; k = k + 1) begin
             run_stim(k, 1'b0);
             if (stim_done !== 1'b1) bad = bad + 1;
@@ -259,6 +270,7 @@ module tb_d_flipflop;
         end
         check_cond(bad == 0, "T1: Sweep -8..+8: Setup bei -3..0, Hold bei 1..3, sonst Q korrekt");
         check_cond(viol_cnt == v0 + 7, "T2: genau 7 Verletzungen im Sweep");
+        check_cond(ev_vhit == e0 + 7, "X1: Event-Log: genau 7 Events mit gekipptem viol_tgl");
         run_stim(-10, 1'b1);
         check_cond(!stim_su && !stim_ho && stim_q === 1'b1, "T3: D 10 Takte vor Flanke: keine Verletzung, Q=D");
         run_stim(10, 1'b1);
@@ -270,6 +282,16 @@ module tb_d_flipflop;
         mode = 0; tick(4); run_stim(0, 1'b1);
         check_cond(!stim_su && !stim_ho && stim_q === 1'b1, "T7: Modus 0 (Latch): kein Setup/Hold");
         viol_policy = 0; setup_win = 0; hold_win = 0; mode = 2; tick(4);
+
+        // Toggle-Bits: clear_cnt und soft_reset lassen sie stehen, CDC kippt pro d_in-Wechsel
+        t0 = status_word[10:9]; pulse_clear();
+        check_cond(viol_flag === 1'b0 && status_word[10:9] === t0, "X2: clear_cnt loescht Flag, Toggle-Bits bleiben");
+        soft_reset = 1; tick(1); soft_reset = 0; tick(3);
+        check_cond(status_word[10:9] === t0, "X3: soft_reset laesst Toggle-Bits stehen");
+        e1 = ev_chit; e0 = ev_vhit;
+        d_in = ~d_in; tick(5); d_in = ~d_in; tick(5); d_in = ~d_in; tick(5);
+        check_cond(ev_chit == e1 + 3 && status_word[10] === ~t0[1], "X4: 3 d_in-Wechsel -> 3 CDC-Events, cdc_tgl gekippt");
+        check_cond(ev_vhit == e0 && status_word[9] === t0[0], "X5: ohne Flanke kein viol_tgl-Event");
 
         // Event-Log
         check_cond(evt_count > 7'd0 && evt_time_now > 32'd0, "E1: evt_log hat Eintraege");

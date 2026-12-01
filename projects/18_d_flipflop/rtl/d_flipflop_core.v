@@ -51,6 +51,8 @@ module d_flipflop_core #(
     (* ASYNC_REG = "TRUE" *) reg [1:0] rst_sync;
 
     reg        en_prev, d_prev, d_in_prev, q_prev;
+    reg        viol_tgl;    // kippt bei jeder Setup/Hold-Verletzung (nur rst_n)
+    reg        cdc_tgl;     // kippt bei jedem Wechsel von d_in (nur rst_n)
     reg [7:0]  d_age;       // Takte seit letztem Wechsel von d_eff (FF = alt)
     reg [7:0]  clk_age;     // Takte seit letzter aktiver Flanke (FF = alt)
     reg        hold_armed;  // Hold-Fenster offen, noch keine Verletzung
@@ -114,7 +116,8 @@ module d_flipflop_core #(
         if (viol_ho && (mode != 2'd0)) q_nxt = viol_val;        // Hold-Verletzung
     end
 
-    assign status_word = {7'd0, cdc_flag, viol_flag, changed, slave_q, master_q, mode, q_n, q};
+    // [9]/[10]: Toggle-Bits -> jedes Event zeigt, ob es selbst eine Verletzung/CDC-Aenderung war
+    assign status_word = {5'd0, cdc_tgl, viol_tgl, cdc_flag, viol_flag, changed, slave_q, master_q, mode, q_n, q};
 
     // FDCE: einziges FF mit asynchronem Reset, CLR direkt aus Register
     always @(posedge clk or posedge clr_r) begin
@@ -207,6 +210,7 @@ module d_flipflop_core #(
         if (!rst_n) begin
             d_sync <= 2'b00; en_sync <= 2'b00; rst_sync <= 2'b00;
             d_in_prev <= 1'b0; lfsr <= 16'hACE1;
+            viol_tgl <= 1'b0; cdc_tgl <= 1'b0;
             viol_cnt <= 32'd0; cdc_cnt <= 32'd0; change_cnt <= 32'd0;
         end else begin
             d_sync   <= {d_sync[0], d_in};
@@ -214,6 +218,8 @@ module d_flipflop_core #(
             rst_sync <= {rst_sync[0], rst_in};
             d_in_prev <= d_in;
             lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
+            if (viol_now && !soft_reset) viol_tgl <= ~viol_tgl;  // unabhaengig von clear_cnt
+            if (d_in != d_in_prev && !step_clk) cdc_tgl <= ~cdc_tgl;
             if (clear_cnt) begin
                 viol_cnt <= 32'd0; cdc_cnt <= 32'd0; change_cnt <= 32'd0;
             end else begin

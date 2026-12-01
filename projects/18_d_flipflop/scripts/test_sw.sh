@@ -91,6 +91,27 @@ try:
         raise AssertionError("sweep from > to haette 400 liefern muessen")
     except urllib.error.HTTPError as e:
         assert e.code == 400
+    # Event-Flags: viol_hit/cdc_hit gelten fuer DAS Event, viol_flag bleibt sticky
+    def events_since(eid):
+        u = f"http://127.0.0.1:{port}/api/events?since_id={eid}&limit=50"
+        return json.loads(urllib.request.urlopen(u, timeout=3).read().decode())["events"]
+    post("/api/ctrl", {"mode": 2, "ce_en": 1, "viol_policy": 1, "clear_cnt": 1, "clear_events": 1})
+    last = max([e["id"] for e in events_since(0)], default=0)
+    post("/api/inputs", {"setup_win": 4, "hold_win": 3, "d_in": 0, "en_in": 0})
+    post("/api/inputs", {"d_in": 1})
+    post("/api/ctrl", {"viol_policy": 0})
+    post("/api/inputs", {"d_in": 0})
+    ev = events_since(last)[-3:]
+    assert [e["viol_hit"] for e in ev] == [1, 1, 0], ev
+    assert [e["viol_flag"] for e in ev] == [1, 1, 1], ev
+    assert [e["cdc_hit"] for e in ev] == [1, 1, 1], ev
+    # HW-Pfad von _evt_hits: Toggle-Vergleich ab 0x18030000, sticky Flags davor
+    with backend._evt_lock:
+        saved, backend._evt_tgl_prev = backend._evt_tgl_prev, None
+        seq = [backend._evt_hits(st16, True) for st16 in (0x0180, 0x0380, 0x0380, 0x0780, 0x0580)]
+        assert seq == [(0, 0), (1, 0), (0, 0), (0, 1), (1, 0)], seq
+        assert backend._evt_hits(0x0180, False) == (1, 1)
+        backend._evt_tgl_prev = saved
     print("SW_TEST_OK")
 finally:
     srv.shutdown()

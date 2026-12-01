@@ -635,7 +635,10 @@
       $("reg-evc").textContent = `FIFO: ${st.event_count ?? 0}`;
       $("reg-pol").textContent = `Policy: ${st.viol_policy ?? 0}`;
 
-      state.wave.push({ d: st.d_in ? 1 : 0, en: st.en_in ? 1 : 0, m: st.master_q ? 1 : 0, s: st.slave_q ? 1 : 0, q: st.q ? 1 : 0, v: st.viol_flag ? 1 : 0 });
+      // VIOL-Spur: nur Samples, in denen viol_cnt gestiegen ist (viol_flag ist sticky)
+      const vc = Number(st.viol_cnt ?? 0), vNew = state.violCnt !== undefined && vc > state.violCnt ? 1 : 0;
+      state.violCnt = vc;
+      state.wave.push({ d: st.d_in ? 1 : 0, en: st.en_in ? 1 : 0, m: st.master_q ? 1 : 0, s: st.slave_q ? 1 : 0, q: st.q ? 1 : 0, v: vNew });
       if (state.wave.length > 120) state.wave.shift();
       renderSvg(st); renderTruthTable(st); drawWave();
     }
@@ -663,7 +666,8 @@
           events.forEach((ev) => {
             state.lastId = Math.max(state.lastId, ev.id || 0);
             const tr = document.createElement("tr");
-            const flg = (ev.viol_flag ? '<span class="flg v">VIOL</span>' : "") + (ev.cdc_flag ? '<span class="flg c">CDC</span>' : "");
+            const vh = ev.viol_hit ?? ev.viol_flag, ch = ev.cdc_hit ?? ev.cdc_flag;  // *_hit: dieses Event (HW >= 0x18030000)
+            const flg = (vh ? '<span class="flg v">VIOL</span>' : "") + (ch ? '<span class="flg c">CDC</span>' : "");
             tr.innerHTML = `<td>${ev.id}</td><td>${(ev.t_us / 1000).toFixed(2)}</td><td>${Number(ev.dt_us || 0).toFixed(1)}</td><td>${ev.mode}</td><td>${ev.master_q}/${ev.slave_q}</td><td>${ev.q}</td><td>${flg || "-"}</td>`;
             tb.insertBefore(tr, tb.firstChild);
             while (tb.children.length > 80) tb.removeChild(tb.lastChild);

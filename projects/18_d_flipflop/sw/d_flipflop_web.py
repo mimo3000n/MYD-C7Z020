@@ -43,6 +43,7 @@ TIME_NOW = 0x30
 REG_STIM = 0x34
 REG_STIM_RES = 0x38
 MIN_STIM_HW = 0x18020000
+MIN_TGL_HW = 0x18030000   # STATUS[9]/[10]: viol_tgl / cdc_tgl
 
 CLK_HZ = 100_000_000.0
 MIN_HW_VERSION = 0x18000000
@@ -105,6 +106,9 @@ class DFlipFlopBackend:
         self._mock_build_ts = 0x0E34C826
         self._mock_stim = 0
         self._mock_stim_res = 0
+        self._mock_viol_tgl = 0
+        self._mock_cdc_tgl = 0
+        self._evt_tgl_prev: int | None = 0 if self.mock else None
 
         if not self.mock:
             fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
@@ -121,6 +125,8 @@ class DFlipFlopBackend:
                 os.close(fd)
                 raise
 
+        if not self.mock and self._rd32(REG_VERSION) >= MIN_TGL_HW:
+            self._evt_tgl_prev = (self._rd32(REG_STATUS) >> 9) & 0x03
         self._poller = EventPoller(self._poll_hw_once, tag="dff18", log_interval_s=5.0)
         self._poller.start(0.025)
 
@@ -187,6 +193,7 @@ class DFlipFlopBackend:
                     self._mock_inputs = val & 0x0FFF
                     if self._mock_inputs != prev:
                         self._mock_cdc_cnt = (self._mock_cdc_cnt + 1) & 0xFFFFFFFF
+                        self._mock_cdc_tgl ^= 1
                         mode = self._mock_ctrl & 0x03
                         if mode == 0 and ((self._mock_inputs & 0x02) != 0):
                             self._mock_change_cnt = (self._mock_change_cnt + 1) & 0xFFFFFFFF
@@ -196,6 +203,7 @@ class DFlipFlopBackend:
                         hold_w = (self._mock_inputs >> 8) & 0x0F
                         if (setup_w > 0 or hold_w > 0) and ((self._mock_ctrl >> 2) & 0x03) != 0:
                             self._mock_viol_cnt = (self._mock_viol_cnt + 1) & 0xFFFFFFFF
+                            self._mock_viol_tgl ^= 1
                         self._push_mock_event(self._mock_ticks)
                 elif offset == REG_STIM:
                     self._mock_stim_write(val)
@@ -228,7 +236,24 @@ class DFlipFlopBackend:
             | ((changed & 0x01) << 6)
             | ((viol_flag & 0x01) << 7)
             | ((cdc_flag & 0x01) << 8)
+            | ((self._mock_viol_tgl & 0x01) << 9)
+            | ((self._mock_cdc_tgl & 0x01) << 10)
         )
+
+    def _evt_hits(self, status_16: int, tgl_hw: bool) -> tuple[int, int]:
+        """Hat DIESES Event eine Verletzung/CDC-Aenderung? (unter _evt_lock aufrufen)
+
+        Ab HW 0x18030000 kippen STATUS[9]/[10] bei jeder Verletzung bzw. jedem d_in-Wechsel;
+        ein Event zaehlt, wenn sein Bit vom vorherigen Event abweicht. Aeltere HW: sticky Flags.
+        """
+        if not tgl_hw:
+            return (status_16 >> 7) & 0x01, (status_16 >> 8) & 0x01
+        tgl = (status_16 >> 9) & 0x03
+        prev, self._evt_tgl_prev = self._evt_tgl_prev, tgl
+        if prev is None:
+            return 0, 0
+        diff = tgl ^ prev
+        return diff & 0x01, (diff >> 1) & 0x01
 
     def _push_mock_event(self, ticks: int) -> None:
         self._mock_seq = (self._mock_seq + 1) & 0xFFFF
@@ -236,6 +261,7 @@ class DFlipFlopBackend:
         raw_ticks = ticks & 0xFFFFFFFF
         t_us, dt_us = self._poller.unwrap_us(raw_ticks, tick_hz=CLK_HZ)
         with self._evt_lock:
+            viol_hit, cdc_hit = self._evt_hits(status_16, True)
             ev = {
                 "id": self._next_id,
                 "seq": self._mock_seq,
@@ -250,6 +276,8 @@ class DFlipFlopBackend:
                 "slave_q": (status_16 >> 5) & 0x01,
                 "viol_flag": (status_16 >> 7) & 0x01,
                 "cdc_flag": (status_16 >> 8) & 0x01,
+                "viol_hit": viol_hit,
+                "cdc_hit": cdc_hit,
             }
             self._next_id += 1
             self._events.append(ev)
@@ -275,6 +303,7 @@ class DFlipFlopBackend:
             status_16 = raw_data & 0xFFFF
             seq = (raw_data >> 16) & 0xFFFF
             with self._evt_lock:
+                viol_hit, cdc_hit = self._evt_hits(status_16, hw_ver >= MIN_TGL_HW)
                 self._events.append(
                     {
                         "id": self._next_id,
@@ -291,6 +320,8 @@ class DFlipFlopBackend:
                         "slave_q": (status_16 >> 5) & 0x01,
                         "viol_flag": (status_16 >> 7) & 0x01,
                         "cdc_flag": (status_16 >> 8) & 0x01,
+                        "viol_hit": viol_hit,
+                        "cdc_hit": cdc_hit,
                     }
                 )
                 self._next_id += 1
@@ -366,6 +397,7 @@ class DFlipFlopBackend:
                        self._compute_mock_status_16() & 1, (inp >> 2) & 1)
         if r["setup"] or r["hold"]:
             self._mock_viol_cnt = (self._mock_viol_cnt + 1) & 0xFFFFFFFF
+            self._mock_viol_tgl ^= 1
         self._mock_stim_res = ((off & 0xFF) << 8) | (r["q"] << 4) | (r["hold"] << 3) | (r["setup"] << 2) | 1
 
     def stim(self, data: dict[str, Any]) -> dict[str, Any]:

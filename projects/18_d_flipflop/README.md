@@ -4,23 +4,23 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard mit Stimulus-Sweep](docs/images/05_18_d_flipflop.png)
 
-## Verifizierte Kennzahlen (`HW 0x18020000` / `SW v0.3.0`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x18030000` / `SW v0.5.0`, Vivado 2026.2)
 
-Build `2026-12-01 21:34:53` (`USR_ACCESSE2` = `0x0E3558B5`).
+Build `2026-12-01 22:33:51` (`USR_ACCESSE2` = `0x0E356873`).
 
 | Metrik | Wert | Details |
 | :--- | :---: | :--- |
 | **Takt (`clk_fpga_0`)** | `100.000 MHz` (`10.000 ns`) | |
-| **Timing (Setup)** | `WNS = +3.429 ns`, `TNS = 0.000 ns` | `0 / 2786` failing endpoints |
-| **Timing (Hold)** | `WHS = +0.079 ns`, `THS = 0.000 ns` | `0 / 2786` failing endpoints |
-| **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1020` failing endpoints |
-| **Slice LUTs** | `770 / 53200` (`1.45 %`) | davon `140` LUTRAM (`20x RAM64M`, Event-FIFO) |
-| **Slice Registers** | `875 / 106400` (`0.82 %`) | `832` FDRE, `42` FDSE, **`1` FDCE** (nur `q_fdce`) |
+| **Timing (Setup)** | `WNS = +3.675 ns`, `TNS = 0.000 ns` | `0 / 2826` failing endpoints |
+| **Timing (Hold)** | `WHS = +0.037 ns`, `THS = 0.000 ns` | `0 / 2826` failing endpoints |
+| **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0` failing endpoints |
+| **Slice LUTs** | `773 / 53200` (`1.45 %`) | davon `144` LUT as Memory (Event-FIFO) |
+| **Slice Registers** | `881 / 106400` (`0.83 %`) | `838` FDRE, `42` FDSE, **`1` FDCE** (nur `q_fdce`) |
 | **Latches** | keine | kein LDCE/LDPE in `utilization.rpt` |
-| **Simulation** | `35/35` (`tb_d_flipflop`), `30/30` (`tb_axi_d_flipflop`) | `83141/83141` (`tb_evt_log`), `test_sw.sh` grün (inkl. Stimulus) |
-| **Board** | Stimulus-Sweep −8…+8 (Modus 2) und −16…+16 (Modus 1) | Setup bei −3…0, Hold bei +1…+3, wie in der Simulation |
+| **Simulation** | `40/40` (`tb_d_flipflop`), `33/33` (`tb_axi_d_flipflop`) | `83141/83141` (`tb_evt_log`), `test_sw.sh` grün (inkl. Stimulus) |
+| **Board** | Stimulus-Sweep −8…+8 (Modus 2) und −16…+16 (Modus 1) | Setup bei −3…0, Hold bei +1…+3, wie in der Simulation; Sweep Modus 1: `viol_cnt` = 7 und genau 7 Events mit `viol_hit`, 3 D-Wechsel: 3 Events mit `cdc_hit`, keins mit `viol_hit` |
 
-Gegenüber `0x18010001`: +73 LUTs und +52 Flipflops für den Stimulus-Generator.
+Gegenüber `0x18020000`: +3 LUTs und +6 Flipflops für die Toggle-Bits `STATUS[9]`/`[10]` (Event-Flags pro Ereignis). Davor (`0x18010001` → `0x18020000`): +73 LUTs und +52 Flipflops für den Stimulus-Generator.
 
 ## Modi
 

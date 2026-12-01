@@ -56,3 +56,5 @@ Auf dem Board gemessen (HW `0x18020000`, Modus 2, CE=1, Policy 0): genau dieses 
 ## Event-Log
 
 Jede Änderung des Statusworts schreibt die Hardware mit 32-Bit-Zeitstempel (10 ns) in ein FIFO mit 64 Einträgen (`common/rtl/evt_log.v`, LUTRAM). Das Dashboard liest es über `EVT_*`-Register aus.
+
+**Sticky Flag oder Ereignis?** `viol_flag` (Bit 7) und `cdc_flag` (Bit 8) bleiben nach der ersten Verletzung bzw. dem ersten D-Wechsel stehen, bis `clear_cnt` sie löscht. Für Kachel und Setup/Hold-Wächter ist das gewollt, so geht keine Verletzung verloren. Im Event-Log würde es aber jedes spätere Event als Verletzung markieren. Ab HW `0x18030000` kippen deshalb `viol_tgl` (Bit 9) bei jeder Verletzung und `cdc_tgl` (Bit 10) bei jedem Wechsel von `d_in`. Jedes Kippen ändert das Statuswort und erzeugt damit ein eigenes Event. Ein Event ist genau dann eine Verletzung, wenn sein Bit 9 vom vorherigen Event abweicht. Die Toggle-Bits hängen nur an `rst_n`, `clear_cnt` und Soft-Reset lassen sie stehen.
