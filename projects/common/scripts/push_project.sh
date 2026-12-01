@@ -6,10 +6,14 @@
 #   --no-test  sim.sh / test_sw.sh nicht ausfuehren
 set -euo pipefail
 
-BASE="${BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE="${BASE:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 REPO="${REPO:-$HOME/git/MYD-C7Z020}"
-[[ -x "$BASE/sync_to_repo.sh" ]] || {
-    echo "FEHLER: $BASE/sync_to_repo.sh fehlt - nur aus der WSL-Arbeitskopie starten" >&2; exit 1; }
+SYNC="$SCRIPT_DIR/sync_to_repo.sh"
+[[ -x "$SYNC" ]] || { echo "FEHLER: $SYNC fehlt" >&2; exit 1; }
+if [[ "$(realpath "$BASE")" == "$(realpath -m "$REPO/projects")" ]]; then
+    echo "FEHLER: aus der Repo-Kopie gestartet - nur aus der WSL-Arbeitskopie verwenden" >&2; exit 1
+fi
 DRY=0; TEST=1; TITLE=""; BODY=""; PROJS=()
 
 usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
@@ -53,7 +57,7 @@ if [[ $TEST -eq 1 ]]; then
 fi
 
 step "Sync nach $REPO"
-"$BASE/sync_to_repo.sh" "${PROJS[@]}"
+SRC="$BASE" REPO="$REPO" "$SYNC" "${PROJS[@]}"
 for p in "${PROJS[@]}"; do rm -rf "$REPO/projects/$p/build"; done
 
 step "Aenderungen (wuerden gestaged)"
