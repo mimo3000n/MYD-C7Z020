@@ -123,10 +123,11 @@ class EventPoller:
 
     def start(self, interval_s: float = 0.025) -> None:
         if self._thread is None:
-            self._stop_evt = threading.Event()
+            stop_evt = threading.Event()
+            self._stop_evt = stop_evt
             self._thread = threading.Thread(
                 target=self._loop,
-                args=(float(interval_s),),
+                args=(stop_evt, float(interval_s)),
                 name=f"{self._tag}-poller",
                 daemon=True,
             )
@@ -140,7 +141,7 @@ class EventPoller:
             self._thread = None
             self._stop_evt = None
 
-    def _loop(self, interval_s: float) -> None:
-        while self._stop_evt is not None and not self._stop_evt.is_set():
+    def _loop(self, stop_evt: threading.Event, interval_s: float) -> None:
+        while not stop_evt.is_set():
             self.poll_once()
-            self._stop_evt.wait(interval_s)
+            stop_evt.wait(interval_s)
