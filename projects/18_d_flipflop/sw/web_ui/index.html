@@ -108,7 +108,11 @@
     <section class="card">
       <div class="card-hdr">
         <h2>Live-Schaltbild &amp; Signalpfade</h2>
-        <span id="svg-subtitle" class="sub">100 MHz synchron · LUTLP-1-frei</span>
+        <div class="tabs" style="align-items:center;gap:8px">
+          <span id="svg-subtitle" class="sub">100 MHz synchron · LUTLP-1-frei</span>
+          <button id="btn-view-block" class="tab active">Block</button>
+          <button id="btn-view-nand" class="tab">6-NAND</button>
+        </div>
       </div>
       <div class="svg-wrap">
         <svg id="schem-svg" viewBox="0 0 760 310" xmlns="http://www.w3.org/2000/svg">
@@ -188,6 +192,44 @@
           <circle id="led-qn" cx="668" cy="182" r="8" fill="#22c55e"/>
           <text x="688" y="175" fill="#94a3b8" font-size="10" font-family="Consolas">OUT /Q</text>
           <text id="svg-qn-big" x="688" y="196" fill="#4ade80" font-size="20" font-weight="700" font-family="Consolas">1</text>
+        </svg>
+        <svg id="schem-nand" viewBox="0 0 760 310" xmlns="http://www.w3.org/2000/svg" style="display:none">
+          <!-- 6-NAND D-FF (74x74-Struktur): G1..G4 Eingangs-Latches, G5/G6 Ausgangs-Latch -->
+          <rect x="186" y="10" width="148" height="286" rx="8" fill="none" stroke="#38bdf8" stroke-dasharray="4 4" opacity=".45"/>
+          <text x="260" y="307" text-anchor="middle" fill="#7dd3fc" font-size="9" font-family="Consolas">G1–G4 EINGANG (≈MASTER)</text>
+          <rect x="462" y="62" width="112" height="176" rx="8" fill="none" stroke="#34d399" stroke-dasharray="4 4" opacity=".45"/>
+          <text x="518" y="56" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="Consolas">G5/G6 AUSGANG (SLAVE)</text>
+          <rect x="14" y="134" width="66" height="32" rx="6" fill="#132033" stroke="#334155" stroke-width="1.5"/>
+          <text x="47" y="148" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">CLK</text>
+          <text id="nd-clk" x="47" y="161" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="Consolas">0</text>
+          <rect x="14" y="257" width="66" height="32" rx="6" fill="#132033" stroke="#334155" stroke-width="1.5"/>
+          <text x="47" y="271" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="Consolas">D</text>
+          <text id="nd-d" x="47" y="284" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="Consolas">0</text>
+          <g fill="none" stroke="#475569" stroke-width="2.2">
+            <path id="nw-clk" d="M80 150 H170 M170 128 V195 M170 128 H230 M170 195 H230"/>
+            <path id="nw-d" d="M80 273 H230"/>
+            <path id="nw-g1" d="M288 50 H302 V84 H212 V112 H230"/>
+            <path id="nw-g2" d="M288 120 H430 V92 H500 M316 120 V22 H204 V58 H230 M316 120 V160 H220 V183 H230"/>
+            <path id="nw-g3" d="M288 195 H330 V213 H500 M330 213 V236 H214 V257 H230"/>
+            <path id="nw-g4" d="M288 265 H340 V290 H196 V42 H230 M196 207 H230"/>
+            <path id="nw-g5" d="M558 100 H640 M580 100 V150 H486 V197 H500"/>
+            <path id="nw-g6" d="M558 205 H640 M590 205 V262 H470 V108 H500"/>
+          </g>
+          <g id="nand-dots">
+            <circle id="nj-clk" cx="170" cy="150" r="3.5" fill="#475569"/><circle id="nj-g2" cx="316" cy="120" r="3.5" fill="#475569"/>
+            <circle id="nj-g3" cx="330" cy="213" r="3.5" fill="#475569"/><circle id="nj-g4" cx="196" cy="207" r="3.5" fill="#475569"/>
+            <circle id="nj-g5" cx="580" cy="100" r="3.5" fill="#475569"/><circle id="nj-g6" cx="590" cy="205" r="3.5" fill="#475569"/>
+          </g>
+          <g id="nand-gates" font-family="Consolas"></g>
+          <rect id="nd-qpad" x="640" y="76" width="104" height="48" rx="8" fill="#122032" stroke="#334155" stroke-width="1.8"/>
+          <text x="652" y="94" fill="#94a3b8" font-size="10">Q = G5</text>
+          <text id="nd-q" x="652" y="116" fill="#e2e8f0" font-size="18" font-weight="700">0</text>
+          <rect id="nd-qnpad" x="640" y="181" width="104" height="48" rx="8" fill="#122032" stroke="#334155" stroke-width="1.8"/>
+          <text x="652" y="199" fill="#94a3b8" font-size="10">/Q = G6</text>
+          <text id="nd-qn" x="652" y="221" fill="#e2e8f0" font-size="18" font-weight="700">1</text>
+          <text x="352" y="114" fill="#94a3b8" font-size="10" font-family="Consolas">/S</text>
+          <text x="352" y="189" fill="#94a3b8" font-size="10" font-family="Consolas">/R</text>
+          <text id="nd-foot" x="750" y="296" text-anchor="end" fill="#94a3b8" font-size="10.5" font-family="Consolas">6-NAND · CLK=0: /S=/R=1, Ausgang hält</text>
         </svg>
       </div>
     </section>
@@ -412,7 +454,67 @@
       setWire("w-ms", st.master_q, "#fbbf24");
       setWire("w-q", st.q, "#22c55e");
       setWire("w-qn", st.q_n, "#22c55e");
+      renderNand(st);
     }
+
+    // ---- 6-NAND-Ansicht (74x74-Struktur) ----
+    // NAND-EVAL-BEGIN
+    // Stabiler Gatterzustand aus D, CLK und gespeichertem Q (Q = Hardware-Ausgang).
+    // G1=NAND(G4,G2) G2=NAND(G1,CLK)=/S G3=NAND(G2,CLK,G4)=/R G4=NAND(G3,D) G5=NAND(G2,G6)=Q G6=NAND(G3,G5)=/Q
+    function nandEval(d, clk, q) {
+      const n = (...a) => (a.every(Boolean) ? 0 : 1);
+      d = d ? 1 : 0; q = q ? 1 : 0;
+      const g2 = clk && q ? 0 : 1;
+      const g3 = clk && !q ? 0 : 1;
+      const g4 = n(g3, d), g1 = n(g4, g2);
+      return { g1, g2, g3, g4, g5: q, g6: 1 - q };
+    }
+    // NAND-EVAL-END
+    const NAND_G = { g1: [230, 30, 2], g2: [230, 100, 2], g3: [230, 175, 3], g4: [230, 245, 2], g5: [500, 80, 2], g6: [500, 185, 2] };
+    (function buildNandGates() {
+      const ns = "http://www.w3.org/2000/svg", root = $("nand-gates");
+      for (const [k, [x, y]] of Object.entries(NAND_G)) {
+        const mk = (tag, at) => { const e = document.createElementNS(ns, tag); for (const a in at) e.setAttribute(a, at[a]); root.appendChild(e); return e; };
+        mk("path", { id: "nd-body-" + k, d: `M${x} ${y} h28 a20 20 0 0 1 0 40 h-28 z`, fill: "#13253a", stroke: "#38bdf8", "stroke-width": 1.5 });
+        mk("circle", { cx: x + 53, cy: y + 20, r: 5, fill: "#13253a", stroke: "#38bdf8", "stroke-width": 1.5 });
+        mk("text", { x: x + 22, y: y + 25, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 12, "font-weight": 700 }).textContent = k.toUpperCase();
+        mk("text", { id: "nd-v-" + k, x: x + 62, y: y + 14, fill: "#e2e8f0", "font-size": 11, "font-weight": 700 }).textContent = "1";
+      }
+    })();
+    function renderNand(st) {
+      const m = Number(st.mode ?? 0), d = st.d_in ? 1 : 0, clk = st.en_in ? 1 : 0, q = st.q ? 1 : 0;
+      const g = nandEval(d, clk, q);
+      $("nd-d").textContent = d; $("nd-clk").textContent = clk;
+      const dot = (id, v, c) => $(id).setAttribute("fill", v ? c : "#475569");
+      setWire("nw-d", d, "#38bdf8"); setWire("nw-clk", clk, "#a78bfa"); dot("nj-clk", clk, "#a78bfa");
+      for (const k of Object.keys(NAND_G)) {
+        const v = g[k];
+        $("nd-v-" + k).textContent = v;
+        $("nd-v-" + k).setAttribute("fill", v ? "#4ade80" : "#94a3b8");
+        $("nd-body-" + k).setAttribute("stroke", (k === "g2" || k === "g3") && !v ? "#f59e0b" : "#38bdf8");
+        const c = k === "g5" || k === "g6" ? "#22c55e" : "#fbbf24";
+        setWire("nw-" + k, v, c);
+        if ($("nj-" + k)) dot("nj-" + k, v, c);
+      }
+      $("nd-q").textContent = g.g5; $("nd-qn").textContent = g.g6;
+      $("nd-qpad").setAttribute("stroke", g.g5 ? "#22c55e" : "#334155");
+      $("nd-qnpad").setAttribute("stroke", g.g6 ? "#22c55e" : "#334155");
+      $("nd-foot").textContent = m === 0 ? "Modus 0 = Latch: 6-NAND zeigt Flanken-FF"
+        : !clk ? "CLK=0: /S=/R=1, G1 folgt D, Ausgang hält"
+        : (q ? "CLK=1: /S=0 setzt Q, D gesperrt" : "CLK=1: /R=0 löscht Q, D gesperrt");
+    }
+    function setSchemView(v) {
+      const nand = v === "nand";
+      $("schem-svg").style.display = nand ? "none" : "";
+      $("schem-nand").style.display = nand ? "" : "none";
+      $("btn-view-block").classList.toggle("active", !nand);
+      $("btn-view-nand").classList.toggle("active", nand);
+      try { localStorage.setItem("dff_schem_view", v); } catch (e) { /* Storage optional */ }
+      if (state.st && state.st.mode !== undefined) renderNand(state.st);
+    }
+    $("btn-view-block").addEventListener("click", () => setSchemView("block"));
+    $("btn-view-nand").addEventListener("click", () => setSchemView("nand"));
+    try { if (localStorage.getItem("dff_schem_view") === "nand") setSchemView("nand"); } catch (e) { /* ignore */ }
 
     function renderTruthTable(st) {
       const m = Number(st.mode ?? 0);
