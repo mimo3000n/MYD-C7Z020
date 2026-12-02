@@ -87,5 +87,14 @@ open_run impl_1
 report_timing_summary -file "${out_dir}/timing_summary.rpt"
 report_utilization    -file "${out_dir}/utilization.rpt"
 
+# TIMING-CHECK: Abbruch bei Setup-/Hold-Verletzung oder Latch, bevor ein Bitstream exportiert wird
+set wns [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]]
+set whs [get_property SLACK [get_timing_paths -hold  -max_paths 1 -nworst 1]]
+set n_latch [llength [get_cells -hier -quiet -filter {PRIMITIVE_TYPE =~ REGISTER.LATCH.*}]]
+set n_async [llength [get_cells -hier -quiet -filter {REF_NAME == FDCE || REF_NAME == FDPE}]]
+puts "CHECK: WNS=$wns ns WHS=$whs ns Latches=$n_latch FDCE/FDPE=$n_async"
+if {$wns < 0 || $whs < 0} { error "Timing nicht erfuellt: WNS=$wns WHS=$whs" }
+if {$n_latch != 0} { error "Latches im Design: $n_latch" }
+
 file copy -force "${build_dir}/${proj_name}.runs/impl_1/system_wrapper.bit" "${out_dir}/system_wrapper.bit"
 puts "=== VIVADO BUILD OK: ${out_dir}/system_wrapper.bit ==="

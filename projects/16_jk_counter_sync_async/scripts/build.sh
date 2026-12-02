@@ -24,6 +24,9 @@ if [[ "$SW_ONLY" -eq 0 ]]; then
     cp -f rtl/*.v "$WIN_WSL/rtl/"
     cp -f vivado/* "$WIN_WSL/vivado/"
 
+    # Altstand entfernen: bricht Vivado ab, bleibt kein altes Bitstream fuer deploy.sh liegen
+    rm -f "$WIN_WSL/out/system_wrapper.bit" "$WIN_WSL/out/system_wrapper.bit.bin" \
+          "$WIN_WSL/system_wrapper.bit.bin" out/system_wrapper.bit out/jk_counter.bit.bin
     echo "[BUILD] Running Vivado 2026.2 batch synthesis & implementation..."
     cmd.exe /c "cd /d ${WIN_DOS} && ${VIVADO_BAT} -mode batch -log vivado_build.log -nojournal -source vivado\build.tcl"
 

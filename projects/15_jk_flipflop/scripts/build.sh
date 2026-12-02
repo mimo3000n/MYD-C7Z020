@@ -55,12 +55,16 @@ cat <<'BAT' > "$WIN_BUILD_WSL/run_bootgen.bat"
 @echo off
 cd /d D:\vivado_builds\15_jk_flipflop
 call D:\AMDDesignTools\2026.2\Vivado\bin\bootgen.bat -image jk_flipflop.bif -arch zynq -process_bitstream bin -w
+if errorlevel 1 exit /b 1
 if exist out\system_wrapper.bit.bin copy /Y out\system_wrapper.bit.bin out\jk_flipflop.bit.bin
 exit /b %ERRORLEVEL%
 BAT
 
 (
     cd "$WIN_BUILD_WSL"
+    # Altstand entfernen: bricht Vivado ab, bleibt kein altes Bitstream fuer deploy.sh liegen
+    rm -f out/system_wrapper.bit out/system_wrapper.bit.bin out/jk_flipflop.bit.bin \
+          "$PROJ_DIR/out/system_wrapper.bit" "$PROJ_DIR/out/jk_flipflop.bit.bin"
     cmd.exe /c run_vivado.bat
     cmd.exe /c run_bootgen.bat
 )

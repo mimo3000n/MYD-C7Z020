@@ -48,6 +48,8 @@ if [[ $SW_ONLY -eq 0 ]]; then
     cp -f rtl/*.v rtl/*.vh ../common/rtl/evt_log.v "${WIN_BUILD_WSL}/rtl/"
     cp -f vivado/build.tcl vivado/myir_ps7_preset.tcl vivado/constraints.xdc vivado/sr_latch.bif "${WIN_BUILD_WSL}/vivado/"
 
+    # Altstand entfernen: bricht Vivado ab, bleibt kein altes Bitstream fuer deploy.sh liegen
+    rm -f "${WIN_BUILD_WSL}/out/system_wrapper.bit" "${WIN_BUILD_WSL}/out/system_wrapper.bit.bin" build/sr_latch.bit.bin
     echo ">>> Starte Vivado 2026.2 Batch-Build via cmd.exe ..."
     cmd.exe /c "cd /d ${WIN_BUILD_DOS} && ${VIVADO_BAT} -mode batch -source vivado\build.tcl -nojournal -log out\vivado.log"
 
