@@ -62,9 +62,9 @@ Beide Signale kommen aus Registern im selben Takt, der Abstand zwischen D-Wechse
 | `0x0C` | `REG_VIOL_CNT` | R | Setup-/Hold-Verletzungen |
 | `0x10` | `REG_CDC_CNT` | R | Eingangswechsel am Synchronisierer |
 | `0x14` | `REG_CHANGE_CNT` | R | Wechsel von Q, auch durch den async Clear |
-| `0x18` | `REG_VERSION` | R | `0x18020000` |
+| `0x18` | `REG_VERSION` | R | `0x18040000` |
 | `0x1C` | `REG_BUILD_TS` | R | `USR_ACCESSE2`: Zeitstempel des Bitstreams |
-| `0x20` | `EVT_STATUS` | R | `[6:0]` Füllstand (0–64), `[8]` overflow, `[31:16]` dropped |
+| `0x20` | `EVT_STATUS` | R | `[6:0]` Füllstand (0–64), `[15]` overflow, `[31:16]` dropped (Ausgang `status_word` von `common/rtl/evt_log.v`) |
 | `0x24` | `EVT_TS` | R | Zeitstempel des ältesten Eintrags |
 | `0x28` | `EVT_DATA` | R | `[15:0]` Statuswort, `[31:16]` event_seq des ältesten Eintrags |
 | `0x2C` | `EVT_CTRL` | W1P | `[0]` POP, `[1]` FIFO, overflow und dropped löschen |
@@ -72,11 +72,11 @@ Beide Signale kommen aus Registern im selben Takt, der Abstand zwischen D-Wechse
 | `0x34` | `REG_STIM` | R/W | `[7:0]` offset (−128…+127, t_D − t_Flanke), `[8]` D-Zielwert; W1P `[9]` arm |
 | `0x38` | `REG_STIM_RES` | R | `[0]` done, `[1]` busy, `[2]` Setup-Verletzung, `[3]` Hold-Verletzung, `[4]` Q am Ende, `[15:8]` offset |
 
-Hinweis: In Projekt 17 liegt `overflow` in `EVT_STATUS` auf Bit 15, hier auf Bit 8.
+`EVT_STATUS` kommt seit `0x18040000` direkt aus `common/rtl/evt_log.v` (`status_word`) und hat damit dasselbe Layout wie Projekt 17. Bis `0x18030000` lag `overflow` hier auf Bit 8; das Backend dekodiert abhängig von der HW-Version (`decode_evt_status()` in `common/py/fpga_common.py`). `overflow` und `dropped` bleiben stehen, bis `EVT_CTRL[1]` das Log löscht.
 
 ## Tests
 
 `scripts/sim.sh` führt beide Testbenches aus und verlangt jeweils `Summary: N/N passed (failed=0)`.
 
 - `tb/tb_d_flipflop.v` (40 Checks, direkt am Kern): Reset; Latch transparent/haltend, Prellen; Modus 2 nur an der Flanke, kein Latch bei CLK=1, sync R auch bei CE=0; Master-Slave mit Single-Step; Setup/Hold (keine Verletzung ohne Flanke, genau eine pro Flanke, Policy 0 und 2); Modus 3 async Clear ohne Hänger, Zähler bleiben erhalten; sync Reset; Event-Log; Stimulus-Sweep −8…+8 mit exakten Fenstergrenzen, CE=0, Modus 1 und Modus 0; Toggle-Bits: 7 Verletzungen im Sweep ergeben genau 7 Events mit gekipptem `viol_tgl`, `clear_cnt` und Soft-Reset lassen die Bits stehen, 3 D-Wechsel ergeben 3 CDC-Events.
-- `tb/tb_axi_d_flipflop.v` (33 Checks, über AXI4-Lite): Handshake, Versionsregister (Byte `0x18`), Modus 2 mit Step, `STATUS[10]` kippt bei D-Wechsel, Modus 3 async Clear, Event-FIFO mit POP, `REG_STIM`/`REG_STIM_RES` (Setup-Verletzung bei −2, keine bei +6, Rücklesen).
+- `tb/tb_axi_d_flipflop.v` (118 Checks inkl. Antwort-Checks pro Zugriff, über AXI4-Lite): Handshake, Versionsregister (Byte `0x18`), Modus 2 mit Step, `STATUS[10]` kippt bei D-Wechsel, Modus 3 async Clear, Event-FIFO mit POP, FIFO-Überlauf nach 80 D-Wechseln (`EVT_STATUS` count 64, Bit 15, dropped > 0, `clr_log` setzt zurück), `REG_STIM`/`REG_STIM_RES` (Setup-Verletzung bei −2, keine bei +6, Rücklesen).

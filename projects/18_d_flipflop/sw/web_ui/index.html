@@ -337,6 +337,7 @@
       <div class="card-hdr">
         <h2>Live-Waveform &amp; Hardware-Event-Log</h2>
         <div class="tabs">
+          <span id="evt-ovf" class="flg v" style="display:none;align-self:center" title="Event-FIFO war voll: Events gingen verloren, ein Eintrag kann mehrere Ereignisse zusammenfassen. Event-Log loeschen setzt zurueck.">FIFO voll</span>
           <span id="wf-info" class="sub" style="align-self:center;margin-right:6px;">0 Samples</span>
           <button class="tab active" data-view="split">Split</button>
           <button class="tab" data-view="wave">Waveform</button>
@@ -661,6 +662,9 @@
         if (!state.frozen && state.pending === 0) applyStatus(st, false);
         const evRes = await (await fetch(`/api/events?since_id=${state.lastId}&limit=80`)).json();
         const events = evRes.events || [];
+        const ovfEl = $("evt-ovf");  // EVT_STATUS overflow/dropped (sticky bis Event-Log loeschen)
+        ovfEl.style.display = evRes.overflow ? "" : "none";
+        ovfEl.textContent = `FIFO voll: ${Number(evRes.dropped || 0)} verworfen`;
         if (events.length > 0 && !state.frozen) {
           const tb = $("evt-tbody");
           events.forEach((ev) => {

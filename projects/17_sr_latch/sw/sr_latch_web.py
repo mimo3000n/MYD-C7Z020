@@ -15,7 +15,7 @@ if not _CPY.is_dir():
 if _CPY.is_dir() and str(_CPY) not in sys.path:
     sys.path.insert(0, str(_CPY))
 
-from fpga_common import EventPoller
+from fpga_common import EventPoller, decode_evt_status
 from web_base import (
     ReusableThreadingHTTPServer,
     build_status_payload,
@@ -174,8 +174,7 @@ class SrLatchHw:
                 return n
             if self._rd32(REG_VERSION) < 0x17020000:
                 return 0
-            st = self._rd32(REG_EVT_STATUS); cnt = st & 0x7F
-            self._evt_overflow = (st >> 15) & 1; self._evt_dropped = (st >> 16) & 0xFFFF
+            cnt, self._evt_overflow, self._evt_dropped = decode_evt_status(self._rd32(REG_EVT_STATUS))
             now32 = self._rd32(REG_TIME_NOW)
             self._poller.note_now(now32)
             for _ in range(cnt):

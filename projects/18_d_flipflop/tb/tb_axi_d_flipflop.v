@@ -29,6 +29,7 @@ module tb_axi_d_flipflop;
     reg  [31:0]         rd_val;
     reg  [31:0]         cdc_before_rst;
     reg  [31:0]         st_before;
+    integer             ovf_i;
     reg  [31:0]         cdc_after_rst;
     integer             pass_cnt = 0;
     integer             fail_cnt = 0;
@@ -217,6 +218,19 @@ module tb_axi_d_flipflop;
         wait_clks(3);
         axi_read(6'h24, rd_val);
         check_cond(rd_val !== 32'hxxxx_xxxx, "AXI event log head timestamp readable after pop");
+
+        // 4b. FIFO-Ueberlauf: EVT_STATUS im common-Layout ([6:0] count, [15] overflow, [31:16] dropped)
+        for (ovf_i = 0; ovf_i < 80; ovf_i = ovf_i + 1) begin
+            axi_write(6'h04, {31'd0, ovf_i[0]}, 4'hF);  // d_in kippt -> je Wechsel mind. ein Event
+            wait_clks(2);
+        end
+        axi_read(6'h20, rd_val);
+        check_cond(rd_val[6:0] == 7'd64 && rd_val[15] === 1'b1 && rd_val[14:7] == 8'd0 && rd_val[31:16] > 16'd0,
+                   "AXI EVT_STATUS: Ueberlauf auf Bit 15, count=64, dropped>0");
+        axi_write(6'h2C, 32'h0000_0002, 4'hF);  // clr_log
+        wait_clks(3);
+        axi_read(6'h20, rd_val);
+        check_cond(rd_val[15:0] == 16'd0 && rd_val[31:16] == 16'd0, "AXI EVT_STATUS: clr_log setzt count/overflow/dropped zurueck");
 
         // 5. Stimulus (0x34 REG_STIM / 0x38 REG_STIM_RES): Modus 2, CE=1, Setup 4 / Hold 3
         axi_write(6'h04, 32'h0000_0340, 4'hF); // D=0, RST=0, setup 4, hold 3

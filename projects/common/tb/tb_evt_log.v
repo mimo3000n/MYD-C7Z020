@@ -32,22 +32,27 @@ module tb_evt_log;
     wire [2:0]  cnt_async;
     wire        ovf_async;
     wire [3:0]  drop_async;
+    wire [31:0] sw_ref, sw_small, sw_odd, sw_async;   // status_word (EVT_STATUS-Layout)
 
     evt_log #(.TS_W(32), .DATA_W(24), .DEPTH(64), .DROP_W(32), .ASYNC_RST(0)) u_ref (
         .clk(clk), .rst_n(rst_n), .wr_en(wr_en), .wr_data(stim_d24), .pop_en(pop_en), .clr_log(clr_log),
-        .time_now(tn_ref), .head_ts(hts_ref), .head_data(hdata_ref), .count(cnt_ref), .overflow(ovf_ref), .dropped_cnt(drop_ref)
+        .time_now(tn_ref), .head_ts(hts_ref), .head_data(hdata_ref), .count(cnt_ref), .overflow(ovf_ref), .dropped_cnt(drop_ref),
+        .status_word(sw_ref)
     );
     evt_log #(.TS_W(8), .DATA_W(8), .DEPTH(4), .DROP_W(4), .ASYNC_RST(0)) u_small (
         .clk(clk), .rst_n(rst_n), .wr_en(wr_en), .wr_data(stim_d8), .pop_en(pop_en), .clr_log(clr_log),
-        .time_now(tn_small), .head_ts(hts_small), .head_data(hdata_small), .count(cnt_small), .overflow(ovf_small), .dropped_cnt(drop_small)
+        .time_now(tn_small), .head_ts(hts_small), .head_data(hdata_small), .count(cnt_small), .overflow(ovf_small), .dropped_cnt(drop_small),
+        .status_word(sw_small)
     );
     evt_log #(.TS_W(16), .DATA_W(8), .DEPTH(6), .DROP_W(32), .ASYNC_RST(0)) u_odd (
         .clk(clk), .rst_n(rst_n), .wr_en(wr_en), .wr_data(stim_d8), .pop_en(pop_en), .clr_log(clr_log),
-        .time_now(tn_odd), .head_ts(hts_odd), .head_data(hdata_odd), .count(cnt_odd), .overflow(ovf_odd), .dropped_cnt(drop_odd)
+        .time_now(tn_odd), .head_ts(hts_odd), .head_data(hdata_odd), .count(cnt_odd), .overflow(ovf_odd), .dropped_cnt(drop_odd),
+        .status_word(sw_odd)
     );
     evt_log #(.TS_W(8), .DATA_W(8), .DEPTH(4), .DROP_W(4), .ASYNC_RST(1)) u_async (
         .clk(clk), .rst_n(rst_n), .wr_en(wr_en), .wr_data(stim_d8), .pop_en(pop_en), .clr_log(clr_log),
-        .time_now(tn_async), .head_ts(hts_async), .head_data(hdata_async), .count(cnt_async), .overflow(ovf_async), .dropped_cnt(drop_async)
+        .time_now(tn_async), .head_ts(hts_async), .head_data(hdata_async), .count(cnt_async), .overflow(ovf_async), .dropped_cnt(drop_async),
+        .status_word(sw_async)
     );
 
     reg [63:0] m_tick [0:3], prev_m_tick [0:3], m_drop [0:3], m_exp_ts [0:3], m_exp_dat [0:3];
@@ -60,6 +65,15 @@ module tb_evt_log;
 
     function [63:0] mask_bits(input integer w, input [63:0] val);
         mask_bits = (w >= 64) ? val : (val & ((64'd1 << w) - 64'd1));
+    endfunction
+
+    // Erwartetes status_word: {dropped saturiert auf 16 Bit, overflow, 0..., count}
+    function [31:0] exp_status(input integer idx);
+        reg [15:0] d16;
+        begin
+            d16 = (m_drop[idx] > 64'hFFFF) ? 16'hFFFF : m_drop[idx][15:0];
+            exp_status = {d16, m_ovf[idx], 15'd0} | (m_count[idx] & 32'h7FFF);
+        end
     endfunction
 
     function count_matches(input integer idx, input [31:0] dut_c);
@@ -137,16 +151,16 @@ module tb_evt_log;
         begin
             ok0 = count_matches(0, {25'd0, cnt_ref}) && ({32'd0, tn_ref} === m_tick[0]) &&
                   ({32'd0, hts_ref} === m_exp_ts[0]) && ({40'd0, hdata_ref} === m_exp_dat[0]) &&
-                  (ovf_ref === m_ovf[0]) && ({32'd0, drop_ref} === m_drop[0]);
+                  (ovf_ref === m_ovf[0]) && ({32'd0, drop_ref} === m_drop[0]) && (sw_ref === exp_status(0));
             ok1 = count_matches(1, {29'd0, cnt_small}) && ({56'd0, tn_small} === m_tick[1]) &&
                   ({56'd0, hts_small} === m_exp_ts[1]) && ({56'd0, hdata_small} === m_exp_dat[1]) &&
-                  (ovf_small === m_ovf[1]) && ({60'd0, drop_small} === m_drop[1]);
+                  (ovf_small === m_ovf[1]) && ({60'd0, drop_small} === m_drop[1]) && (sw_small === exp_status(1));
             ok2 = count_matches(2, {28'd0, cnt_odd}) && ({48'd0, tn_odd} === m_tick[2]) &&
                   ({48'd0, hts_odd} === m_exp_ts[2]) && ({56'd0, hdata_odd} === m_exp_dat[2]) &&
-                  (ovf_odd === m_ovf[2]) && ({32'd0, drop_odd} === m_drop[2]);
+                  (ovf_odd === m_ovf[2]) && ({32'd0, drop_odd} === m_drop[2]) && (sw_odd === exp_status(2));
             ok3 = count_matches(3, {29'd0, cnt_async}) && ({56'd0, tn_async} === m_tick[3]) &&
                   ({56'd0, hts_async} === m_exp_ts[3]) && ({56'd0, hdata_async} === m_exp_dat[3]) &&
-                  (ovf_async === m_ovf[3]) && ({60'd0, drop_async} === m_drop[3]);
+                  (ovf_async === m_ovf[3]) && ({60'd0, drop_async} === m_drop[3]) && (sw_async === exp_status(3));
             if (fail_logged < MAX_FAIL_LOG) begin
                 if (!ok0) $display("  u_ref (%0s): cnt=%0d/%0d tn=%0h/%0h hts=%0h/%0h hdat=%0h/%0h ovf=%b/%b drop=%0d/%0d", tag, cnt_ref, m_count[0], tn_ref, m_tick[0], hts_ref, m_exp_ts[0], hdata_ref, m_exp_dat[0], ovf_ref, m_ovf[0], drop_ref, m_drop[0]);
                 if (!ok1) $display("  u_small (%0s): cnt=%0d/%0d tn=%0h/%0h hts=%0h/%0h hdat=%0h/%0h ovf=%b/%b drop=%0d/%0d", tag, cnt_small, m_count[1], tn_small, m_tick[1], hts_small, m_exp_ts[1], hdata_small, m_exp_dat[1], ovf_small, m_ovf[1], drop_small, m_drop[1]);
@@ -288,6 +302,15 @@ module tb_evt_log;
         check_cond("RAND coverage saturation > 0",  cov_sat > 0);
         check_cond("RAND coverage wr+pop@full > 0", cov_wr_pop_f > 0);
         check_cond("RAND coverage wrap > 0",        cov_wrap > 0);
+
+        // SAT16: dropped > 0xFFFF muss in status_word[31:16] als 0xFFFF erscheinen (DROP_W=32)
+        tick_cycle(0, 32'd0, 0, 1, "SAT16 clear");
+        for (k = 0; k < 65600; k = k + 1) tick_cycle(1, k, 0, 0, "SAT16");
+        check_cond("SAT16 u_ref dropped > 0xFFFF", drop_ref > 32'h0000_FFFF);
+        check_cond("SAT16 u_ref status_word saturiert", sw_ref === {16'hFFFF, 1'b1, 8'd0, 7'd64});
+        check_cond("SAT16 u_small status_word 4-Bit-dropped", sw_small === {16'h000F, 1'b1, 12'd0, 3'd4});
+        tick_cycle(0, 32'd0, 0, 1, "SAT16 clear end");
+        check_cond("SAT16 clear -> status_word 0", (sw_ref === 32'd0) && (sw_small === 32'd0) && (sw_odd === 32'd0) && (sw_async === 32'd0));
 
         $display("Coverage: drop=%0d, sat=%0d, wr_pop_full=%0d, wrap=%0d", cov_drop, cov_sat, cov_wr_pop_f, cov_wrap);
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, check_id, fail_cnt);

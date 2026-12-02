@@ -84,6 +84,7 @@ module axi_d_flipflop #(
     wire [6:0]  evt_count_w;
     wire        evt_overflow_w;
     wire [15:0] evt_dropped_w;
+    wire [31:0] evt_status_w;    // EVT_STATUS aus common/rtl/evt_log.v (overflow ab 0x18040000 auf Bit 15)
 
     wire [31:0] usr_access_data_w;
 `ifdef USE_USR_ACCESSE2
@@ -248,7 +249,7 @@ module axi_d_flipflop #(
                     4'h5: axi_rdata <= change_cnt_w;
                     4'h6: axi_rdata <= `D_FLIPFLOP_HW_VERSION;
                     4'h7: axi_rdata <= usr_access_data_w;
-                    4'h8: axi_rdata <= {evt_dropped_w, 7'd0, evt_overflow_w, 1'b0, evt_count_w};
+                    4'h8: axi_rdata <= evt_status_w;
                     4'h9: axi_rdata <= evt_head_ts_w;
                     4'hA: axi_rdata <= evt_head_data_w;
                     4'hB: axi_rdata <= 32'd0;
@@ -329,7 +330,8 @@ module axi_d_flipflop #(
         .head_data(evt_head_data_w),
         .count(evt_count_w),
         .overflow(evt_overflow_w),
-        .dropped_cnt(evt_dropped_w)
+        .dropped_cnt(evt_dropped_w),
+        .status_word(evt_status_w)
     );
 
 endmodule

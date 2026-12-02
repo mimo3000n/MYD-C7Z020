@@ -16,7 +16,7 @@ for cand in (HERE / "common_py", HERE.parent.parent / "common" / "py"):
     if cand.is_dir() and str(cand) not in sys.path:
         sys.path.insert(0, str(cand))
 
-from fpga_common import EventPoller, decode_usr_access_ts  # noqa: E402
+from fpga_common import EVT_STATUS_OVF_BIT, EventPoller, decode_evt_status, decode_usr_access_ts  # noqa: E402
 from web_base import (  # noqa: E402
     ReusableThreadingHTTPServer,
     build_status_payload,
@@ -44,6 +44,7 @@ REG_STIM = 0x34
 REG_STIM_RES = 0x38
 MIN_STIM_HW = 0x18020000
 MIN_TGL_HW = 0x18030000   # STATUS[9]/[10]: viol_tgl / cdc_tgl
+MIN_EVTSTAT_HW = 0x18040000   # EVT_STATUS im common-Layout (overflow Bit 15 statt 8)
 
 CLK_HZ = 100_000_000.0
 MIN_HW_VERSION = 0x18000000
@@ -109,6 +110,8 @@ class DFlipFlopBackend:
         self._mock_viol_tgl = 0
         self._mock_cdc_tgl = 0
         self._evt_tgl_prev: int | None = 0 if self.mock else None
+        self._evt_overflow = 0
+        self._evt_dropped = 0
 
         if not self.mock:
             fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
@@ -284,6 +287,12 @@ class DFlipFlopBackend:
             if len(self._events) > 2000:
                 del self._events[: len(self._events) - 2000]
 
+    def _note_evt_status(self, st: int, hw_ver: int) -> int:
+        """EVT_STATUS dekodieren, overflow/dropped merken, Fuellstand zurueckgeben."""
+        ovf_bit = EVT_STATUS_OVF_BIT if hw_ver >= MIN_EVTSTAT_HW else 8
+        occ, self._evt_overflow, self._evt_dropped = decode_evt_status(st, ovf_bit)
+        return occ
+
     def drain_hw_fifo(self) -> int:
         if self.mock:
             return 0
@@ -292,8 +301,7 @@ class DFlipFlopBackend:
             return 0
         drained = 0
         for _ in range(128):
-            st = self._rd32(EVT_STATUS)
-            occ = st & 0x7F
+            occ = self._note_evt_status(self._rd32(EVT_STATUS), hw_ver)
             if occ == 0:
                 break
             raw_ts = self._rd32(EVT_TS)
@@ -381,6 +389,8 @@ class DFlipFlopBackend:
                 "change_cnt": change_cnt,
                 "ticks_now": ticks_now,
                 "event_count": len(self._events),
+                "evt_overflow": self._evt_overflow,
+                "evt_dropped": self._evt_dropped,
             },
         )
         return payload
@@ -427,6 +437,11 @@ class DFlipFlopBackend:
         return {"mode": ctrl & 3, "ce_en": (ctrl >> 5) & 1, "viol_policy": (ctrl >> 2) & 3,
                 "setup_win": (inp >> 4) & 0xF, "hold_win": (inp >> 8) & 0xF, "d": d, "results": results}
 
+    def events_payload(self, since_id: int = 0, limit: int = 200) -> dict[str, Any]:
+        """Antwort fuer /api/events: Events plus overflow/dropped aus EVT_STATUS."""
+        evs = self.get_events(since_id=since_id, limit=limit)
+        return {"events": evs, "overflow": self._evt_overflow, "dropped": self._evt_dropped}
+
     def get_events(self, since_id: int = 0, limit: int = 200) -> list[dict[str, Any]]:
         if not self.mock:
             self.drain_hw_fifo()
@@ -449,6 +464,8 @@ class DFlipFlopBackend:
             self._wr32(EVT_CTRL, 0x02)
             with self._evt_lock:
                 self._events.clear()
+                self._evt_overflow = 0
+                self._evt_dropped = 0
             self._poller.reset_delta()
 
         word = (
@@ -509,7 +526,7 @@ def main() -> None:
     ver_path = HERE / "VERSION" if (HERE / "VERSION").is_file() else HERE.parent / "VERSION"
 
     def _events_fn(since_id: int, limit: int) -> dict[str, Any]:
-        return {"events": backend.get_events(since_id=since_id, limit=limit)}
+        return backend.events_payload(since_id=since_id, limit=limit)
 
     handler = make_handler(
         web_dir,

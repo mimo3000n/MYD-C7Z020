@@ -52,7 +52,7 @@ wire inv_out_level = (is_nand || is_gated) ? 1'b1 : 1'b0;
 
 ### Register-Map (`0x43C00000`, erweitert auf `0x00`–`0x30` ab `0x17020000`, aktuell `0x17020001`)
 
-- `0x20` `EVT_STATUS`: FIFO-Füllstand, `OVERFLOW`-Flag und `DROPPED`-Zähler.
+- `0x20` `EVT_STATUS`: `[6:0]` FIFO-Füllstand, `[15]` `OVERFLOW`, `[31:16]` `DROPPED`. Kommt direkt aus dem Ausgang `status_word` von `common/rtl/evt_log.v`; Projekt 18 nutzt ab `0x18040000` dasselbe Layout, die Software dekodiert mit `decode_evt_status()` aus `common/py/fpga_common.py`.
 - `0x24` `EVT_TS`: 32-Bit-Zeitstempel des Kopf-Eintrags (nicht-destruktiv).
 - `0x28` `EVT_DATA`: Gepackte Ereignisdaten (`op`, `mode`, `s/d`, `r`, `en`, `q`, `q_n`, `invalid`, `race_flag`).
 - `0x2C` `EVT_CTRL`: Bit 0 = `POP` (Kopf-Eintrag entnehmen), Bit 1 = `CLR_LOG`.
@@ -88,4 +88,4 @@ Ab `HW 17.2.1` (`0x17020001`) ist das Ereignis-Log in zwei klar getrennte Module
 
 - **`rtl/evt_detect.v` (`u_evt_detect`):** Projektspezifische Änderungserkennung. Verzögert `status_15[14:9]` um einen Takt (`in_d`), bildet `aligned_15 = {in_d, status_15[8:0]}` und vergleicht die überwachten Bits `mon_curr` gegen `mon_prev`. Sobald `armed` gesetzt ist, erzeugt jede Änderung einen 1-Takt-Schreibimpuls `wr_en` mit dem 32-Bit-Nutzdatenwort `wr_data = {event_seq, 1'b0, aligned_15}`.
 - **`../common/rtl/evt_log.v` (`u_evt_log`):** Projektübergreifendes Ringpuffer-FIFO mit Parametern `.TS_W(32)`, `.DATA_W(32)`, `.DEPTH(64)`, `.DROP_W(16)` und `.ASYNC_RST(0)`. Ein separater, resetfreier `always @(posedge clk)`-Schreibblock sorgt für verteilten LUT-Speicher (`148` LUTRAM, `0` BRAM) ohne Flipflop-Explosion; Zeiger umbrechen allgemein bei `DEPTH - 1`, und `dropped_cnt` sättigt bei `DROP_MAX`.
-- **Äquivalenznachweis:** Verhalten auf vier Ebenen abgesichert — (1) `tb_sr_latch.v` (`49/49`), (2) separater 1:1-Vergleich alt gegen neu über `400.000` Takte mit Überlauf, Sättigung und Reset im Betrieb (0 Abweichungen, nicht im Repo), (3) `common/tb/tb_evt_log.v` (`83.141/83.141` gegen Referenzmodell über `u_ref`, `u_small`, `u_odd`, `u_async`) sowie (4) Live-Board-Abnahme (`0x17020001`, 5/5 Live-Screenshots).
+- **Äquivalenznachweis:** Verhalten auf vier Ebenen abgesichert — (1) `tb_sr_latch.v` (`49/49`), (2) separater 1:1-Vergleich alt gegen neu über `400.000` Takte mit Überlauf, Sättigung und Reset im Betrieb (0 Abweichungen, nicht im Repo), (3) `common/tb/tb_evt_log.v` (damals `83.141/83.141`, seit der Vereinheitlichung von `EVT_STATUS` `345.553/345.553` inkl. `status_word` und 16-Bit-Sättigung, gegen Referenzmodell über `u_ref`, `u_small`, `u_odd`, `u_async`) sowie (4) Live-Board-Abnahme (`0x17020001`, 5/5 Live-Screenshots).

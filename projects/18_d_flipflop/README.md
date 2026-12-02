@@ -4,23 +4,23 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard mit Stimulus-Sweep](docs/images/05_18_d_flipflop.png)
 
-## Verifizierte Kennzahlen (`HW 0x18030000` / `SW v0.5.0`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x18040000` / `SW v0.6.0`, Vivado 2026.2)
 
-Build `2026-12-01 22:33:51` (`USR_ACCESSE2` = `0x0E356873`).
+Build `2026-12-02 16:05:42` (`USR_ACCESSE2` = `0x1635016A`).
 
 | Metrik | Wert | Details |
 | :--- | :---: | :--- |
 | **Takt (`clk_fpga_0`)** | `100.000 MHz` (`10.000 ns`) | |
-| **Timing (Setup)** | `WNS = +3.675 ns`, `TNS = 0.000 ns` | `0 / 2826` failing endpoints |
-| **Timing (Hold)** | `WHS = +0.037 ns`, `THS = 0.000 ns` | `0 / 2826` failing endpoints |
+| **Timing (Setup)** | `WNS = +3.346 ns`, `TNS = 0.000 ns` | `0 / 2826` failing endpoints |
+| **Timing (Hold)** | `WHS = +0.026 ns`, `THS = 0.000 ns` | `0 / 2826` failing endpoints; knappster Pfad `u_evt_detect/wr_data_reg` → LUTRAM `DIA` im Event-FIFO |
 | **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0` failing endpoints |
-| **Slice LUTs** | `773 / 53200` (`1.45 %`) | davon `144` LUT as Memory (Event-FIFO) |
+| **Slice LUTs** | `757 / 53200` (`1.42 %`) | davon `144` LUT as Memory (Event-FIFO) |
 | **Slice Registers** | `881 / 106400` (`0.83 %`) | `838` FDRE, `42` FDSE, **`1` FDCE** (nur `q_fdce`) |
 | **Latches** | keine | kein LDCE/LDPE in `utilization.rpt` |
-| **Simulation** | `40/40` (`tb_d_flipflop`), `33/33` (`tb_axi_d_flipflop`) | `83141/83141` (`tb_evt_log`), `test_sw.sh` grün (inkl. Stimulus) |
+| **Simulation** | `40/40` (`tb_d_flipflop`), `118/118` (`tb_axi_d_flipflop`) | `345553/345553` (`tb_evt_log`), `test_sw.sh` grün (inkl. Stimulus) |
 | **Board** | Stimulus-Sweep −8…+8 (Modus 2) und −16…+16 (Modus 1) | Setup bei −3…0, Hold bei +1…+3, wie in der Simulation; Sweep Modus 1: `viol_cnt` = 7 und genau 7 Events mit `viol_hit`, 3 D-Wechsel: 3 Events mit `cdc_hit`, keins mit `viol_hit` |
 
-Gegenüber `0x18020000`: +3 LUTs und +6 Flipflops für die Toggle-Bits `STATUS[9]`/`[10]` (Event-Flags pro Ereignis). Davor (`0x18010001` → `0x18020000`): +73 LUTs und +52 Flipflops für den Stimulus-Generator.
+Gegenüber `0x18030000`: −16 LUTs, Register unverändert (einzige Logikänderung: `EVT_STATUS` kommt aus `evt_log.status_word`). `0x18020000` → `0x18030000`: +3 LUTs und +6 Flipflops für die Toggle-Bits `STATUS[9]`/`[10]` (Event-Flags pro Ereignis). Davor (`0x18010001` → `0x18020000`): +73 LUTs und +52 Flipflops für den Stimulus-Generator.
 
 ## Modi
 

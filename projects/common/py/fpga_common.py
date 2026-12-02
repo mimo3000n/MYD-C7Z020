@@ -24,6 +24,19 @@ def decode_usr_access_ts(raw: int) -> str:
     return f"{year:04d}-{month:02d}-{day:02d} {hour:02d}:{minute:02d}:{second:02d}"
 
 
+EVT_STATUS_OVF_BIT = 15  # Standardlayout (common/rtl/evt_log.v status_word, ab Projekt 17)
+
+
+def decode_evt_status(raw: int, overflow_bit: int = EVT_STATUS_OVF_BIT) -> tuple[int, int, int]:
+    """Dekodiert EVT_STATUS (AXI 0x20) -> (count, overflow, dropped).
+
+    Layout: [14:0] count (obere Bits 0), [15] overflow, [31:16] dropped (saturiert).
+    overflow_bit=8 nur fuer Projekt-18-Bitstreams < 0x18040000.
+    """
+    val = int(raw) & 0xFFFFFFFF
+    return val & ((1 << overflow_bit) - 1), (val >> overflow_bit) & 0x01, (val >> 16) & 0xFFFF
+
+
 class DevMemRegFile:
     """Direkter 32-Bit-Registerzugriff über /dev/mem."""
 

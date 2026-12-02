@@ -125,6 +125,7 @@ module axi_sr_latch #(
     wire [6:0]  evt_count;
     wire        evt_overflow;
     wire [15:0] evt_dropped;
+    wire [31:0] evt_status;      // EVT_STATUS aus common/rtl/evt_log.v (gleiches Layout wie bisher)
     wire [31:0] evt_ts;
     wire [31:0] evt_data;
     wire [31:0] time_now;
@@ -144,7 +145,8 @@ module axi_sr_latch #(
         .wr_en(evt_wr_en), .wr_data(evt_wr_data),
         .pop_en(evt_pop_p), .clr_log(evt_clr_p),
         .time_now(time_now), .head_ts(evt_ts), .head_data(evt_data),
-        .count(evt_count), .overflow(evt_overflow), .dropped_cnt(evt_dropped)
+        .count(evt_count), .overflow(evt_overflow), .dropped_cnt(evt_dropped),
+        .status_word(evt_status)
     );
     wire slv_reg_wren = axi_wready && S_AXI_WVALID && axi_awready && S_AXI_AWVALID;
     wire slv_reg_rden = axi_arready && S_AXI_ARVALID && ~axi_rvalid;
@@ -323,7 +325,7 @@ module axi_sr_latch #(
                     4'd5:    axi_rdata <= race_cnt_w;
                     4'd6:    axi_rdata <= REG_VERSION_VAL;
                     4'd7: axi_rdata <= build_ts_data;
-                    4'd8 : axi_rdata <= {evt_dropped, evt_overflow, 8'd0, evt_count};
+                    4'd8 : axi_rdata <= evt_status;
                     4'd9 : axi_rdata <= evt_ts;
                     4'd10: axi_rdata <= evt_data;
                     4'd11: axi_rdata <= 32'd0;

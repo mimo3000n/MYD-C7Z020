@@ -19,11 +19,17 @@ module evt_log #(
     output wire [DATA_W-1:0]   head_data,
     output wire [ADDR_W:0]     count,
     output reg                 overflow,
-    output reg  [DROP_W-1:0]   dropped_cnt
+    output reg  [DROP_W-1:0]   dropped_cnt,
+    // Einheitliches EVT_STATUS-Wort fuer AXI 0x20 (Layout ab Projekt 17):
+    // [ADDR_W:0] count, [15] overflow, [31:16] dropped (auf 16 Bit saturiert)
+    output wire [31:0]         status_word
 );
     generate
         if (DEPTH < 2) begin : gen_invalid_depth
             initial $fatal(1, "evt_log: DEPTH must be >= 2 (got %0d)", DEPTH);
+        end
+        if (ADDR_W + 1 > 14) begin : gen_invalid_status
+            initial $fatal(1, "evt_log: count passt nicht in status_word[14:0] (DEPTH=%0d)", DEPTH);
         end
     endgenerate
 
@@ -45,6 +51,18 @@ module evt_log #(
     reg [ADDR_W:0]   occ;
 
     assign time_now  = tick_cnt;
+
+    wire [15:0] drop16;
+    generate
+        if (DROP_W > 16) begin : gen_drop_sat
+            assign drop16 = (|dropped_cnt[DROP_W-1:16]) ? 16'hFFFF : dropped_cnt[15:0];
+        end else if (DROP_W == 16) begin : gen_drop_eq
+            assign drop16 = dropped_cnt;
+        end else begin : gen_drop_ext
+            assign drop16 = {{(16-DROP_W){1'b0}}, dropped_cnt};
+        end
+    endgenerate
+    assign status_word = {drop16, overflow, {(15-(ADDR_W+1)){1'b0}}, occ};
     assign count     = occ;
     assign head_ts   = (occ != CNT_ZERO) ? mem_ts[rd_ptr]   : {TS_W{1'b0}};
     assign head_data = (occ != CNT_ZERO) ? mem_data[rd_ptr] : {DATA_W{1'b0}};

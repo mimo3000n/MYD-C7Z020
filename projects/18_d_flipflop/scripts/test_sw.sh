@@ -30,7 +30,7 @@ handler = make_handler(
     web_dir,
     ver_path,
     backend.get_status,
-    events_fn=lambda since_id, limit: {"events": backend.get_events(since_id=since_id, limit=limit)},
+    events_fn=lambda since_id, limit: backend.events_payload(since_id=since_id, limit=limit),
     post_handlers={
         "/api/ctrl": backend.set_ctrl,
         "/api/inputs": backend.set_inputs,
@@ -112,6 +112,18 @@ try:
         assert seq == [(0, 0), (1, 0), (0, 0), (0, 1), (1, 0)], seq
         assert backend._evt_hits(0x0180, False) == (1, 1)
         backend._evt_tgl_prev = saved
+    # EVT_STATUS: common-Layout ab 0x18040000 (overflow Bit 15), davor Bit 8
+    with backend._evt_lock:
+        assert backend._note_evt_status((7 << 16) | (1 << 15) | 64, 0x18040000) == 64
+        assert (backend._evt_overflow, backend._evt_dropped) == (1, 7)
+        assert backend._note_evt_status((3 << 16) | (1 << 8) | 64, 0x18030000) == 64
+        assert (backend._evt_overflow, backend._evt_dropped) == (1, 3)
+        backend._evt_overflow, backend._evt_dropped = 0, 0
+    evr = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/events?since_id=0&limit=1", timeout=3).read().decode())
+    assert evr.get("overflow") == 0 and evr.get("dropped") == 0, evr
+    st = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=3).read().decode())
+    assert st.get("evt_overflow") == 0 and st.get("evt_dropped") == 0, st
+    assert 'id="evt-ovf"' in html
     print("SW_TEST_OK")
 finally:
     srv.shutdown()

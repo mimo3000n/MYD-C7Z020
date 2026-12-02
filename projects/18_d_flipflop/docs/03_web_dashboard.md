@@ -12,7 +12,7 @@
 | oben links | Umschalter `Block` / `6-NAND`. Block: Eingänge, 2-FF-Synchronisierer, Setup/Hold-Wächter, zwei Kästen (Modus 1: Master und Slave; Modus 0/2/3: D-Eingang und Q), Q und /Q. 6-NAND: Gatterbild G1–G6, siehe unten |
 | oben rechts | Modus, Policy, Eingänge (D, CLK, RST, CE, ASYNC RST, Prell-Ziel), Single-Step, Prell-Burst, Fenster setzen, Stimulus (Puls, Sweep −16…+16 mit Ergebnisleiste), Zähler |
 | unten links | Wahrheitstabelle des aktiven Modus; die passende Zeile ist markiert, ein Klick setzt die Eingänge |
-| unten rechts | Live-Waveform (D, CLK, M, S, Q, VIOL) und Hardware-Event-Log mit Zeitstempeln. VIOL in der Waveform: `viol_cnt` ist seit dem letzten Sample gestiegen. VIOL/CDC im Log: dieses Event war selbst eine Verletzung bzw. ein D-Wechsel (`viol_hit`/`cdc_hit`) |
+| unten rechts | Live-Waveform (D, CLK, M, S, Q, VIOL) und Hardware-Event-Log mit Zeitstempeln. VIOL in der Waveform: `viol_cnt` ist seit dem letzten Sample gestiegen. VIOL/CDC im Log: dieses Event war selbst eine Verletzung bzw. ein D-Wechsel (`viol_hit`/`cdc_hit`). Lief das Event-FIFO über, erscheint im Kopf „FIFO voll: N verworfen“, bis das Event-Log gelöscht wird |
 
 Kopfzeile: `LIVE 100 MHz` bzw. `MOCK MODE`, HW-Version, SW-Version und Build-Zeitstempel aus `USR_ACCESSE2`. Der Screenshot-Test bricht ab, wenn HW- oder SW-Version nicht zu `VERSION` passen.
 
@@ -81,8 +81,8 @@ Im Mock ist Q kein echtes Flipflop (abgeleitet aus einem Zählerbit). Die NAND-A
 
 | Methode | Pfad | Inhalt |
 | :--- | :--- | :--- |
-| GET | `/api/status` | Register, Zähler, `ticks_now`, `version`, `hw_version_expected`, `sw_version`, `build_ts` |
-| GET | `/api/events?since_id=N&limit=M` | Event-Log mit Zeitstempeln (`t_us`, `dt_us`), Modus, Master/Slave, Q; `viol_flag`/`cdc_flag` sticky, `viol_hit`/`cdc_hit` für das einzelne Event (aus `STATUS[9]`/`[10]`, HW < `0x18030000`: gleich den Flags) |
+| GET | `/api/status` | Register, Zähler, `ticks_now`, `version`, `hw_version_expected`, `sw_version`, `build_ts`, `evt_overflow`, `evt_dropped` |
+| GET | `/api/events?since_id=N&limit=M` | `overflow`/`dropped` aus `EVT_STATUS`; Event-Log mit Zeitstempeln (`t_us`, `dt_us`), Modus, Master/Slave, Q; `viol_flag`/`cdc_flag` sticky, `viol_hit`/`cdc_hit` für das einzelne Event (aus `STATUS[9]`/`[10]`, HW < `0x18030000`: gleich den Flags) |
 | POST | `/api/ctrl` | `mode`, `viol_policy`, `async_rst_sel`, `ce_en`, `soft_reset`, `clear_cnt`, `step_clk`, `bounce_trig`, `clear_events` |
 | POST | `/api/inputs` | `d_in`, `en_in`, `rst_in`, `bounce_target`, `setup_win`, `hold_win` |
 | POST | `/api/stim` | `offset` (−128…+127), `d` → `setup`, `hold`, `q` |
