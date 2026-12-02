@@ -36,8 +36,7 @@ $$Q_{n+1} = (J \cdot \bar{Q}_n) + (\bar{K} \cdot Q_n)$$
 
 Auf Gatterebene besteht die Grundschaltung eines JK-Flip-Flops aus vier NAND-Gattern mit jeweils drei Eingängen, aufgeteilt in eine getaktete Eingangsstufe (`NAND 1`, `NAND 2`) und ein kreuzgekoppeltes Active-Low-SR-Latch (`NAND 3`, `NAND 4`):
 
-![][image_ref_2edkb8q9]
-
+<img width="1376" height="768" alt="image" src="https://github.com/user-attachments/assets/f8fed3cd-ad24-431c-a283-42fade713193" />
 
 ### 2.1 Eingangsstufe (`NAND 1` & `NAND 2`)
 * **Ruhezustand ($\text{CLK} = 0$):** Bei einem NAND-Gatter zwingt bereits eine einzige `0` am Eingang den Ausgang auf `1`. Daher liefern `NAND 1` und `NAND 2` beide `1`, und das nachgeschaltete Active-Low-Latch behält seinen gespeicherten Zustand unverändert bei (**HOLD**).
