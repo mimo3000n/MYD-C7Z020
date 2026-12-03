@@ -58,15 +58,19 @@ Gemeinsam genutzt aus `common/`: `rtl/evt_log.v` (Event-FIFO mit `status_word`),
 
 ## 3. Neues Projekt anlegen
 
-`scripts/new_project.sh` ist noch kein vollständiger Generator. Bis dahin aus dem Referenzprojekt kopieren und umbenennen:
+```bash
+cd ~/FPGA/myd_c7z020_v2
+common/scripts/new_project.sh -n 20 cdc_ringosc     # Vorschau
+common/scripts/new_project.sh 20 cdc_ringosc        # anlegen (Vorlage: --from 18_d_flipflop)
+```
 
-1. `cp -r ~/FPGA/myd_c7z020_v2/18_d_flipflop ~/FPGA/myd_c7z020_v2/NN_name`, dann `build/`, `docs/images/*`, `docs/schematics/*` und `__pycache__` löschen.
-2. Dateinamen und Bezeichner ersetzen: `d_flipflop` → `name`, `D_FLIPFLOP` → `PREFIX`, `18_d_flipflop` → `NN_name`, `0x18` → `0xNN` (Versionsbyte), `d_flipflop_proj` → `name_proj`. Danach `grep -rn 'd_flipflop\|D_FLIPFLOP\|0x18' .` muss leer sein.
-3. `VERSION` neu setzen: `HW_PROJ=NN`, `HW_MAJOR=1`, `HW_PATCH=0`, `SW_MAJOR=0`, `SW_MINOR=1`, `SW_PATCH=0`; dann `./scripts/bump_version.sh show` und `version.vh` prüfen.
-4. In `deploy.sh` `REMOTE_DIR=/root/NN_name` und den Bitstream-Namen anpassen, in `build.sh` den Windows-Build-Ordner.
-5. Kern, Testbenches, Backend-Modell und Dashboard auf die neue Funktion umbauen. Die Bausteine Event-Log, Versionsregister, Build-Zeitstempel, Mock und Screenshot-Hook bleiben.
-6. CI-Workflow `.github/workflows/NN_name_ci.yml` aus `18_d_flipflop_ci.yml` ableiten (Pfade und Artefaktname ersetzen).
-7. Erster Lauf: `sim.sh`, `test_sw.sh`, `make_screenshots.sh --mock`, dann `push_project.sh -n NN_name` (legt den Abgleich-Stand an, siehe Abschnitt 11).
+Der Generator kopiert das Referenzprojekt ohne `build/`, Bilder, Doku und alte Hilfsskripte, benennt Dateien und Bezeichner um (`18_d_flipflop` → `NN_name`, `D_FLIPFLOP` → `PREFIX`, `d_flipflop` → `name`, Projekt-Byte in `MIN_HW_VERSION` und in der AXI-Testbench), setzt `VERSION` auf HW `NN.1.0` / SW `0.1.0`, erzeugt `version.vh`, ein Doku-Gerüst und die CI-Vorlage `.ci/NN_name_ci.yml`. Danach bricht er ab, falls noch ein Name der Vorlage übrig ist, und führt `sim.sh` und `test_sw.sh` aus. Das neue Projekt ist damit sofort grün und funktional eine Kopie der Vorlage.
+
+Danach von Hand:
+
+1. Kern, Testbenches, Backend-Modell und Dashboard auf die neue Funktion umbauen. Event-Log, Versionsregister, Build-Zeitstempel, Mock und Screenshot-Hook bleiben. Die vom Generator gemeldeten versionsabhängigen Stellen (`0x18……`, `MIN_…_HW`) stammen aus der Vorlage und fallen dabei weg.
+2. CI: `cp .ci/NN_name_ci.yml ~/git/MYD-C7Z020/.github/workflows/` und als eigenen Commit pushen (`push_project.sh` committet nur `projects/…`).
+3. Erster Lauf: `./scripts/make_screenshots.sh --mock`, dann `push_project.sh -n NN_name` (legt den Abgleich-Stand an, siehe Abschnitt 11).
 
 ## 4. Versionierung
 

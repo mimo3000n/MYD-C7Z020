@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>20_cdc_ringosc — Zynq-7020 Dashboard (__ASSET_VER__)</title>
+  <style>
+    :root {
+      --bg:#0a101a; --panel:#111a29; --panel2:#0d1522; --line:#22324a;
+      --txt:#e2e8f0; --muted:#94a3b8; --cyan:#38bdf8; --green:#22c55e;
+      --amber:#f59e0b; --red:#ef4444; --violet:#a78bfa;
+    }
+    * { box-sizing:border-box; }
+    html, body { height:100dvh; margin:0; overflow:hidden; background:var(--bg); color:var(--txt); font:13px/1.35 "Segoe UI",system-ui,sans-serif; }
+    body { display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:#0e1726; border-bottom:1px solid var(--line); flex:0 0 auto; }
+    .hdr-left { display:flex; align-items:center; gap:10px; }
+    .hdr-title { font-size:15px; font-weight:700; letter-spacing:.2px; }
+    .pill { padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:#102a43; color:var(--cyan); border:1px solid #1d4f7a; font-family:Consolas,monospace; }
+    .pill.off { background:#1a1f2b; color:var(--muted); border-color:#334155; }
+    .badges { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+    .badge { padding:3px 9px; border-radius:6px; background:#162235; border:1px solid var(--line); font:11px/1.2 Consolas,monospace; color:#cbd5e1; }
+    .badge.live { border-color:#1e5631; color:#4ade80; background:#0d2318; }
+    .badge.mock { border-color:#7c4a03; color:#fbbf24; background:#291b06; }
+    .badge.bad { border-color:#7f1d1d; color:#fca5a5; background:#2c1014; }
+    main { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1.1fr 1fr; grid-template-rows:1fr 1fr; gap:10px; padding:10px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+    .card-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; flex:0 0 auto; }
+    .card-hdr h2 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--cyan); }
+    .sub { font-size:11px; color:var(--muted); font-family:Consolas,monospace; }
+    .ctrl-row { display:flex; gap:7px; flex-wrap:wrap; align-items:center; margin-bottom:7px; flex:0 0 auto; }
+    select, input[type=number] { background:#0c1421; color:var(--txt); border:1px solid #304563; border-radius:6px; padding:4px 7px; font-size:12px; font-family:Consolas,monospace; }
+    input[type=number] { width:72px; }
+    button { background:#18263b; color:var(--txt); border:1px solid #314766; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer; transition:.12s; }
+    button:hover { border-color:var(--cyan); background:#1d304b; }
+    button:disabled { opacity:.45; cursor:default; }
+    button.on { border-color:var(--green); background:#0f2e1f; color:#86efac; }
+    button.accent { border-color:#1e6091; background:#12304a; color:#bae6fd; }
+    button.warn { border-color:#854d0e; background:#2c1d07; color:#fde68a; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; flex:0 0 auto; margin-top:7px; }
+    .kpi { background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; padding:5px 8px; display:flex; flex-direction:column; gap:1px; min-width:0; }
+    .kpi .k { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); white-space:nowrap; }
+    .kpi .v { font:700 14px/1.2 Consolas,monospace; color:var(--green); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kpi .v.amber { color:var(--amber); } .kpi .v.cyan { color:var(--cyan); } .kpi .v.violet { color:var(--violet); } .kpi .v.red { color:var(--red); }
+    .chart { flex:1 1 auto; min-height:0; background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; position:relative; overflow:hidden; }
+    .chart canvas { width:100%; height:100%; display:block; }
+    .note { font-size:11px; color:var(--muted); margin-top:5px; flex:0 0 auto; }
+    .note b { color:#cbd5e1; font-weight:600; }
+    .big { display:flex; gap:14px; align-items:baseline; margin-bottom:6px; flex:0 0 auto; }
+    .big .val { font:700 26px/1 Consolas,monospace; color:var(--green); }
+    .big .lbl { font-size:11px; color:var(--muted); }
+    .tbl-wrap { flex:1 1 auto; min-height:0; overflow:auto; border:1px solid #1d2c42; border-radius:7px; background:var(--panel2); }
+    table { width:100%; border-collapse:collapse; font:11.5px/1.3 Consolas,monospace; }
+    th { position:sticky; top:0; background:#142033; color:var(--muted); text-align:right; padding:5px 7px; border-bottom:1px solid var(--line); font-weight:600; }
+    th:first-child, td:first-child { text-align:left; }
+    td { padding:3px 7px; border-bottom:1px solid #172438; text-align:right; white-space:nowrap; }
+    tr.alias td { color:#fde68a; }
+    tr.alias td.flag { color:var(--amber); font-weight:700; }
+    .flg { display:inline-block; padding:0 5px; border-radius:4px; font-size:10px; font-weight:700; margin-right:3px; border:1px solid #334155; color:#64748b; }
+    .flg.on { color:#e0f2fe; border-color:#0369a1; background:#102a43; }
+    .flg.done.on { color:#bbf7d0; border-color:#15803d; background:#0f2e1f; }
+    .flg.dis.on { color:#fecaca; border-color:#991b1b; background:#3b1818; }
+    .reg-strip { display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font:11px Consolas,monospace; color:var(--muted); flex:0 0 auto; }
+    .reg-strip b { color:#cbd5e1; font-weight:600; }
+    .msg { font:11px Consolas,monospace; color:var(--amber); min-height:14px; }
+    .words { font:11px Consolas,monospace; color:var(--violet); margin-top:5px; flex:0 0 auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  </style>
+</head>
+<body data-asset-ver="__ASSET_VER__">
+  <header>
+    <div class="hdr-left">
+      <div class="hdr-title">20_cdc_ringosc — Ringoszillator, CDC-Abtastfenster &amp; Jitter-RNG</div>
+      <span id="ro-pill" class="pill off">RING AUS</span>
+      <span id="xadc-pill" class="pill off">XADC --</span>
+    </div>
+    <div class="badges">
+      <span id="msg" class="msg"></span>
+      <span id="mock-badge" class="badge live">LIVE</span>
+      <span id="hw-badge" class="badge">HW: --</span>
+      <span id="sw-badge" class="badge">SW: --</span>
+      <span id="ts-badge" class="badge">Build: --</span>
+      <button id="btn-freeze">Freeze</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Q1: Frequenz, Temperatur, Drift -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Ringfrequenz &amp; Chiptemperatur</h2>
+        <span id="freq-sub" class="sub">15 Stufen · RO_FREQ = Flanken von ro/16 je 1 s</span>
+      </div>
+      <div class="ctrl-row">
+        <button id="btn-ro">Ring an</button>
+        <label class="sub">Teiler k <select id="k-sel"></select></label>
+        <button id="btn-oneff">1 FF</button>
+        <button id="btn-hist-clear">Verlauf leeren</button>
+        <span id="drift-info" class="sub"></span>
+      </div>
+      <div class="chart"><canvas id="freq-canvas"></canvas></div>
+      <div class="kpi-grid">
+        <div class="kpi"><span class="k">Frequenz</span><span id="kpi-f" class="v cyan">--</span></div>
+        <div class="kpi"><span class="k">Laufzeit/Stufe</span><span id="kpi-stage" class="v">--</span></div>
+        <div class="kpi"><span class="k">Temperatur</span><span id="kpi-t" class="v amber">--</span></div>
+        <div class="kpi"><span class="k">VCCINT</span><span id="kpi-v" class="v violet">--</span></div>
+        <div class="kpi"><span class="k">Tempco</span><span id="kpi-tc" class="v">--</span></div>
+        <div class="kpi"><span class="k">Einbrüche</span><span id="kpi-dips" class="v red">--</span></div>
+      </div>
+    </section>
+
+    <!-- Q2: Abtastfenster dt -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Abtastfenster Δt (zwei parallele Synchronisierer A/B)</h2>
+        <span id="win-state" class="sub">--</span>
+      </div>
+      <div class="ctrl-row">
+        <label class="sub">Fenster <input id="win-ms" type="number" min="1" max="65535" value="1000" /> ms</label>
+        <button id="btn-win" class="accent">Fenster starten</button>
+        <button id="btn-kseries">Serie k = 0 … 5</button>
+      </div>
+      <div class="big">
+        <span><span id="kpi-dt" class="val">--</span> <span class="lbl">Δt (letztes Fenster)</span></span>
+        <span><span id="kpi-alias" class="sub">--</span></span>
+      </div>
+      <div class="tbl-wrap">
+        <table id="win-tbl">
+          <thead><tr><th>Start</th><th>k</th><th>FF</th><th>Flanken/s</th><th>gezählt</th><th>erwartet</th><th>Abw. ppm</th><th>uneinig</th><th>Δt ps</th><th>T °C</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="note"><b>Δt = uneinig ÷ wahre Flanken × 10 ns</b>, wahre Flanken = f<sub>ro</sub>/2<sup>k</sup> × Dauer. Über f<sub>s</sub> = 100 MHz (k = 0) faltet sich die Zählung auf 2·f<sub>s</sub> − f (Aliasing).</div>
+    </section>
+
+    <!-- Q3: RNG -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Jitter-RNG (Von Neumann)</h2>
+        <span id="rng-sub" class="sub">--</span>
+      </div>
+      <div class="ctrl-row">
+        <button id="btn-rng">RNG an</button>
+        <label class="sub">Abtastabstand <select id="exp-sel"></select></label>
+        <label class="sub">Sweep je <select id="sweep-s"><option value="1">1 s</option><option value="4">4 s</option><option value="8" selected>8 s</option><option value="20">20 s</option></select></label>
+        <button id="btn-rng-sweep" class="accent">Sweep starten</button>
+      </div>
+      <div class="chart"><canvas id="rng-canvas"></canvas></div>
+      <div class="kpi-grid">
+        <div class="kpi"><span class="k">Einsen</span><span id="rng-ones" class="v">--</span></div>
+        <div class="kpi"><span class="k">Korr. Nachbar</span><span id="rng-corr" class="v cyan">--</span></div>
+        <div class="kpi"><span class="k">max. Autokorr.</span><span id="rng-ac" class="v">--</span></div>
+        <div class="kpi"><span class="k">Läufe / erw.</span><span id="rng-runs" class="v">--</span></div>
+        <div class="kpi"><span class="k">Ausbeute</span><span id="rng-yield" class="v violet">--</span></div>
+        <div class="kpi"><span class="k">Bits/s</span><span id="rng-rate" class="v amber">--</span></div>
+      </div>
+      <div id="rng-words" class="words">--</div>
+    </section>
+
+    <!-- Q4: Event-Log -->
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Hardware-Event-Log</h2>
+        <span id="evt-ovf" class="sub">--</span>
+      </div>
+      <div class="ctrl-row">
+        <button id="btn-log-lvl">Pegel loggen</button>
+        <button id="btn-evt-clear">Log leeren</button>
+        <button id="btn-clear" class="warn">Zähler löschen</button>
+      </div>
+      <div class="tbl-wrap">
+        <table id="evt-tbl">
+          <thead><tr><th>#</th><th>t [s]</th><th>Δt [µs]</th><th style="text-align:left">Statuswort</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="reg-strip">
+        <span>CTRL <b id="reg-ctrl">--</b></span><span>CDC_CNT <b id="reg-cdc">--</b></span>
+        <span>DIS_CNT <b id="reg-dis">--</b></span><span>RNG_RAW <b id="reg-raw">--</b></span>
+        <span>RNG_CNT <b id="reg-rcnt">--</b></span><span>Punkte <b id="reg-pts">--</b></span>
+      </div>
+    </section>
+  </main>
+
+<script>
+// CALC-BEGIN (reine Funktionen, in test_sw.sh per Node gegen die Python-Auswertung geprueft)
+const CLK_HZ = 100e6;
+function countedRate(toggleHz, fs = CLK_HZ) {
+  let x = (toggleHz / fs) % 2;
+  return fs * (x <= 1 ? x : 2 - x);
+}
+function toggleRate(roHz, k) { return roHz > 0 ? roHz / Math.pow(2, k) : 0; }
+function median(a) {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+function findDips(hz, thrPpm = 400, win = 15) {
+  const out = [];
+  for (let i = 0; i < hz.length; i++) {
+    const ref = median(hz.slice(Math.max(0, i - win), Math.min(hz.length, i + win + 1)));
+    if (ref > 0 && (hz[i] - ref) / ref * 1e6 < -thrPpm) out.push(i);
+  }
+  return out;
+}
+function fmtHz(v) {
+  if (!v) return "0 Hz";
+  if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e8 ? 4 : 3) + " MHz";
+  if (v >= 1e3) return (v / 1e3).toFixed(2) + " kHz";
+  return v.toFixed(1) + " Hz";
+}
+function fmtInterval(exp) {
+  const s = Math.pow(2, exp) / CLK_HZ;
+  return s < 1e-6 ? (s * 1e9).toFixed(0) + " ns" : (s < 1e-3 ? (s * 1e6).toFixed(s < 1e-5 ? 2 : 1) + " µs" : (s * 1e3).toFixed(2) + " ms");
+}
+// CALC-END
+
+const SWEEP_EXPS = [0, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15];
+const state = { frozen: false, st: null, hist: [], windows: [], drift: null, rng: null, sweep: [],
+                events: [], lastEvt: 0, busy: "", rngPrev: null, rngRate: null };
+let histCount = 0;
+const $ = id => document.getElementById(id);
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok) { $("msg").textContent = j.error || ("HTTP " + r.status); throw new Error(j.error); }
+  $("msg").textContent = "";
+  return j;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------------- Steuerung ----------------
+function fillSelects() {
+  const ks = $("k-sel"); ks.innerHTML = "";
+  for (let k = 0; k <= 23; k++) ks.add(new Option("k=" + k, k));
+  const es = $("exp-sel"); es.innerHTML = "";
+  for (let e = 0; e <= 15; e++) es.add(new Option(fmtInterval(e) + " (exp " + e + ")", e));
+}
+function updateKLabels(roHz) {
+  const f = roHz || 108.5e6;
+  [...$("k-sel").options].forEach((o, k) => {
+    const t = toggleRate(f, k);
+    o.text = "k=" + k + " · " + fmtHz(t) + (t >= CLK_HZ ? " · Aliasing" : "");
+  });
+}
+$("btn-ro").onclick = () => api("/api/ctrl", { ro_en: state.st && state.st.ro_en ? 0 : 1 }).then(renderStatus);
+$("k-sel").onchange = e => api("/api/ctrl", { div_k: +e.target.value }).then(renderStatus);
+$("btn-oneff").onclick = () => api("/api/ctrl", { one_ff: state.st && state.st.one_ff ? 0 : 1 }).then(renderStatus);
+$("btn-hist-clear").onclick = () => api("/api/history", { clear: "freq" }).then(renderHistory);
+$("btn-win").onclick = () => startWindow();
+$("btn-kseries").onclick = () => kSeries([0, 1, 2, 3, 4, 5]);
+$("btn-rng").onclick = () => api("/api/ctrl", { rng_en: state.st && state.st.rng_en ? 0 : 1 }).then(renderStatus);
+$("exp-sel").onchange = e => api("/api/ctrl", { rng_exp: +e.target.value, clear: 1 })
+  .then(() => api("/api/rng", { clear: 1 })).then(() => { state.rngPrev = null; pollRng(); });
+$("btn-rng-sweep").onclick = () => rngSweep(SWEEP_EXPS, +$("sweep-s").value);
+$("btn-log-lvl").onclick = () => api("/api/ctrl", { log_lvl: state.st && state.st.log_lvl ? 0 : 1 }).then(renderStatus);
+$("btn-evt-clear").onclick = () => api("/api/ctrl", { clear_events: 1 }).then(() => { state.events = []; state.lastEvt = 0; renderEvents(); });
+$("btn-clear").onclick = () => api("/api/ctrl", { clear: 1 }).then(renderStatus);
+$("btn-freeze").onclick = () => {
+  state.frozen = !state.frozen;
+  $("btn-freeze").textContent = state.frozen ? "Weiter" : "Freeze";
+  $("btn-freeze").classList.toggle("on", state.frozen);
+};
+
+function setBusy(txt) {
+  state.busy = txt;
+  ["btn-win", "btn-kseries", "btn-rng-sweep"].forEach(id => $(id).disabled = !!txt);
+  $("win-state").textContent = txt || "bereit";
+}
+async function waitWindowDone(timeoutMs) {
+  const t0 = Date.now();
+  await sleep(150);
+  while (Date.now() - t0 < timeoutMs) {
+    const st = await api("/api/status");
+    renderStatus(st);
+    if (st.win_done && !st.win_busy) return st;
+    await sleep(200);
+  }
+  throw new Error("Fenster: Timeout");
+}
+async function startWindow(ms) {
+  ms = ms || +$("win-ms").value;
+  setBusy("Fenster läuft (" + ms + " ms)");   // sofort, vor dem ersten Aufruf ans Backend
+  try { await api("/api/window", { ms }); await waitWindowDone(ms + 4000); await pollHistory(); }
+  finally { setBusy(""); }
+}
+async function kSeries(ks) {
+  const ms = +$("win-ms").value, k0 = state.st ? state.st.div_k : 10;
+  setBusy("Serie startet");
+  try {
+    for (const k of ks) {
+      setBusy("Serie: k=" + k + " (" + (ks.indexOf(k) + 1) + "/" + ks.length + ")");
+      await api("/api/ctrl", { div_k: k });
+      await api("/api/window", { ms });
+      await waitWindowDone(ms + 4000);
+    }
+    await api("/api/ctrl", { div_k: k0 });
+    await pollHistory();
+  } finally { setBusy(""); }
+}
+async function rngSweep(exps, dwellS) {
+  const e0 = state.st ? state.st.rng_exp : 4;
+  state.sweep = [];
+  setBusy("RNG-Sweep startet");
+  try {
+    await api("/api/ctrl", { rng_en: 1 });
+    for (const e of exps) {
+      setBusy("RNG-Sweep: exp " + e + " (" + (exps.indexOf(e) + 1) + "/" + exps.length + ")");
+      await api("/api/ctrl", { rng_exp: e, clear: 1 });
+      await api("/api/rng", { clear: 1 });
+      await sleep(dwellS * 1000);
+      const r = await api("/api/rng", {});
+      state.sweep.push({ exp: e, corr: r.serial_corr, yield: r.yield, n: r.n_bits, ac: r.max_autocorr });
+      state.rng = r;
+      if (!state.frozen) { drawRng(); renderRng(); }
+    }
+    await api("/api/ctrl", { rng_exp: e0 });
+  } finally { setBusy(""); }
+}
+
+// ---------------- Darstellung ----------------
+function fmtPpm(v) { return (v >= 0 ? "+" : "") + v.toFixed(0); }
+function renderStatus(st) {
+  if (!st || state.frozen) return;
+  state.st = st;
+  const ver = st.version || "--", ok = st.version === st.hw_version_expected && st.layout_ok;
+  $("hw-badge").textContent = "HW " + ver + (ok ? " ✓" : " ≠ " + st.hw_version_expected);
+  $("hw-badge").classList.toggle("bad", !ok);
+  $("sw-badge").textContent = "SW v" + st.sw_version;
+  $("ts-badge").textContent = "Build " + st.build_ts;
+  $("mock-badge").textContent = st.mock ? "MOCK" : "LIVE 100 MHz";
+  $("mock-badge").className = "badge " + (st.mock ? "mock" : "live");
+  $("ro-pill").textContent = st.ro_en ? "RING AN · " + fmtHz(st.ro_hz) : "RING AUS";
+  $("ro-pill").classList.toggle("off", !st.ro_en);
+  $("xadc-pill").textContent = st.temp_c != null ? "XADC " + st.temp_c.toFixed(2) + " °C · " + st.vccint_v.toFixed(4) + " V" : "XADC --";
+  $("xadc-pill").classList.toggle("off", st.temp_c == null);
+  $("btn-ro").textContent = st.ro_en ? "Ring aus" : "Ring an";
+  $("btn-ro").classList.toggle("on", !!st.ro_en);
+  $("btn-oneff").classList.toggle("on", !!st.one_ff);
+  $("btn-oneff").textContent = st.one_ff ? "1 FF (unsicher)" : "2 FF";
+  $("btn-rng").classList.toggle("on", !!st.rng_en);
+  $("btn-rng").textContent = st.rng_en ? "RNG aus" : "RNG an";
+  $("btn-log-lvl").classList.toggle("on", !!st.log_lvl);
+  if (document.activeElement !== $("k-sel")) $("k-sel").value = st.div_k;
+  if (document.activeElement !== $("exp-sel")) $("exp-sel").value = st.rng_exp;
+  updateKLabels(st.ro_hz);
+  $("kpi-f").textContent = st.ro_hz ? (st.ro_hz / 1e6).toFixed(4) + " MHz" : "--";
+  $("kpi-stage").textContent = st.stage_delay_ps ? st.stage_delay_ps.toFixed(1) + " ps" : "--";
+  $("kpi-t").textContent = st.temp_c != null ? st.temp_c.toFixed(2) + " °C" : "--";
+  $("kpi-v").textContent = st.vccint_v != null ? st.vccint_v.toFixed(4) + " V" : "--";
+  const d = st.drift || {};
+  $("kpi-tc").textContent = d.tempco_ppm_per_c != null ? fmtPpm(d.tempco_ppm_per_c) + " ppm/°C" : "--";
+  $("drift-info").textContent = d.n ? ("Fit über " + d.n + " Punkte, ΔT " + (d.t_span_c || 0).toFixed(2) + " °C, ΔV " + (d.v_span_mv || 0).toFixed(1) + " mV"
+      + (d.vco_ppm_per_mv != null ? ", " + fmtPpm(d.vco_ppm_per_mv) + " ppm/mV" : "")) : "";
+  $("reg-ctrl").textContent = "k=" + st.div_k + (st.one_ff ? " 1FF" : " 2FF") + (st.rng_en ? " rng" + st.rng_exp : "");
+  $("reg-cdc").textContent = st.cdc_cnt; $("reg-dis").textContent = st.dis_cnt;
+  $("reg-raw").textContent = st.rng_raw; $("reg-rcnt").textContent = st.rng_cnt; $("reg-pts").textContent = st.freq_points;
+  $("evt-ovf").textContent = st.event_count + " Einträge · overflow " + st.evt_overflow + " · dropped " + st.evt_dropped;
+  if (!state.busy) $("win-state").textContent = st.win_busy ? "Fenster läuft" : (st.win_done ? "Fenster fertig" : "bereit");
+  const now = performance.now();
+  if (state.rngPrev && st.rng_en && st.rng_cnt >= state.rngPrev.c) {
+    const dt = (now - state.rngPrev.t) / 1000;
+    if (dt > 0.8) { state.rngRate = (st.rng_cnt - state.rngPrev.c) / dt; state.rngPrev = { t: now, c: st.rng_cnt }; }
+  } else state.rngPrev = { t: now, c: st.rng_cnt };
+  $("rng-rate").textContent = st.rng_en && state.rngRate != null ? state.rngRate.toFixed(0) : "--";
+  $("rng-sub").textContent = st.rng_en ? "Rohbit alle " + fmtInterval(st.rng_exp) + " · " + st.rng_raw + " roh / " + st.rng_cnt + " Bits" : "aus";
+}
+
+function renderHistory(h) {
+  if (!h || state.frozen) return;
+  state.hist = h.freq || []; state.windows = h.windows || []; state.drift = h.drift;
+  histCount = state.hist.length;
+  drawFreq();
+  renderWindows();
+}
+
+function renderWindows() {
+  const tb = $("win-tbl").querySelector("tbody");
+  const rows = state.windows.slice(-30).reverse();
+  const tRef = Math.min(state.hist.length ? state.hist[0].t : Infinity, state.windows.length ? state.windows[0].t_start : Infinity);
+  tb.innerHTML = rows.map(w => {
+    return `<tr class="${w.aliasing ? "alias" : ""}" data-k="${w.k}"><td>${(w.t_start - tRef).toFixed(1)} s</td><td>${w.k}</td><td>${w.one_ff ? 1 : 2}</td>
+      <td>${fmtHz(w.toggle_hz)}</td><td>${w.cdc}</td><td>${Math.round(w.expected_cnt)}</td>
+      <td>${w.cnt_dev_ppm != null ? fmtPpm(w.cnt_dev_ppm) : "--"}</td><td>${w.dis}</td>
+      <td>${w.dt_ps != null ? w.dt_ps.toFixed(2) : "--"}</td><td>${w.temp_c != null ? w.temp_c.toFixed(2) : "--"}</td>
+      <td class="flag">${w.aliasing ? "Aliasing" : ""}</td></tr>`;
+  }).join("");
+  const w = state.windows[state.windows.length - 1];
+  if (w && w.dt_ps != null) {
+    $("kpi-dt").textContent = w.dt_ps.toFixed(2) + (w.dt_err_ps != null ? " ± " + w.dt_err_ps.toFixed(2) : "") + " ps";
+    $("kpi-alias").textContent = "k=" + w.k + " · " + w.dis + " Uneinigkeiten bei " + Math.round(w.true_edges) + " wahren Flanken"
+      + (w.aliasing ? " · Zählung gefaltet (" + w.cdc + " gezählt)" : "");
+  }
+}
+
+function setupCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  cv.width = Math.max(10, r.width * dpr); cv.height = Math.max(10, r.height * dpr);
+  const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { c, w: r.width, h: r.height };
+}
+function axisText(c, txt, x, y, color, align) {
+  c.fillStyle = color || "#94a3b8"; c.font = "11px Consolas, monospace"; c.textAlign = align || "left"; c.fillText(txt, x, y);
+}
+
+function drawFreq() {
+  const { c, w, h } = setupCanvas($("freq-canvas"));
+  c.clearRect(0, 0, w, h);
+  const P = { l: 58, r: 52, t: 14, b: 22 }, pw = w - P.l - P.r, ph = h - P.t - P.b;
+  const pts = state.hist.slice(-600);
+  if (pts.length < 2) { axisText(c, "Noch keine Frequenzwerte – Ring einschalten", P.l, h / 2); $("kpi-dips").textContent = "--"; return; }
+  const hz = pts.map(p => p.hz), ref = median(hz);
+  const ppm = hz.map(v => (v - ref) / ref * 1e6);
+  const t0 = pts[0].t, tN = pts[pts.length - 1].t, ts = pts.map(p => p.t - t0);
+  let lo = Math.min(-200, ...ppm), hi = Math.max(200, ...ppm);
+  const temps = pts.map(p => p.temp_c).filter(v => v != null);
+  let tlo = Math.min(...temps) - 0.3, thi = Math.max(...temps) + 0.3;
+  const X = t => P.l + (t / Math.max(1e-9, tN - t0)) * pw;
+  const Y = v => P.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const YT = v => P.t + (1 - (v - tlo) / (thi - tlo)) * ph;
+  c.strokeStyle = "#1b2a40"; c.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, y = Y(v);
+    c.beginPath(); c.moveTo(P.l, y); c.lineTo(P.l + pw, y); c.stroke();
+    axisText(c, fmtPpm(v), P.l - 6, y + 4, "#38bdf8", "right");
+    axisText(c, (tlo + (thi - tlo) * i / 4).toFixed(1) + "°", P.l + pw + 6, y + 4, "#f59e0b");
+  }
+  axisText(c, "ppm um " + fmtHz(ref), P.l, P.t - 3, "#38bdf8");
+  axisText(c, "°C", P.l + pw + 6, P.t - 3, "#f59e0b");
+  axisText(c, "0 s", P.l, h - 6); axisText(c, (tN - t0).toFixed(0) + " s", P.l + pw, h - 6, null, "right");
+  if (temps.length > 1) {
+    c.strokeStyle = "rgba(245,158,11,.85)"; c.lineWidth = 1.4; c.beginPath();
+    pts.forEach((p, i) => { if (p.temp_c == null) return; const x = X(ts[i]), y = YT(p.temp_c); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+  }
+  c.strokeStyle = "#38bdf8"; c.lineWidth = 1.4; c.beginPath();
+  ppm.forEach((v, i) => { const x = X(ts[i]), y = Y(v); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.stroke();
+  const dips = findDips(hz);
+  c.fillStyle = "#ef4444";
+  dips.forEach(i => { c.beginPath(); c.arc(X(ts[i]), Y(ppm[i]), 3.5, 0, 7); c.fill(); });
+  $("kpi-dips").textContent = dips.length + " (< −400 ppm)";
+}
+
+function drawRng() {
+  const { c, w, h } = setupCanvas($("rng-canvas"));
+  c.clearRect(0, 0, w, h);
+  const P = { l: 46, r: 46, t: 14, b: 24 }, pw = w - P.l - P.r, ph = h - P.t - P.b;
+  const X = e => P.l + e / 15 * pw, Y = v => P.t + (1 - (v + 1) / 2) * ph, YY = v => P.t + (1 - v / 0.5) * ph;
+  c.strokeStyle = "#1b2a40"; c.lineWidth = 1;
+  [-1, -0.5, 0, 0.5, 1].forEach(v => {
+    c.beginPath(); c.moveTo(P.l, Y(v)); c.lineTo(P.l + pw, Y(v)); c.stroke();
+    axisText(c, (v > 0 ? "+" : "") + v.toFixed(1), P.l - 6, Y(v) + 4, "#38bdf8", "right");
+  });
+  [0, 0.25, 0.5].forEach(v => axisText(c, v.toFixed(2), P.l + pw + 6, YY(v) + 4, "#a78bfa"));
+  for (let e = 0; e <= 15; e += 1) {
+    if (e % 3 === 0 || e === 15) axisText(c, fmtInterval(e), X(e), h - 6, null, "center");
+  }
+  axisText(c, "Korrelation benachbarter Bits", P.l, P.t - 3, "#38bdf8");
+  axisText(c, "Ausbeute (ideal 0,25)", P.l + pw, P.t - 3, "#a78bfa", "right");
+  const sw = state.sweep;
+  if (!sw.length) {
+    axisText(c, "Sweep starten: Korrelation gegen Abtastabstand", P.l + 10, Y(0.55));
+  }
+  const n = sw.length ? Math.max(64, Math.min(...sw.map(s => s.n || 64))) : 8192, band = 2 / Math.sqrt(n);
+  c.fillStyle = "rgba(34,197,94,.10)"; c.fillRect(P.l, Y(band), pw, Y(-band) - Y(band));
+  c.setLineDash([5, 4]); c.strokeStyle = "#a78bfa"; c.lineWidth = 1.2; c.beginPath();
+  sw.filter(s => s.yield != null).forEach((s, i) => { i ? c.lineTo(X(s.exp), YY(s.yield)) : c.moveTo(X(s.exp), YY(s.yield)); });
+  c.stroke(); c.setLineDash([]);
+  c.strokeStyle = "#38bdf8"; c.lineWidth = 2; c.beginPath();
+  sw.filter(s => s.corr != null).forEach((s, i) => { i ? c.lineTo(X(s.exp), Y(s.corr)) : c.moveTo(X(s.exp), Y(s.corr)); });
+  c.stroke();
+  sw.forEach(s => { if (s.corr == null) return; c.fillStyle = Math.abs(s.corr) < band ? "#22c55e" : "#38bdf8";
+    c.beginPath(); c.arc(X(s.exp), Y(s.corr), 4, 0, 7); c.fill(); });
+  if (state.st && state.st.rng_en && state.rng && state.rng.serial_corr != null && !state.busy) {
+    c.strokeStyle = "#f59e0b"; c.lineWidth = 2; c.beginPath(); c.arc(X(state.st.rng_exp), Y(state.rng.serial_corr), 7, 0, 7); c.stroke();
+  }
+}
+function renderRng() {
+  const r = state.rng;
+  if (!r) return;
+  const f = (v, d) => v == null ? "--" : (v >= 0 ? "+" : "") + v.toFixed(d);
+  $("rng-ones").textContent = r.ones_frac != null ? r.ones_frac.toFixed(3) : "--";
+  $("rng-corr").textContent = f(r.serial_corr, 3);
+  $("rng-ac").textContent = r.max_autocorr != null ? f(r.max_autocorr, 3) + " @" + r.max_autocorr_lag : "--";
+  $("rng-runs").textContent = r.runs != null ? r.runs + " / " + Math.round(r.runs_expected) : "--";
+  $("rng-yield").textContent = r.yield != null ? r.yield.toFixed(3) : "--";
+  $("rng-words").textContent = r.n_bits + " Bits gesammelt · letzte Wörter: " + (r.last_words || []).join(" ");
+}
+
+function renderEvents() {
+  const tb = $("evt-tbl").querySelector("tbody");
+  const flags = [["ro_en", "RO", ""], ["win_busy", "WIN", ""], ["win_done", "DONE", "done"], ["one_ff", "1FF", ""],
+                 ["freq_valid", "FV", ""], ["rng_en", "RNG", ""], ["dis_tgl", "DIS", "dis"], ["lvl", "LVL", ""]];
+  const t0 = state.events.length ? state.events[0].t_us : 0;
+  tb.innerHTML = state.events.slice(-60).reverse().map(e =>
+    `<tr><td>${e.id}</td><td>${((e.t_us - t0) / 1e6).toFixed(3)}</td><td>${e.dt_us.toFixed(1)}</td><td style="text-align:left">`
+    + flags.map(([k, l, cls]) => `<span class="flg ${cls} ${e[k] ? "on" : ""}">${l}</span>`).join("") + `</td></tr>`).join("");
+}
+
+// ---------------- Abfragen ----------------
+async function pollStatus() { try { renderStatus(await api("/api/status")); } catch (e) { /* Anzeige in #msg */ } }
+async function pollHistory() { try { renderHistory(await api("/api/history", { n: 600 })); } catch (e) { } }
+async function pollEvents() {
+  if (state.frozen) return;
+  try {
+    const r = await api("/api/events?since=" + state.lastEvt + "&limit=200");
+    if (r.events.length) { state.events = state.events.concat(r.events).slice(-500); state.lastEvt = r.events[r.events.length - 1].id; renderEvents(); }
+  } catch (e) { }
+}
+async function pollRng() {
+  if (state.frozen || state.busy || !(state.st && state.st.rng_en)) return;
+  try { state.rng = await api("/api/rng", {}); renderRng(); drawRng(); } catch (e) { }
+}
+fillSelects();
+window.addEventListener("resize", () => { drawFreq(); drawRng(); });
+pollStatus(); pollHistory(); pollEvents(); drawRng();
+setInterval(pollStatus, 500);
+setInterval(pollHistory, 2000);
+setInterval(pollEvents, 1000);
+setInterval(pollRng, 2000);
+</script>
+</body>
+</html>
