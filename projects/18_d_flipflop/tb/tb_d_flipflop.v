@@ -182,6 +182,20 @@ module tb_d_flipflop;
         end
     endtask
 
+    task run_stim_bounce;  // wie run_stim, aber Prellen startet 20 Takte nach arm (laeuft ueber die Flanke)
+        input integer off;
+        input         dval;
+        input         tgt;
+        begin
+            bounce_target = tgt;
+            stim_offset = off[7:0]; stim_d = dval; stim_arm = 1'b1; tick(1); stim_arm = 1'b0;
+            tick(19); bounce_trig = 1'b1; tick(1); bounce_trig = 1'b0;
+            while (stim_busy) tick(1); tick(1);
+            while (u_core.bounce_active) tick(1);
+            bounce_target = 1'b0; tick(2);
+        end
+    endtask
+
     initial begin
         clk = 0; rst_n = 0; soft_reset = 0; clear_cnt = 0; step_clk = 0;
         bounce_trig = 0; mode = 0; viol_policy = 0; async_rst_sel = 0;
@@ -281,6 +295,20 @@ module tb_d_flipflop;
         check_cond(stim_su === 1'b1 && stim_q === 1'b1, "T6: Modus 1 Setup-Verletzung, Policy 2 -> Q=1");
         mode = 0; tick(4); run_stim(0, 1'b1);
         check_cond(!stim_su && !stim_ho && stim_q === 1'b1, "T7: Modus 0 (Latch): kein Setup/Hold");
+        // Stimulus-Vorrang: Prellen waehrend des Stimulus darf das Ergebnis nicht aendern
+        mode = 2; ce_en = 1; viol_policy = 2; setup_win = 4; hold_win = 3; tick(4); bad = 0;
+        for (k = -6; k <= 6; k = k + 2) begin
+            run_stim_bounce(k, 1'b0, 1'b0);
+            if (stim_su !== ((k >= -3) && (k <= 0)) || stim_ho !== ((k >= 1) && (k <= 3)) ||
+                stim_q !== ((k <= -4) ? 1'b0 : 1'b1)) begin
+                bad = bad + 1; $display("  STIM+BOUNCE(D) off=%0d su=%b ho=%b q=%b", k, stim_su, stim_ho, stim_q);
+            end
+        end
+        check_cond(bad == 0, "B1: Prellen auf D waehrend Stimulus: Ergebnis wie ohne Prellen");
+        run_stim_bounce(-10, 1'b1, 1'b1);
+        check_cond(!stim_su && !stim_ho && stim_q === 1'b1, "B2: Prellen auf RST waehrend Stimulus: kein Reset, Q=D");
+        mode = 0; en_in = 0; tick(4); c0 = change_cnt; bounce_trig = 1; tick(1); bounce_trig = 0; tick(40);
+        check_cond(change_cnt > c0, "B3: ohne Stimulus wirkt Prellen wieder");
         viol_policy = 0; setup_win = 0; hold_win = 0; mode = 2; tick(4);
 
         // Toggle-Bits: clear_cnt und soft_reset lassen sie stehen, CDC kippt pro d_in-Wechsel

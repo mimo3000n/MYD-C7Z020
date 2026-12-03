@@ -296,6 +296,7 @@
           <label>D &rarr; <select id="stim-d"><option value="1">1</option><option value="0">0</option></select></label>
           <button id="btn-stim" class="accent">Puls</button>
           <button id="btn-sweep" class="warn">Sweep &minus;16&hellip;+16</button>
+          <label title="Laeufe pro Offset; bei Policy 3 (LFSR) zeigt jede Zelle, in wie viel Prozent der Laeufe Q=1 wurde">&times; <select id="sweep-rep"><option value="1">1</option><option value="8">8</option><option value="32">32</option></select></label>
           <span id="stim-res" class="stim-res">Hardware setzt D um offset Takte gegen die Flanke</span>
         </div>
         <div id="sweep-strip" class="sweep-strip"></div>
@@ -709,10 +710,12 @@
       strip.innerHTML = "";
       list.forEach((r) => {
         const c = document.createElement("div");
-        c.className = "sw-cell " + (r.setup ? "sw-su" : r.hold ? "sw-ho" : "sw-ok") + (r.offset === 0 ? " sw-zero" : "");
-        c.title = stimTxt(r);
+        const multi = Number(r.n || 1) > 1;   // Statistik: Anteil Q=1 in Prozent statt eines Einzelwerts
+        const su = multi ? r.su_n > 0 : r.setup, ho = multi ? r.ho_n > 0 : r.hold;
+        c.className = "sw-cell " + (su ? "sw-su" : ho ? "sw-ho" : "sw-ok") + (r.offset === 0 ? " sw-zero" : "");
+        c.title = multi ? `offset ${r.offset}: ${r.n} Laeufe, Setup ${r.su_n}, Hold ${r.ho_n}, Q=1 in ${r.q1}` : stimTxt(r);
         const o = document.createElement("span"); o.textContent = r.offset;
-        const q = document.createElement("b"); q.textContent = r.q;
+        const q = document.createElement("b"); q.textContent = multi ? Math.round(100 * r.q1 / r.n) : r.q;
         c.append(o, q);
         strip.appendChild(c);
       });
@@ -726,11 +729,13 @@
     $("btn-sweep").addEventListener("click", async () => {
       try {
         $("stim-res").textContent = "Sweep laeuft ...";
-        const r = await postRaw("/api/sweep", { from: -16, to: 16, d: Number($("stim-d").value) });
+        const rep = Number($("sweep-rep").value || 1);
+        const r = await postRaw("/api/sweep", { from: -16, to: 16, d: Number($("stim-d").value), repeat: rep });
         state.sweep = r;
         renderSweep(r.results);
         const n = (k) => r.results.filter((x) => x[k]).length;
-        $("stim-res").textContent = `Modus ${r.mode} \u00b7 Fenster ${r.setup_win}/${r.hold_win} \u00b7 Setup ${n("setup")} \u00b7 Hold ${n("hold")}`;
+        const stat = r.repeat > 1 ? ` \u00b7 ${r.repeat} Laeufe/Offset, Zelle = Q=1 in %${r.viol_policy === 3 ? " (LFSR)" : ""}` : "";
+        $("stim-res").textContent = `Modus ${r.mode} \u00b7 Fenster ${r.setup_win}/${r.hold_win} \u00b7 Setup ${n("setup")} \u00b7 Hold ${n("hold")}${stat}`;
       } catch (e) { $("stim-res").textContent = "Fehler: " + e.message; }
     });
     $("btn-freeze").addEventListener("click", (e) => {

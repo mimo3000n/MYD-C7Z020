@@ -107,6 +107,7 @@ class DFlipFlopBackend:
         self._mock_build_ts = 0x0E34C826
         self._mock_stim = 0
         self._mock_stim_res = 0
+        self._mock_lfsr = 0xACE1   # wie RTL: Policy 3 liefert im Mock ein Pseudozufallsbit
         self._mock_viol_tgl = 0
         self._mock_cdc_tgl = 0
         self._evt_tgl_prev: int | None = 0 if self.mock else None
@@ -405,6 +406,11 @@ class DFlipFlopBackend:
         r = stim_model(off, (val >> 8) & 1, ctrl & 3, (ctrl >> 5) & 1,
                        (inp >> 4) & 0xF, (inp >> 8) & 0xF, (ctrl >> 2) & 3,
                        self._compute_mock_status_16() & 1, (inp >> 2) & 1)
+        if (r["setup"] or r["hold"]) and ((ctrl >> 2) & 3) == 3:
+            for _ in range(7):   # LFSR (x^16+x^14+x^13+x^11+1) weiterdrehen, wie zwischen zwei AXI-Zugriffen
+                fb = ((self._mock_lfsr >> 15) ^ (self._mock_lfsr >> 13) ^ (self._mock_lfsr >> 12) ^ (self._mock_lfsr >> 10)) & 1
+                self._mock_lfsr = ((self._mock_lfsr << 1) | fb) & 0xFFFF
+            r["q"] = self._mock_lfsr & 1
         if r["setup"] or r["hold"]:
             self._mock_viol_cnt = (self._mock_viol_cnt + 1) & 0xFFFFFFFF
             self._mock_viol_tgl ^= 1
@@ -426,16 +432,30 @@ class DFlipFlopBackend:
         return {"offset": off, "d": d, "setup": (r >> 2) & 1, "hold": (r >> 3) & 1, "q": (r >> 4) & 1}
 
     def sweep(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Stimulus fuer jeden Offset von 'from' bis 'to' (max. -64..+64)."""
+        """Stimulus fuer jeden Offset von 'from' bis 'to' (max. -64..+64), je Offset 'repeat'-mal (1..64).
+
+        Pro Offset: setup/hold/q des letzten Laufs (wie bisher) plus Statistik n, q1, su_n, ho_n.
+        Mit Policy 3 (LFSR) zeigt q1/n, wie oft Q nach einer Verletzung zufaellig 1 wurde.
+        """
         lo = max(-64, int(data.get("from", -16)))
         hi = min(64, int(data.get("to", 16)))
         d = 1 if int(data.get("d", 1)) else 0
+        rep_n = max(1, min(64, int(data.get("repeat", 1))))
         if lo > hi:
             raise ValueError("from > to")
-        results = [self.stim({"offset": o, "d": d}) for o in range(lo, hi + 1)]
+        if (hi - lo + 1) * rep_n > 4096:
+            raise ValueError("Sweep zu gross: (to - from + 1) * repeat > 4096")
+        results = []
+        for o in range(lo, hi + 1):
+            runs = [self.stim({"offset": o, "d": d}) for _ in range(rep_n)]
+            r = dict(runs[-1])
+            r.update({"n": rep_n, "q1": sum(x["q"] for x in runs),
+                      "su_n": sum(x["setup"] for x in runs), "ho_n": sum(x["hold"] for x in runs)})
+            results.append(r)
         ctrl, inp = self._rd32(REG_CTRL), self._rd32(REG_INPUTS)
         return {"mode": ctrl & 3, "ce_en": (ctrl >> 5) & 1, "viol_policy": (ctrl >> 2) & 3,
-                "setup_win": (inp >> 4) & 0xF, "hold_win": (inp >> 8) & 0xF, "d": d, "results": results}
+                "setup_win": (inp >> 4) & 0xF, "hold_win": (inp >> 8) & 0xF, "d": d,
+                "repeat": rep_n, "results": results}
 
     def events_payload(self, since_id: int = 0, limit: int = 200) -> dict[str, Any]:
         """Antwort fuer /api/events: Events plus overflow/dropped aus EVT_STATUS."""

@@ -47,7 +47,7 @@ Beide Signale kommen aus Registern im selben Takt, der Abstand zwischen D-Wechse
 
 | Modus | `q_nxt` |
 | :---: | :--- |
-| 0 | `d_eff`, solange EN=1 (oder Prellen aktiv), sonst `q` |
+| 0 | `d_eff`, solange EN=1 (oder Prellen aktiv und kein Stimulus), sonst `q` |
 | 1 | an `clk_edge`: `master_q` (bei Setup-Verletzung `viol_val`) |
 | 2 / 3 | an `clk_edge` mit RST und FDRE-Pfad: `0`; an aktiver Flanke: `d_eff` (bei Setup-Verletzung `viol_val`) |
 | 1–3 | bei Hold-Verletzung zusätzlich: `viol_val` |
@@ -62,7 +62,7 @@ Beide Signale kommen aus Registern im selben Takt, der Abstand zwischen D-Wechse
 | `0x0C` | `REG_VIOL_CNT` | R | Setup-/Hold-Verletzungen |
 | `0x10` | `REG_CDC_CNT` | R | Eingangswechsel am Synchronisierer |
 | `0x14` | `REG_CHANGE_CNT` | R | Wechsel von Q, auch durch den async Clear |
-| `0x18` | `REG_VERSION` | R | `0x18040000` |
+| `0x18` | `REG_VERSION` | R | `0x18050000` |
 | `0x1C` | `REG_BUILD_TS` | R | `USR_ACCESSE2`: Zeitstempel des Bitstreams |
 | `0x20` | `EVT_STATUS` | R | `[6:0]` Füllstand (0–64), `[15]` overflow, `[31:16]` dropped (Ausgang `status_word` von `common/rtl/evt_log.v`) |
 | `0x24` | `EVT_TS` | R | Zeitstempel des ältesten Eintrags |
@@ -78,5 +78,5 @@ Beide Signale kommen aus Registern im selben Takt, der Abstand zwischen D-Wechse
 
 `scripts/sim.sh` führt beide Testbenches aus und verlangt jeweils `Summary: N/N passed (failed=0)`.
 
-- `tb/tb_d_flipflop.v` (40 Checks, direkt am Kern): Reset; Latch transparent/haltend, Prellen; Modus 2 nur an der Flanke, kein Latch bei CLK=1, sync R auch bei CE=0; Master-Slave mit Single-Step; Setup/Hold (keine Verletzung ohne Flanke, genau eine pro Flanke, Policy 0 und 2); Modus 3 async Clear ohne Hänger, Zähler bleiben erhalten; sync Reset; Event-Log; Stimulus-Sweep −8…+8 mit exakten Fenstergrenzen, CE=0, Modus 1 und Modus 0; Toggle-Bits: 7 Verletzungen im Sweep ergeben genau 7 Events mit gekipptem `viol_tgl`, `clear_cnt` und Soft-Reset lassen die Bits stehen, 3 D-Wechsel ergeben 3 CDC-Events.
+- `tb/tb_d_flipflop.v` (43 Checks, direkt am Kern): Reset; Latch transparent/haltend, Prellen; Modus 2 nur an der Flanke, kein Latch bei CLK=1, sync R auch bei CE=0; Master-Slave mit Single-Step; Setup/Hold (keine Verletzung ohne Flanke, genau eine pro Flanke, Policy 0 und 2); Modus 3 async Clear ohne Hänger, Zähler bleiben erhalten; sync Reset; Event-Log; Stimulus-Sweep −8…+8 mit exakten Fenstergrenzen, CE=0, Modus 1 und Modus 0; Toggle-Bits: 7 Verletzungen im Sweep ergeben genau 7 Events mit gekipptem `viol_tgl`, `clear_cnt` und Soft-Reset lassen die Bits stehen, 3 D-Wechsel ergeben 3 CDC-Events; Stimulus-Vorrang: Prellen auf D über die Flanke ändert das Sweep-Ergebnis nicht (B1), Prellen auf RST löst keinen Reset aus (B2), ohne Stimulus wirkt das Prellen wieder (B3).
 - `tb/tb_axi_d_flipflop.v` (118 Checks inkl. Antwort-Checks pro Zugriff, über AXI4-Lite): Handshake, Versionsregister (Byte `0x18`), Modus 2 mit Step, `STATUS[10]` kippt bei D-Wechsel, Modus 3 async Clear, Event-FIFO mit POP, FIFO-Überlauf nach 80 D-Wechseln (`EVT_STATUS` count 64, Bit 15, dropped > 0, `clr_log` setzt zurück), `REG_STIM`/`REG_STIM_RES` (Setup-Verletzung bei −2, keine bei +6, Rücklesen).

@@ -86,6 +86,21 @@ try:
     post("/api/ctrl", {"mode": 0})
     r = post("/api/stim", {"offset": 0, "d": 1})
     assert (r["setup"], r["hold"], r["q"]) == (0, 0, 1), r
+    # LFSR-Statistik: Policy 3, je Offset 32 Laeufe -> in Verletzungen beide Q-Werte, sonst fest
+    post("/api/ctrl", {"mode": 1, "ce_en": 0, "viol_policy": 3})
+    post("/api/inputs", {"setup_win": 4, "hold_win": 3, "rst_in": 0, "en_in": 0})
+    sw = post("/api/sweep", {"from": -6, "to": 6, "d": 1, "repeat": 32})
+    assert sw["repeat"] == 32 and len(sw["results"]) == 13, sw
+    for r in sw["results"]:
+        viol = -3 <= r["offset"] <= 3
+        assert r["n"] == 32 and (r["su_n"] + r["ho_n"]) == (32 if viol else 0), r
+        assert (0 < r["q1"] < 32) if viol else r["q1"] in (0, 32), r
+    try:
+        post("/api/sweep", {"from": -64, "to": 64, "repeat": 64})
+        raise AssertionError("zu grosser Sweep haette 400 liefern muessen")
+    except urllib.error.HTTPError as e:
+        assert e.code == 400
+    post("/api/ctrl", {"viol_policy": 0})
     try:
         post("/api/sweep", {"from": 5, "to": -5})
         raise AssertionError("sweep from > to haette 400 liefern muessen")

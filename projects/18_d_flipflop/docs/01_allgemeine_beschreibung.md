@@ -51,7 +51,9 @@ Bei einer Verletzung wählt `viol_policy` das Ergebnis: 0 = alten Wert halten, 1
 | :--- | :---: | :---: | :---: | :---: |
 | Ergebnis | Q = neuer Wert | **Setup** | **Hold** | Q = alter Wert |
 
-Auf dem Board gemessen (HW `0x18020000`, Modus 2, CE=1, Policy 0): genau dieses Muster, 7 Verletzungen in 17 Pulsen. Während eines Prell-Bursts hat das prellende D Vorrang vor dem Stimulus.
+Auf dem Board gemessen (HW `0x18020000`, Modus 2, CE=1, Policy 0): genau dieses Muster, 7 Verletzungen in 17 Pulsen. Seit HW `0x18050000` hat der Stimulus Vorrang: Solange er läuft, wirkt ein Prell-Burst weder auf D noch auf RST noch auf die Latch-Freigabe in Modus 0 (`bounce_eff = bounce_active && !stim_act`); der Burst läuft im Hintergrund weiter und greift danach wieder. Bis `0x18040001` überschrieb das prellende D den Stimulus.
+
+**Zufall in der Verletzung (Policy 3).** Mit Policy 3 setzt eine Verletzung Q auf ein Bit aus einem 16-Bit-LFSR. `/api/sweep` mit `repeat` wiederholt jeden Offset und zählt, wie oft Q=1 wurde: außerhalb des Fensters immer 0 % oder 100 %, in den Verletzungen um 50 %. So sieht man, dass das Ergebnis einer Verletzung nicht vorhersagbar ist, auch wenn das Modell selbst deterministisch rechnet. Auf dem Board (HW `0x18050000`, ×32, Modus 1, Fenster 4/3) ergaben die sieben Verletzungszellen 53, 53, 53, 50, 66, 47 und 41 %. Bei 32 Läufen streut ein fairer Münzwurf um etwa ±9 Prozentpunkte (Standardabweichung √(32·0,25)/32 ≈ 8,8 %), die Werte passen also zu p = 0,5.
 
 ## Event-Log
 

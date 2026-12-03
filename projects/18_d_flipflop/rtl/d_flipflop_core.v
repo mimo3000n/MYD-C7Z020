@@ -76,8 +76,10 @@ module d_flipflop_core #(
     wire en_cdc  = stim_act ? st_clk : en_sync[1];
     wire rst_cdc = rst_sync[1];
     wire bounce_bit = BOUNCE_PATTERN[bounce_idx[2:0]];
-    wire d_eff   = (bounce_active && !bounce_target) ? bounce_bit : d_cdc;
-    wire rst_eff = (bounce_active &&  bounce_target) ? bounce_bit : rst_cdc;
+    // Stimulus hat Vorrang: ein laufendes Prellen wirkt waehrend des Stimulus nicht (laeuft aber weiter)
+    wire bounce_eff = bounce_active && !stim_act;
+    wire d_eff   = (bounce_eff && !bounce_target) ? bounce_bit : d_cdc;
+    wire rst_eff = (bounce_eff &&  bounce_target) ? bounce_bit : rst_cdc;
 
     wire use_fdce = (mode == 2'd3) && async_rst_sel;
     assign q   = use_fdce ? q_fdce : q_fdre;
@@ -106,7 +108,7 @@ module d_flipflop_core #(
     always @(*) begin
         q_nxt = q;
         case (mode)
-            2'd0: if (en_cdc || bounce_active) q_nxt = d_eff;    // D-Latch
+            2'd0: if (en_cdc || bounce_eff) q_nxt = d_eff;       // D-Latch
             2'd1: if (clk_edge) q_nxt = viol_su ? viol_val : master_q;
             default: begin                                      // FDRE / FDCE
                 if (clk_edge && rst_eff && !use_fdce) q_nxt = 1'b0;  // R vor CE
