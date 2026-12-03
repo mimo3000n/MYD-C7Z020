@@ -9,13 +9,14 @@ VIVADO_BAT='D:\AMDDesignTools\2026.2\Vivado\bin\vivado.bat'
 BOOTGEN_BAT='D:\AMDDesignTools\2026.2\Vivado\bin\bootgen.bat'
 OUT_DIR="$ROOT/build"
 
-mkdir -p "$WIN_BUILD_WSL/rtl" "$WIN_BUILD_WSL/common_rtl" "$WIN_BUILD_WSL/vivado" "$OUT_DIR"
+mkdir -p "$WIN_BUILD_WSL/rtl" "$WIN_BUILD_WSL/common_rtl" "$WIN_BUILD_WSL/common_vivado" "$WIN_BUILD_WSL/vivado" "$OUT_DIR"
 
 cp -f "$ROOT/rtl/version.vh" "$WIN_BUILD_WSL/rtl/"
 cp -f "$ROOT/rtl/d_flipflop_core.v" "$WIN_BUILD_WSL/rtl/"
 cp -f "$ROOT/rtl/evt_detect.v" "$WIN_BUILD_WSL/rtl/"
 cp -f "$ROOT/rtl/axi_d_flipflop.v" "$WIN_BUILD_WSL/rtl/"
 cp -f "$COMMON_DIR/rtl/evt_log.v" "$WIN_BUILD_WSL/common_rtl/"
+cp -f "$COMMON_DIR/vivado/myir_ps7_preset.tcl" "$WIN_BUILD_WSL/common_vivado/"
 cp -f "$ROOT/vivado/build.tcl" "$WIN_BUILD_WSL/vivado/"
 cp -f "$ROOT/vivado/constraints.xdc" "$WIN_BUILD_WSL/vivado/"
 cp -f "$ROOT/vivado/d_flipflop.bif" "$WIN_BUILD_WSL/vivado/"

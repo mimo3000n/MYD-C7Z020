@@ -4,9 +4,9 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard mit Stimulus-Sweep](docs/images/05_18_d_flipflop.png)
 
-## Verifizierte Kennzahlen (`HW 0x18040000` / `SW v0.6.0`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x18040001` / `SW v0.6.0`, Vivado 2026.2)
 
-Build `2026-12-02 16:05:42` (`USR_ACCESSE2` = `0x1635016A`).
+Build `2026-12-02 16:29:54` (`USR_ACCESSE2` = `0x16350776`), PS7 aus `common/vivado/myir_ps7_preset.tcl`; Timing und Ressourcen identisch mit `0x18040000`.
 
 | Metrik | Wert | Details |
 | :--- | :---: | :--- |

@@ -45,7 +45,7 @@ grep -iE "latch|multi-driven|CRITICAL WARNING" \
   /mnt/d/vivado_builds/18_d_flipflop/prj/d_flipflop_proj.runs/synth_1/runme.log
 ```
 
-`vivado/build.tcl` braucht `CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {100}`, sonst fällt Vivado auf 50 MHz zurück. Die Meldung „UNC-Pfade werden nicht unterstützt“ von `cmd.exe` ist harmlos.
+`vivado/build.tcl` braucht `CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {100}`, sonst fällt Vivado auf 50 MHz zurück. Die PS7-Einstellungen (DDR, MIO, Takte des MYD-C7Z020) kommen seit `0x18040001` aus dem gemeinsamen Preset `common/vivado/myir_ps7_preset.tcl`, das `scripts/build.sh` nach `common_vivado/` im Windows-Build-Ordner kopiert; vorher lief die Automation mit `apply_board_preset 1` ohne Board-Datei und damit mit Vivado-Standardwerten. Das Bitstream selbst konfiguriert den PS nicht (das macht der Bootloader), die Umstellung ändert also nichts am Verhalten, sondern hält das Block-Design gleich wie in Projekt 15–17. Nach dem Vivado-Lauf schreibt `build.tcl` eine Zeile `CHECK: WNS=… WHS=… Latches=… FDCE=…` und bricht bei negativem Slack, einem Latch oder FDCE ≠ 1 ab. Die Meldung „UNC-Pfade werden nicht unterstützt“ von `cmd.exe` ist harmlos.
 
 ## 5. Deploy
 

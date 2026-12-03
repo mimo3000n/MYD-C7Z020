@@ -23,7 +23,11 @@ set_property verilog_define {USE_USR_ACCESSE2=1} [current_fileset]
 
 create_bd_design "design_1"
 create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7:5.5 ps7
-apply_bd_automation -rule xilinx.com:bd_rule:processing_system7 -config {make_external "FIXED_IO, DDR" apply_board_preset "1"} [get_bd_cells ps7]
+# PS7 wie auf dem MYD-C7Z020 (DDR, MIO, Takte): gemeinsames Preset aus common/vivado (gleich wie 15-17)
+set ps7_preset [file join $build_dir "common_vivado" "myir_ps7_preset.tcl"]
+if {![file exists $ps7_preset]} { error "PS7-Preset fehlt: $ps7_preset" }
+source $ps7_preset
+apply_bd_automation -rule xilinx.com:bd_rule:processing_system7 -config {make_external "FIXED_IO, DDR" apply_board_preset "0" Master "Disable" Slave "Disable"} [get_bd_cells ps7]
 
 set_property -dict [list \
     CONFIG.PCW_USE_M_AXI_GP0 {1} \
