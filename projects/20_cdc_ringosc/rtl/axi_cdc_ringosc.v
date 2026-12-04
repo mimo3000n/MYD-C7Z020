@@ -3,10 +3,12 @@
 
 module axi_cdc_ringosc #(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
-    parameter integer C_S_AXI_ADDR_WIDTH = 6,
+    parameter integer C_S_AXI_ADDR_WIDTH = 7,
     parameter integer SIM_MODE           = 0,
     parameter integer STAGES             = 15,
-    parameter integer SIM_SKEW_PS        = 0
+    parameter integer SIM_SKEW_PS        = 0,
+    parameter integer SIM_REF_PPM        = 0,
+    parameter integer HEAT_FF            = (SIM_MODE != 0) ? 16 : 4096   // FFs je Heizgruppe (4 Gruppen)
 ) (
     input  wire                                S_AXI_ACLK,
     input  wire                                S_AXI_ARESETN,
@@ -28,7 +30,8 @@ module axi_cdc_ringosc #(
     output wire [C_S_AXI_DATA_WIDTH-1:0]       S_AXI_RDATA,
     output wire [1:0]                          S_AXI_RRESP,
     output wire                                S_AXI_RVALID,
-    input  wire                                S_AXI_RREADY
+    input  wire                                S_AXI_RREADY,
+    output wire [7:0]                          la
 );
 
     reg  [C_S_AXI_ADDR_WIDTH-1:0] axi_awaddr;
@@ -49,6 +52,12 @@ module axi_cdc_ringosc #(
     reg  [3:0]  rng_exp_r;
     reg         log_lvl_r;
     reg  [15:0] win_ms_r;
+    reg         dut_dc_r, ref_burst_r, ref_cont_r;
+    reg  [3:0]  meas_exp_r;
+    reg  [3:0]  heat_en_r;
+    localparam [15:0] HEAT_FF_W = HEAT_FF;
+    wire [31:0] ref_cnt_w, s_dut_w, s_ref_w, s_seq_w, gate_cnt_w;
+    wire        meas_now_w, heat_tap_w;
     reg         clear_p;
     reg         win_start_p;
     reg         soft_reset_p;
@@ -129,6 +138,8 @@ module axi_cdc_ringosc #(
         if (!S_AXI_ARESETN) begin
             ro_en_r <= 1'b0; one_ff_r <= 1'b0; div_k_r <= 5'd10; rng_en_r <= 1'b0;
             rng_exp_r <= 4'd4; log_lvl_r <= 1'b0; win_ms_r <= 16'd1000;
+            dut_dc_r <= 1'b0; ref_burst_r <= 1'b0; ref_cont_r <= 1'b0; meas_exp_r <= 4'd0;
+            heat_en_r <= 4'd0;
             clear_p <= 1'b0; win_start_p <= 1'b0; soft_reset_p <= 1'b0;
             evt_pop_p <= 1'b0; evt_clr_log_p <= 1'b0; event_seq_r <= 16'd0;
         end else begin
@@ -140,8 +151,8 @@ module axi_cdc_ringosc #(
             end
 
             if (slv_reg_wren) begin
-                case (axi_awaddr[5:2])
-                    4'h0: begin // 0x00 CTRL
+                case (axi_awaddr[6:2])
+                    5'h00: begin // 0x00 CTRL
                         if (S_AXI_WSTRB[0]) begin
                             ro_en_r  <= S_AXI_WDATA[0];
                             one_ff_r <= S_AXI_WDATA[1];
@@ -156,15 +167,24 @@ module axi_cdc_ringosc #(
                             log_lvl_r    <= S_AXI_WDATA[15];
                         end
                     end
-                    4'h1: begin // 0x04 WIN
+                    5'h01: begin // 0x04 WIN
                         if (S_AXI_WSTRB[0]) win_ms_r[7:0]  <= S_AXI_WDATA[7:0];
                         if (S_AXI_WSTRB[1]) win_ms_r[15:8] <= S_AXI_WDATA[15:8];
                     end
-                    4'hB: begin // 0x2C EVT_CTRL
+                    5'h0B: begin // 0x2C EVT_CTRL
                         if (S_AXI_WSTRB[0]) begin
                             evt_pop_p     <= S_AXI_WDATA[0];
                             evt_clr_log_p <= S_AXI_WDATA[1];
                         end
+                    end
+                    5'h10: begin // 0x40 CTRL2 (BTI-Test)
+                        if (S_AXI_WSTRB[0]) begin
+                            dut_dc_r    <= S_AXI_WDATA[0];
+                            ref_burst_r <= S_AXI_WDATA[1];
+                            ref_cont_r  <= S_AXI_WDATA[2];
+                            meas_exp_r  <= S_AXI_WDATA[7:4];
+                        end
+                        if (S_AXI_WSTRB[1]) heat_en_r <= S_AXI_WDATA[11:8];
                     end
                     default: ;
                 endcase
@@ -190,23 +210,30 @@ module axi_cdc_ringosc #(
             if (slv_reg_rden) begin
                 axi_rvalid <= 1'b1;
                 axi_rresp  <= 2'b00;
-                case (axi_araddr[5:2])
-                    4'h0: axi_rdata <= {16'd0, log_lvl_r, 1'b0, rng_exp_r, rng_en_r, 1'b0, 1'b0, div_k_r, one_ff_r, ro_en_r};
-                    4'h1: axi_rdata <= {16'd0, win_ms_r};
-                    4'h2: axi_rdata <= {event_seq_r, status_word_w};
-                    4'h3: axi_rdata <= freq_cnt_w;
-                    4'h4: axi_rdata <= cdc_cnt_w;
-                    4'h5: axi_rdata <= dis_cnt_w;
-                    4'h6: axi_rdata <= `CDC_RINGOSC_HW_VERSION;
-                    4'h7: axi_rdata <= usr_access_data_w;
-                    4'h8: axi_rdata <= evt_status_w;
-                    4'h9: axi_rdata <= evt_head_ts_w;
-                    4'hA: axi_rdata <= evt_head_data_w;
-                    4'hB: axi_rdata <= 32'd0;
-                    4'hC: axi_rdata <= evt_time_now_w;
-                    4'hD: axi_rdata <= rng_data_w;
-                    4'hE: axi_rdata <= rng_cnt_w;
-                    4'hF: axi_rdata <= rng_raw_w;
+                case (axi_araddr[6:2])
+                    5'h00: axi_rdata <= {16'd0, log_lvl_r, 1'b0, rng_exp_r, rng_en_r, 1'b0, 1'b0, div_k_r, one_ff_r, ro_en_r};
+                    5'h01: axi_rdata <= {16'd0, win_ms_r};
+                    5'h02: axi_rdata <= {event_seq_r, status_word_w};
+                    5'h03: axi_rdata <= freq_cnt_w;
+                    5'h04: axi_rdata <= cdc_cnt_w;
+                    5'h05: axi_rdata <= dis_cnt_w;
+                    5'h06: axi_rdata <= `CDC_RINGOSC_HW_VERSION;
+                    5'h07: axi_rdata <= usr_access_data_w;
+                    5'h08: axi_rdata <= evt_status_w;
+                    5'h09: axi_rdata <= evt_head_ts_w;
+                    5'h0A: axi_rdata <= evt_head_data_w;
+                    5'h0B: axi_rdata <= 32'd0;
+                    5'h0C: axi_rdata <= evt_time_now_w;
+                    5'h0D: axi_rdata <= rng_data_w;
+                    5'h0E: axi_rdata <= rng_cnt_w;
+                    5'h0F: axi_rdata <= rng_raw_w;
+                    5'h10: axi_rdata <= {20'd0, heat_en_r, meas_exp_r, 1'b0, ref_cont_r, ref_burst_r, dut_dc_r};
+                    5'h11: axi_rdata <= ref_cnt_w;
+                    5'h12: axi_rdata <= s_dut_w;
+                    5'h13: axi_rdata <= s_ref_w;
+                    5'h14: axi_rdata <= s_seq_w;
+                    5'h15: axi_rdata <= gate_cnt_w;
+                    5'h16: axi_rdata <= {heat_tap_w, meas_now_w, 10'd0, 4'd4, HEAT_FF_W};
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (S_AXI_RREADY && axi_rvalid) begin
@@ -215,7 +242,7 @@ module axi_cdc_ringosc #(
         end
     end
 
-    cdc_ringosc_core #(.SIM_MODE(SIM_MODE), .STAGES(STAGES), .SIM_SKEW_PS(SIM_SKEW_PS)) u_core (
+    cdc_ringosc_core #(.SIM_MODE(SIM_MODE), .STAGES(STAGES), .SIM_SKEW_PS(SIM_SKEW_PS), .SIM_REF_PPM(SIM_REF_PPM)) u_core (
         .clk(S_AXI_ACLK),
         .rst_n(S_AXI_ARESETN && !soft_reset_p),
         .ro_en(ro_en_r),
@@ -227,6 +254,17 @@ module axi_cdc_ringosc #(
         .rng_en(rng_en_r),
         .rng_exp(rng_exp_r),
         .log_lvl(log_lvl_r),
+        .dut_dc(dut_dc_r),
+        .ref_burst(ref_burst_r),
+        .ref_cont(ref_cont_r),
+        .meas_exp(meas_exp_r),
+        .heat_on(|heat_en_r),
+        .ref_cnt(ref_cnt_w),
+        .s_dut(s_dut_w),
+        .s_ref(s_ref_w),
+        .s_seq(s_seq_w),
+        .gate_cnt(gate_cnt_w),
+        .meas_now(meas_now_w),
         .freq_cnt(freq_cnt_w),
         .freq_valid(freq_valid_w),
         .cdc_cnt(cdc_cnt_w),
@@ -237,7 +275,14 @@ module axi_cdc_ringosc #(
         .rng_data(rng_data_w),
         .rng_cnt(rng_cnt_w),
         .rng_raw(rng_raw_w),
+        .la(la),
         .status_word(status_word_w)
+    );
+
+    heater #(.GROUPS(4), .FF_PER_GROUP(HEAT_FF)) u_heat (
+        .clk(S_AXI_ACLK),
+        .en(heat_en_r),
+        .tap(heat_tap_w)
     );
 
     evt_detect u_evt_detect (

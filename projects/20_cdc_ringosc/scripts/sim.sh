@@ -14,6 +14,7 @@ run_tb() {
     local srcs=(
         "$ROOT/rtl/cdc_ringosc_core.v"
         "$ROOT/rtl/ro_ring_sim.v"
+        "$ROOT/rtl/heater.v"
         "$ROOT/rtl/evt_detect.v"
         "$COMMON_DIR/rtl/evt_log.v"
         "$ROOT/tb/${tb_name}.v"

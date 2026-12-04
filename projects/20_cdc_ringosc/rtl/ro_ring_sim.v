@@ -4,12 +4,13 @@
 // Wie die Hardware: en=0 -> ro=1, der Ring steht.
 module ro_ring #(
     parameter integer STAGES = 15,
-    parameter integer SEED   = 7
+    parameter integer SEED   = 7,
+    parameter integer SIM_PPM = 0     // Ring um x ppm langsamer (REF-Ring im Test)
 ) (
     input  wire en,
     output reg  ro
 );
-    localparam real HALF_NS = STAGES * 0.4813;  // bewusst kein rationales Verhaeltnis zu 10 ns
+    localparam real HALF_NS = STAGES * 0.4813 * (1.0 + SIM_PPM * 1.0e-6);  // bewusst kein rationales Verhaeltnis zu 10 ns
     localparam real JIT_NS  = 0.05;
     integer seed = SEED;
     real    d;

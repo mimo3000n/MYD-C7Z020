@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 
 module tb_axi_cdc_ringosc;
-    localparam integer ADDR_W = 6;
+    localparam integer ADDR_W = 7;
     localparam integer DATA_W = 32;
 
     reg                 aclk;
@@ -229,6 +229,32 @@ module tb_axi_cdc_ringosc;
         check_cond(rd_val[6:0] >= 7'd3, "L1: Event-Log hat Eintraege (ro_en, Fenster, done)");
         axi_read(6'h28, rd_val);
         check_cond(rd_val[0] == 1'b1, "L2: erster Eintrag: Ring an");
+
+        // G: BTI-Register ab 0x40 (HW 0x2003)
+        axi_read(7'h40, rd_val);
+        check_cond(rd_val == 32'd0, "G1: CTRL2-Reset 0");
+        axi_read(7'h58, rd_val);
+        check_cond(rd_val[15:0] == 16'd16 && rd_val[19:16] == 4'd4, "G2: HEAT_INFO 4 Gruppen x 16 FF (Simulation)");
+        axi_write(7'h40, 32'h0000_0A37, 4'hF);
+        axi_read(7'h40, rd_val);
+        check_cond(rd_val == 32'h0000_0A37, "G3: CTRL2 dut_dc, ref_burst, ref_cont, meas_exp=3, heat=0xA");
+        axi_read(7'h08, rd_val);
+        check_cond(rd_val[8] && rd_val[9] && rd_val[10] && rd_val[11], "G4: STATUS[11:8] dut_dc, ref_burst, ref_cont, heat");
+        v1 = dut.u_heat.g_grp[1].sh; wait_clks(1); v2 = dut.u_heat.g_grp[1].sh;
+        check_cond(v1[15:0] == ~v2[15:0], "G5: Heizgruppe 1 kippt jedes FF in jedem Takt");
+        v1 = dut.u_heat.g_grp[0].sh; wait_clks(3); v2 = dut.u_heat.g_grp[0].sh;
+        check_cond(v1 == v2, "G6: Heizgruppe 0 (aus) steht");
+        axi_write(7'h40, 32'h0000_0004, 4'hF);   // nur REF dauernd, Messtor jede Torzeit
+        wait_clks(4500);
+        axi_read(7'h44, rd_val);
+        check_cond(rd_val > 70 && rd_val < 100, "G7: REF_FREQ ~ 86 pro 20 us");
+        axi_read(7'h50, v1); wait_clks(2100); axi_read(7'h50, v2);
+        check_cond(v2 == v1 + 1, "G8: S_SEQ +1 je Torzeit (meas_exp = 0)");
+        axi_read(7'h4C, rd_val);
+        check_cond(rd_val > 70 && rd_val < 100, "G9: S_REF im Messtor gezaehlt");
+        axi_read(7'h54, rd_val);
+        check_cond(rd_val >= 5, "G10: GATE_CNT zaehlt Torzeiten");
+        axi_write(7'h40, 32'h0000_0000, 4'hF);
 
         // X: clear und soft_reset
         axi_write(6'h00, (1 << 7) | 1, 4'hF);

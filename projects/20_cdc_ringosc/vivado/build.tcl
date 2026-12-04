@@ -8,6 +8,7 @@ set rtl_files [list \
     [file join $build_dir "rtl" "version.vh"] \
     [file join $build_dir "rtl" "cdc_ringosc_core.v"] \
     [file join $build_dir "rtl" "ro_ring.v"] \
+    [file join $build_dir "rtl" "heater.v"] \
     [file join $build_dir "rtl" "evt_detect.v"] \
     [file join $build_dir "common_rtl" "evt_log.v"] \
     [file join $build_dir "rtl" "axi_cdc_ringosc.v"] \
@@ -18,6 +19,10 @@ set_property file_type "Verilog Header" [get_files [file join $build_dir "rtl" "
 set xdc_file [file join $build_dir "vivado" "constraints.xdc"]
 if {[file exists $xdc_file]} {
     add_files -fileset constrs_1 -norecurse $xdc_file
+}
+set xdc_la [file join $build_dir "vivado" "pmod_j13_la.xdc"]
+if {[file exists $xdc_la]} {
+    add_files -fileset constrs_1 -norecurse $xdc_la
 }
 set xdc_impl [file join $build_dir "vivado" "constraints_impl.xdc"]
 if {![file exists $xdc_impl]} { error "constraints_impl.xdc fehlt: $xdc_impl" }
@@ -41,6 +46,8 @@ set_property -dict [list \
 ] [get_bd_cells ps7]
 
 create_bd_cell -type module -reference axi_cdc_ringosc axi_cdc_ringosc_0
+create_bd_port -dir O -from 7 -to 0 la
+connect_bd_net [get_bd_ports la] [get_bd_pins axi_cdc_ringosc_0/la]
 
 apply_bd_automation -rule xilinx.com:bd_rule:axi4 -config { \
     Clk_master {/ps7/FCLK_CLK0 (100 MHz)} \
@@ -85,14 +92,33 @@ set n_latch [llength [get_cells -hier -quiet -filter {PRIMITIVE_TYPE =~ REGISTER
 set n_async [llength [get_cells -hier -quiet -filter {REF_NAME == FDCE || REF_NAME == FDPE}]]
 set n_ring  [llength [get_cells -hier -quiet -filter {NAME =~ */u_ring/* && (REF_NAME == LUT1 || REF_NAME == LUT2)}]]
 set n_rbufg [llength [get_cells -hier -quiet -filter {NAME =~ */u_ring/u_bufg && REF_NAME == BUFG}]]
+set n_ref   [llength [get_cells -hier -quiet -filter {NAME =~ */u_ring_ref/* && (REF_NAME == LUT1 || REF_NAME == LUT2)}]]
+set n_fbufg [llength [get_cells -hier -quiet -filter {NAME =~ */u_ring_ref/u_bufg && REF_NAME == BUFG}]]
+set n_heat  [llength [get_cells -hier -quiet -filter {NAME =~ */u_heat/*sh_reg* && REF_NAME == FDRE}]]
+set n_srl   [llength [get_cells -hier -quiet -filter {NAME =~ */u_heat/* && REF_NAME =~ SRL*}]]
+# Ringplatzierung: Soll aus constraints_impl.xdc, Ist ins Protokoll (DUT und REF muessen gleich aussehen)
+set rp [open [file join $build_dir "ring_place.rpt"] w]
+set n_loc 0
+foreach c [lsort [get_cells -hier -filter {(NAME =~ */u_ring/* || NAME =~ */u_ring_ref/*) && (REF_NAME == LUT1 || REF_NAME == LUT2)}]] {
+    if {[get_property IS_LOC_FIXED $c]} { incr n_loc }
+    puts $rp "$c LOC=[get_property LOC $c] BEL=[get_property BEL $c] FIXED=[get_property IS_LOC_FIXED $c]"
+}
+foreach n [get_nets -hier -filter {NAME =~ */u_ring/n* || NAME =~ */u_ring_ref/n*}] {
+    puts $rp "$n PIPs=[llength [get_pips -quiet -of_objects $n]]"
+}
+close $rp
+report_power -file [file join $build_dir "power.rpt"]
 report_clocks -file [file join $build_dir "clocks.rpt"]
 report_cdc -details -file [file join $build_dir "cdc_report.rpt"]
 report_drc -file [file join $build_dir "drc.rpt"]
-puts "CHECK: WNS=$wns ns WHS=$whs ns Latches=$n_latch FDCE/FDPE=$n_async Ring-LUTs=$n_ring Ring-BUFG=$n_rbufg"
+puts "CHECK: WNS=$wns ns WHS=$whs ns Latches=$n_latch FDCE/FDPE=$n_async Ring-LUTs=$n_ring Ring-BUFG=$n_rbufg REF-LUTs=$n_ref REF-BUFG=$n_fbufg LOC=$n_loc Heiz-FF=$n_heat SRL=$n_srl"
 if {$wns < 0 || $whs < 0} { error "Timing nicht erfuellt: WNS=$wns WHS=$whs" }
 if {$n_latch != 0} { error "Latches im Design: $n_latch" }
 if {$n_async != 0} { error "Asynchrone Resets im Design: $n_async" }
 if {$n_ring != 15 || $n_rbufg != 1} { error "Ringoszillator unvollstaendig: $n_ring LUTs (soll 15), $n_rbufg BUFG (soll 1)" }
+if {$n_ref != 15 || $n_fbufg != 1} { error "REF-Ring unvollstaendig: $n_ref LUTs (soll 15), $n_fbufg BUFG (soll 1)" }
+if {$n_loc != 30} { error "Ringplatzierung nicht fixiert: $n_loc von 30 LUTs" }
+if {$n_heat != 16384 || $n_srl != 0} { error "Heizer: $n_heat FFs (soll 16384), $n_srl SRL (soll 0)" }
 
 set bit_src [glob -nocomplain [file join $build_dir "prj" "$proj_name.runs/impl_1/*.bit"]]
 if {[llength $bit_src] == 0} {

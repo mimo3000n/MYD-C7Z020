@@ -6,7 +6,9 @@
 // ro geht ueber einen BUFG und taktet NUR den Teiler im Kern; im uebrigen Design
 // ist der Ring ein Datensignal hinter Synchronisierern.
 module ro_ring #(
-    parameter integer STAGES = 15
+    parameter integer STAGES  = 15,
+    parameter integer SEED    = 7,   // nur Simulationsmodell
+    parameter integer SIM_PPM = 0    // nur Simulationsmodell
 ) (
     input  wire en,
     output wire ro
