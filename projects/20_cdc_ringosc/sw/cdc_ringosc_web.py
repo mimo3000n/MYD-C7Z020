@@ -4,6 +4,8 @@
 Ringoszillator als echte asynchrone Quelle: Frequenz (RO_FREQ), Synchronisierer-Flanken
 (CDC_CNT), Uneinigkeit zweier paralleler Abtastpfade (DIS_CNT -> Abtastfenster dt),
 Jitter-RNG und Chiptemperatur/VCCINT aus dem XADC (Linux-IIO).
+Ab HW 0x2003_0000: BTI-Steuerung (CTRL2 0x40: Heizgruppen, REF-Ring, DUT parken, Messtor)
+und eine Heizgruppen-Sequenz fuer Messungen mit dem Logikanalysator an J13.
 """
 
 import argparse
@@ -50,15 +52,29 @@ TIME_NOW = 0x30
 REG_RNG_DATA = 0x34
 REG_RNG_CNT = 0x38
 REG_RNG_RAW = 0x3C
+REG_CTRL2 = 0x40            # ab HW 0x2003_0000 (BTI-Test)
+REG_REF_CNT = 0x44
+REG_S_DUT = 0x48
+REG_S_REF = 0x4C
+REG_S_SEQ = 0x50
+REG_GATE_CNT = 0x54
+REG_BTI_INFO = 0x58         # {heat_tap, meas_now, 10'd0, Gruppen[19:16], FF je Gruppe[15:0]}
 
 CLK_HZ = 100_000_000.0
 FREQ_PRESCALE = 16          # RO_FREQ zaehlt Flanken von ro/16
 GATE_S = 1.0                # Torzeit des Frequenzzaehlers in HW
 MIN_HW_VERSION = 0x20020000  # Registerkarte des Ringoszillators (ab 0x2002_0000)
+BTI_MIN_HW_VERSION = 0x20030000  # CTRL2, REF-Ring, Heizer (ab 0x2003_0000)
 K_MAX = 23
 
 # CTRL-Bits
 C_RO_EN, C_ONE_FF, C_CLEAR, C_WIN_START, C_RNG_EN, C_SOFT_RST, C_LOG_LVL = 0, 1, 7, 8, 9, 14, 15
+# CTRL2-Bits (0x40)
+C2_DUT_DC, C2_REF_BURST, C2_REF_CONT = 0, 1, 2
+C2_MEAS_SH, C2_HEAT_SH = 4, 8
+C2_MASK = 0xFF7
+REF_MODES = {"off": 0, "burst": 1 << C2_REF_BURST, "cont": 1 << C2_REF_CONT}
+HEATSEQ_DWELL_MAX = 60
 
 IIO_DIR = Path("/sys/bus/iio/devices/iio:device0")
 
@@ -76,6 +92,21 @@ MOCK_DT_PS = 92.5
 # angepasst an die Board-Messung: Korrelation +0,61 bei exp 0, ~0 ab exp 13.
 MOCK_FREQ_NOISE = 100e-6     # an Board-Messung 03.12.2026 angepasst (Korrelation ~0 ab exp 13)
 MOCK_RNG_SIM_MAX = 512        # hoechstens so viele Abtastungen je Aufruf exakt simulieren
+# BTI-Modell (Board 04.12.2026: REF +7300 ppm gegen DUT, alle 4 Heizgruppen -2,5 mV VCCINT).
+MOCK_REF_PPM = 7300.0
+MOCK_HEAT_MV_PER_GROUP = 2.5 / 4
+MOCK_HEAT_C_PER_GROUP = 0.5   # ANNAHME, bis die 30-s-Messung die Erwaermung liefert
+MOCK_HEAT_FF = 4096
+
+
+def heatseq_plan(base: int) -> list[tuple[str, int]]:
+    """Gruppen-Sequenz: Basis, jede Gruppe einzeln mit Pause dahinter, alle, Pause."""
+    base &= ~(0xF << C2_HEAT_SH)
+    plan = [("Basis", base)]
+    for g in range(4):
+        plan += [(f"G{g} an", base | (1 << (C2_HEAT_SH + g))), (f"G{g} aus", base)]
+    plan += [("alle an", base | (0xF << C2_HEAT_SH)), ("alle aus", base)]
+    return plan
 
 
 def load_version_info(version_or_dir: Optional[Path] = None) -> dict[str, Any]:
@@ -251,7 +282,17 @@ class MockHw:
         self.last_status = 0
         self.rnd = random.Random(20)
         self.freq_gate, self.freq_val = -1, 0
+        self.ctrl2 = 0
         self._last_phys = self.now()
+
+    def heat_groups(self) -> int:
+        return bin((self.ctrl2 >> C2_HEAT_SH) & 0xF).count("1")
+
+    def vcc(self) -> float:
+        return self.vccint_v - MOCK_HEAT_MV_PER_GROUP * 1e-3 * self.heat_groups()
+
+    def _ppm(self) -> float:
+        return MOCK_TC_PPM_PER_C * (self.temp_c - MOCK_T0) + MOCK_VC_PPM_PER_MV * (self.vcc() - MOCK_V0) * 1000.0
 
     def now(self) -> float:
         return time.monotonic() - self.t0 + self.offset_s
@@ -262,15 +303,20 @@ class MockHw:
     def ro_hz(self, t: Optional[float] = None) -> float:
         if not (self.ctrl >> C_RO_EN) & 1:
             return 0.0
-        ppm = MOCK_TC_PPM_PER_C * (self.temp_c - MOCK_T0) + MOCK_VC_PPM_PER_MV * (self.vccint_v - MOCK_V0) * 1000.0
-        return MOCK_F0 * (1.0 + ppm * 1e-6)
+        return MOCK_F0 * (1.0 + self._ppm() * 1e-6)
+
+    def ref_hz(self) -> float:
+        if not (self.ctrl2 >> C2_REF_CONT) & 1:
+            return 0.0
+        return MOCK_F0 * (1.0 + MOCK_REF_PPM * 1e-6) * (1.0 + self._ppm() * 1e-6)
 
     def _physics(self) -> None:
         t = self.now()
         dt = max(0.0, t - self._last_phys)
         self._last_phys = t
         a = 1.0 - math.exp(-dt / 20.0)               # Zeitkonstante 20 s
-        self.temp_c += (self.temp_target - self.temp_c) * a
+        target = self.temp_target + MOCK_HEAT_C_PER_GROUP * self.heat_groups()
+        self.temp_c += (target - self.temp_c) * a
         self._update_window(t)
         self._log_status()
 
@@ -331,8 +377,10 @@ class MockHw:
         lvl = 0
         if (c >> C_LOG_LVL) & 1 and self.ro_on_t is not None:   # Pegel von async_q (ro / 2^(k+1))
             lvl = int((self.now() - self.ro_on_t) * self.ro_hz() / (1 << ((c >> 2) & 0x1F))) & 1
+        c2 = self.ctrl2
+        heat = 1 if (c2 >> C2_HEAT_SH) & 0xF else 0
         return ((c >> C_RO_EN) & 1) | (lvl << 1) | (busy << 2) | (((c >> C_ONE_FF) & 1) << 3) | (fv << 4) \
-            | (((c >> C_RNG_EN) & 1) << 6) | (self.win_done << 7)
+            | (((c >> C_RNG_EN) & 1) << 6) | (self.win_done << 7) | ((c2 & 0x7) << 8) | (heat << 11)
 
     def ticks(self) -> int:
         return int(self.now() * CLK_HZ) & 0xFFFFFFFF
@@ -362,8 +410,7 @@ class MockHw:
                 a, b = self.gate_t0 + g * GATE_S, self.gate_t0 + (g + 1) * GATE_S
                 on = sum(max(0.0, min(b, e if e is not None else b) - max(a, st)) for st, e in self.on_iv)
                 noise = 1.0 + self.rnd.gauss(0.0, MOCK_NOISE_PPM) * 1e-6
-                f_on = MOCK_F0 * (1.0 + (MOCK_TC_PPM_PER_C * (self.temp_c - MOCK_T0)
-                                         + MOCK_VC_PPM_PER_MV * (self.vccint_v - MOCK_V0) * 1000.0) * 1e-6)
+                f_on = MOCK_F0 * (1.0 + self._ppm() * 1e-6)
                 self.freq_gate, self.freq_val = g, int(f_on * noise * on / FREQ_PRESCALE)
             return self.freq_val
         if off == REG_CDC_CNT:
@@ -390,6 +437,12 @@ class MockHw:
             return self.rng_cnt
         if off == REG_RNG_RAW:
             return self.rng_raw
+        if off == REG_CTRL2:
+            return self.ctrl2
+        if off == REG_REF_CNT:
+            return int(self.ref_hz() * GATE_S / FREQ_PRESCALE)
+        if off == REG_BTI_INFO:
+            return (4 << 16) | MOCK_HEAT_FF
         return 0
 
     def wr(self, off: int, val: int) -> None:
@@ -420,6 +473,8 @@ class MockHw:
                 self.win_k, self.win_one_ff = k, (val >> C_ONE_FF) & 1
         elif off == REG_WIN:
             self.win_ms = val & 0xFFFF
+        elif off == REG_CTRL2:
+            self.ctrl2 = val & C2_MASK
         elif off == EVT_CTRL:
             if val & 0x02:
                 self.events = []
@@ -429,7 +484,7 @@ class MockHw:
 
     def xadc(self) -> tuple[Optional[float], Optional[float]]:
         self._physics()
-        return self.temp_c + self.rnd.gauss(0.0, 0.05), self.vccint_v + self.rnd.gauss(0.0, 0.0003)
+        return self.temp_c + self.rnd.gauss(0.0, 0.05), self.vcc() + self.rnd.gauss(0.0, 0.0003)
 
 
 class RingOscBackend:
@@ -468,6 +523,9 @@ class RingOscBackend:
         self._rng_words: list[int] = []
         self._rng_last_cnt: Optional[int] = None
         self._last_slow = 0.0
+        self._ctrl2_own: Optional[int] = None       # zuletzt vom Dashboard geschriebenes CTRL2
+        self._seq: Optional[dict[str, Any]] = None  # laufende Heizgruppen-Sequenz
+        self._seq_last: Optional[dict[str, Any]] = None
         self._poller = EventPoller(self._poll_once, tag="ro20", log_interval_s=5.0)
         if start_poller:
             self._poller.start(0.025)
@@ -500,12 +558,16 @@ class RingOscBackend:
     def layout_ok(self) -> bool:
         return (self._rd32(REG_VERSION) >> 16) >= (MIN_HW_VERSION >> 16)
 
+    def bti_ok(self) -> bool:
+        return (self._rd32(REG_VERSION) >> 16) >= (BTI_MIN_HW_VERSION >> 16)
+
     # ---------------- Hintergrund ----------------
     def _poll_once(self) -> None:
         if self._closed or not self.layout_ok():
             return
         self.drain_hw_fifo()
         self._capture_rng()
+        self.heatseq_step()
         now = self._now()
         if now - self._last_slow >= 0.25:
             self._last_slow = now
@@ -528,6 +590,8 @@ class RingOscBackend:
                     "ro_en": st & 1, "lvl": (st >> 1) & 1, "win_busy": (st >> 2) & 1,
                     "one_ff": (st >> 3) & 1, "freq_valid": (st >> 4) & 1, "dis_tgl": (st >> 5) & 1,
                     "rng_en": (st >> 6) & 1, "win_done": (st >> 7) & 1,
+                    "dut_dc": (st >> 8) & 1, "ref_burst": (st >> 9) & 1, "ref_cont": (st >> 10) & 1,
+                    "heat_on": (st >> 11) & 1,
                 })
                 self._next_id += 1
                 del self._events[:-2000]
@@ -603,6 +667,7 @@ class RingOscBackend:
             n_hist = len(self._freq_hist)
             fit = drift_fit(self._freq_hist[-600:])
         tog = ro_hz / float(1 << k) if ro_hz else 0.0
+        bti = self.bti_status(hw_ver, ro_hz)
         return build_status_payload(load_version_info(HERE), hw_ver, ts, extra={
             "mock": self.mock, "layout_ok": (hw_ver >> 16) >= (MIN_HW_VERSION >> 16),
             "ro_en": ctrl & 1, "one_ff": (ctrl >> 1) & 1, "div_k": k,
@@ -617,8 +682,122 @@ class RingOscBackend:
             "temp_c": t_c, "vccint_v": v, "event_seq": (status >> 16) & 0xFFFF,
             "ticks_now": ticks, "event_count": len(self._events),
             "evt_overflow": self._evt_overflow, "evt_dropped": self._evt_dropped,
-            "last_window": last_win, "freq_points": n_hist, "drift": fit,
+            "last_window": last_win, "freq_points": n_hist, "drift": fit, "bti": bti,
         })
+
+    def bti_status(self, hw_ver: Optional[int] = None, ro_hz: Optional[float] = None) -> dict[str, Any]:
+        if hw_ver is None:
+            hw_ver = self._rd32(REG_VERSION)
+        if (hw_ver >> 16) < (BTI_MIN_HW_VERSION >> 16):
+            return {"ok": False}
+        c2 = self._rd32(REG_CTRL2)
+        info = self._rd32(REG_BTI_INFO)
+        ref_hz = self._rd32(REG_REF_CNT) * FREQ_PRESCALE / GATE_S
+        heat = (c2 >> C2_HEAT_SH) & 0xF
+        mode = "cont" if (c2 >> C2_REF_CONT) & 1 else ("burst" if (c2 >> C2_REF_BURST) & 1 else "off")
+        seq = self._seq
+        return {
+            "ok": True, "ctrl2": c2, "ctrl2_hex": f"0x{c2:03X}",
+            "foreign": self._ctrl2_own is not None and c2 != self._ctrl2_own,
+            "dut_dc": c2 & 1, "ref_mode": mode, "meas_exp": (c2 >> C2_MEAS_SH) & 0xF,
+            "heat_en": heat, "heat_groups": bin(heat).count("1"), "heat_on": 1 if heat else 0,
+            "groups_total": (info >> 16) & 0xF, "ff_per_group": info & 0xFFFF,
+            "meas_now": (info >> 30) & 1,
+            "ref_hz": ref_hz, "ref_cnt": self._rd32(REG_REF_CNT),
+            "dut_ref_ppm": ((ro_hz / ref_hz - 1.0) * 1e6) if ro_hz and ref_hz else None,
+            "s_dut": self._rd32(REG_S_DUT), "s_ref": self._rd32(REG_S_REF),
+            "s_seq": self._rd32(REG_S_SEQ), "gate_cnt": self._rd32(REG_GATE_CNT),
+            "seq": self._seq_view(seq if seq is not None else self._seq_last),
+        }
+
+    def _seq_view(self, seq: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        if seq is None:
+            return None
+        i = seq["i"]
+        left = None
+        if seq["running"] and i < len(seq["plan"]):
+            left = max(0.0, seq["t0"] + (i + 1) * seq["dwell_s"] - self._now())
+        return {"running": seq["running"], "step": min(i + 1, len(seq["plan"])), "n": len(seq["plan"]),
+                "label": seq["plan"][min(i, len(seq["plan"]) - 1)][0], "dwell_s": seq["dwell_s"],
+                "t_left": left, "log": list(seq["log"]), "stopped": seq.get("stopped", False)}
+
+    def _write_ctrl2(self, val: int) -> None:
+        val &= C2_MASK
+        self._wr32(REG_CTRL2, val)
+        self._ctrl2_own = val
+
+    def set_ctrl2(self, data: dict[str, Any]) -> dict[str, Any]:
+        """CTRL2 feldweise setzen (Lesen-Aendern-Schreiben); nur ab HW 0x2003_0000."""
+        if not self.bti_ok():
+            raise ValueError("HW ohne BTI-Register (ab 0x20030000)")
+        if self._seq is not None and self._seq["running"]:
+            raise ValueError("Heizgruppen-Sequenz laeuft - zuerst stoppen")
+        c2 = self._rd32(REG_CTRL2)
+        if "heat_en" in data:
+            h = int(data["heat_en"])
+            if not 0 <= h <= 15:
+                raise ValueError(f"heat_en={h} ausserhalb 0..15")
+            c2 = (c2 & ~(0xF << C2_HEAT_SH)) | (h << C2_HEAT_SH)
+        if "ref_mode" in data:
+            m = str(data["ref_mode"])
+            if m not in REF_MODES:
+                raise ValueError(f"ref_mode={m!r}: erlaubt sind {', '.join(REF_MODES)}")
+            c2 = (c2 & ~((1 << C2_REF_BURST) | (1 << C2_REF_CONT))) | REF_MODES[m]
+        if "dut_dc" in data:
+            c2 = (c2 & ~1) | (1 if int(data["dut_dc"]) else 0)
+        if "meas_exp" in data:
+            e = int(data["meas_exp"])
+            if not 0 <= e <= 15:
+                raise ValueError(f"meas_exp={e} ausserhalb 0..15")
+            c2 = (c2 & ~(0xF << C2_MEAS_SH)) | (e << C2_MEAS_SH)
+        self._write_ctrl2(c2)
+        return self.get_status()
+
+    def heatseq(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Heizgruppen-Sequenz starten/stoppen; die Schritte schaltet heatseq_step() im Poller."""
+        if not self.bti_ok():
+            raise ValueError("HW ohne BTI-Register (ab 0x20030000)")
+        if data.get("stop"):
+            if self._seq is not None and self._seq["running"]:
+                self._finish_seq(stopped=True)
+            return self.get_status()
+        if self._seq is not None and self._seq["running"]:
+            raise ValueError("Heizgruppen-Sequenz laeuft bereits")
+        dwell = float(data.get("dwell_s", 5))
+        if not 1 <= dwell <= HEATSEQ_DWELL_MAX:
+            raise ValueError(f"dwell_s={dwell} ausserhalb 1..{HEATSEQ_DWELL_MAX}")
+        c2 = self._rd32(REG_CTRL2)
+        base = (c2 & ~((1 << C2_REF_BURST) | 1)) | (1 << C2_REF_CONT)   # REF dauernd, DUT laeuft
+        self._seq = {"running": True, "plan": heatseq_plan(base), "dwell_s": dwell, "i": -1,
+                     "t0": self._now(), "log": []}
+        self.heatseq_step()
+        return self.get_status()
+
+    def heatseq_step(self) -> None:
+        seq = self._seq
+        if seq is None or not seq["running"]:
+            return
+        i = int((self._now() - seq["t0"]) / seq["dwell_s"])
+        if i >= len(seq["plan"]):
+            self._finish_seq()
+            return
+        if i != seq["i"]:
+            seq["i"] = i
+            label, val = seq["plan"][i]
+            self._write_ctrl2(val)
+            seq["log"].append({"step": i + 1, "label": label, "ctrl2": f"0x{val:03X}",
+                               "t_rel": round(self._now() - seq["t0"], 3),
+                               "wall": time.strftime("%H:%M:%S", time.localtime()) + f".{int(time.time() * 1000) % 1000:03d}"})
+
+    def _finish_seq(self, stopped: bool = False) -> None:
+        seq = self._seq
+        if seq is None:
+            return
+        base = seq["plan"][0][1]
+        self._write_ctrl2(base)          # Heizer sicher aus, REF bleibt dauernd
+        seq["running"], seq["stopped"] = False, stopped
+        seq["i"] = len(seq["plan"])
+        self._seq_last, self._seq = seq, None
 
     def events_payload(self, since_id: int = 0, limit: int = 200) -> dict[str, Any]:
         self.drain_hw_fifo()
@@ -710,6 +889,8 @@ class RingOscBackend:
     def close(self) -> None:
         self._closed = True
         self._poller.stop()
+        if self._seq is not None and self._seq["running"]:
+            self._finish_seq(stopped=True)   # Heizer nicht eingeschaltet zuruecklassen
         with self._io_lock:
             if self._mem is not None:
                 self._mem.close()
@@ -721,7 +902,8 @@ class RingOscBackend:
 
 def post_handlers(backend: RingOscBackend) -> dict[str, Any]:
     return {"/api/ctrl": backend.set_ctrl, "/api/window": backend.start_window,
-            "/api/history": backend.history, "/api/rng": backend.rng, "/api/mock": backend.mock_ctl}
+            "/api/history": backend.history, "/api/rng": backend.rng, "/api/mock": backend.mock_ctl,
+            "/api/ctrl2": backend.set_ctrl2, "/api/heatseq": backend.heatseq}
 
 
 def main() -> None:

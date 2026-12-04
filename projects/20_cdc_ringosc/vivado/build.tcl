@@ -96,6 +96,17 @@ set n_ref   [llength [get_cells -hier -quiet -filter {NAME =~ */u_ring_ref/* && 
 set n_fbufg [llength [get_cells -hier -quiet -filter {NAME =~ */u_ring_ref/u_bufg && REF_NAME == BUFG}]]
 set n_heat  [llength [get_cells -hier -quiet -filter {NAME =~ */u_heat/*sh_reg* && REF_NAME == FDRE}]]
 set n_srl   [llength [get_cells -hier -quiet -filter {NAME =~ */u_heat/* && REF_NAME =~ SRL*}]]
+# Heizgruppen einzeln: Anzahl FFs und tatsaechlich belegter Y-Bereich (Soll aus constraints_impl.xdc)
+set heat_place ""
+set heat_bad ""
+foreach g {0 1 2 3} {
+    set cs [get_cells -hier -quiet -filter "NAME =~ */u_heat/g_grp?${g}?.sh_reg* && REF_NAME == FDRE"]
+    set ys {}
+    foreach loc [get_property LOC $cs] { if {[regexp {Y([0-9]+)$} $loc -> y]} { lappend ys $y } }
+    set ys [lsort -integer $ys]
+    append heat_place " G${g}=[llength $cs]FF@Y[lindex $ys 0]-[lindex $ys end]"
+    if {[llength $cs] != 4096} { append heat_bad " G${g}=[llength $cs]" }
+}
 # Ringplatzierung: Soll aus constraints_impl.xdc, Ist ins Protokoll (DUT und REF muessen gleich aussehen)
 set rp [open [file join $build_dir "ring_place.rpt"] w]
 set n_loc 0
@@ -118,7 +129,9 @@ if {$n_async != 0} { error "Asynchrone Resets im Design: $n_async" }
 if {$n_ring != 15 || $n_rbufg != 1} { error "Ringoszillator unvollstaendig: $n_ring LUTs (soll 15), $n_rbufg BUFG (soll 1)" }
 if {$n_ref != 15 || $n_fbufg != 1} { error "REF-Ring unvollstaendig: $n_ref LUTs (soll 15), $n_fbufg BUFG (soll 1)" }
 if {$n_loc != 30} { error "Ringplatzierung nicht fixiert: $n_loc von 30 LUTs" }
+puts "CHECK-HEAT:$heat_place"
 if {$n_heat != 16384 || $n_srl != 0} { error "Heizer: $n_heat FFs (soll 16384), $n_srl SRL (soll 0)" }
+if {$heat_bad ne ""} { error "Heizgruppen nicht je 4096 FFs:$heat_bad" }
 
 set bit_src [glob -nocomplain [file join $build_dir "prj" "$proj_name.runs/impl_1/*.bit"]]
 if {[llength $bit_src] == 0} {

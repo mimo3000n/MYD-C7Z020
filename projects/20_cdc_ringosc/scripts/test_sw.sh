@@ -86,12 +86,15 @@ def tick(s, n=1):
         post("/api/mock", {"skip_s": s})
         backend.sample_once()
         backend._capture_rng()
+        backend.heatseq_step()
 
 try:
     html = urllib.request.urlopen(base + "/", timeout=3).read().decode()
     check("__ASSET_VER__" not in html, "B1: Dashboard ausgeliefert, Cache-Buster ersetzt")
     for nid in ("hw-badge", "sw-badge", "btn-freeze", "freq-canvas", "rng-canvas", "win-tbl", "evt-tbl",
-                "btn-ro", "k-sel", "btn-win", "btn-kseries", "btn-rng-sweep", "exp-sel", "kpi-dt", "kpi-tc"):
+                "btn-ro", "k-sel", "btn-win", "btn-kseries", "btn-rng-sweep", "exp-sel", "kpi-dt", "kpi-tc",
+                "bti-bar", "heat-pill", "btn-heat-0", "btn-heat-3", "btn-heat-all", "btn-heat-off", "ref-sel",
+                "btn-dutdc", "mexp-sel", "seq-s", "btn-heatseq", "bti-info"):
         check(f'id="{nid}"' in html, f"B1b: Dashboard-Element {nid}")
     s = get("/api/status")
     ver = load_version_info(root / "VERSION")
@@ -183,6 +186,61 @@ try:
     tick(0.5, 12)
     h = post("/api/history", {})["freq"]
     check(len(h) >= 4 and all(p["hz"] > 1.08e8 for p in h), f"B25: kein Teilwert nach Ring-Pause ({[int(p['hz']) for p in h]})")
+
+    # --- C: BTI-Steuerung (CTRL2 0x40) und Heizgruppen-Sequenz ---
+    b = get("/api/status")["bti"]
+    check(b["ok"] and b["ctrl2"] == 0 and b["heat_en"] == 0 and b["ref_mode"] == "off", "C1: CTRL2 nach Reset 0")
+    check(b["groups_total"] == 4 and b["ff_per_group"] == mod.MOCK_HEAT_FF and not b["foreign"], "C2: BTI_INFO, nicht extern")
+    post("/api/ctrl2", {"heat_en": 16}, expect=400)
+    post("/api/ctrl2", {"meas_exp": 16}, expect=400)
+    post("/api/ctrl2", {"ref_mode": "dauernd"}, expect=400)
+    b = post("/api/ctrl2", {"ref_mode": "cont"})["bti"]
+    check(b["ctrl2"] == 0x004 and b["ref_mode"] == "cont", "C3: REF dauernd = 0x004 (wie bti_run.sh)")
+    tick(1.1, 3)
+    s = get("/api/status")
+    b = s["bti"]
+    check(b["ref_hz"] > s["ro_hz"] > 0 and abs(b["dut_ref_ppm"] + mod.MOCK_REF_PPM) < 150,
+          f"C4: REF ~7300 ppm schneller ({b['dut_ref_ppm']})")
+    v0 = s["vccint_v"]
+    b = post("/api/ctrl2", {"heat_en": 0x5})["bti"]
+    check(b["ctrl2"] == 0x504 and b["heat_groups"] == 2 and b["heat_on"] == 1, "C5: Gruppen 0 und 2 = 0x504")
+    check(post("/api/ctrl2", {"dut_dc": 1, "meas_exp": 3})["bti"]["ctrl2"] == 0x535, "C6: dut_dc und meas_exp feldweise")
+    b = post("/api/ctrl2", {"dut_dc": 0, "meas_exp": 0, "ref_mode": "burst"})["bti"]
+    check(b["ctrl2"] == 0x502 and b["ref_mode"] == "burst", "C7: Burst ersetzt dauernd")
+    s = get("/api/status")
+    mh = backend._mockhw
+    check(abs((mh.vccint_v - mh.vcc()) - 2 * mod.MOCK_HEAT_MV_PER_GROUP * 1e-3) < 1e-9 and s["vccint_v"] < v0 + 0.002,
+          f"C8: 2 Heizgruppen senken VCCINT im Mock um {2 * mod.MOCK_HEAT_MV_PER_GROUP:.2f} mV")
+    ev = get("/api/events?since=0")["events"]
+    check(any(e["heat_on"] and e["ref_burst"] for e in ev), "C9: Heizer und REF-Burst im Event-Log")
+    backend._wr32(mod.REG_CTRL2, 0xF04)                   # wie bti_run.sh per devmem
+    check(get("/api/status")["bti"]["foreign"], "C10: fremde Aenderung erkannt")
+    check(not post("/api/ctrl2", {"heat_en": 0})["bti"]["foreign"], "C11: eigener Schreibzugriff quittiert")
+    post("/api/heatseq", {"start": 1, "dwell_s": 0.5}, expect=400)
+    b = post("/api/heatseq", {"start": 1, "dwell_s": 2})["bti"]
+    check(b["seq"]["running"] and b["seq"]["n"] == 11 and b["ctrl2"] == 0x004, f"C12: Sequenz startet mit Basis 0x004 ({b})")
+    post("/api/ctrl2", {"heat_en": 1}, expect=400)       # waehrend der Sequenz gesperrt
+    post("/api/heatseq", {"start": 1}, expect=400)
+    on_vals = []
+    for _ in range(52):
+        tick(0.5)
+        c2 = get("/api/status")["bti"]["ctrl2"]
+        if not on_vals or on_vals[-1] != c2:
+            on_vals.append(c2)
+    b = get("/api/status")["bti"]
+    check(not b["seq"]["running"] and not b["seq"]["stopped"] and len(b["seq"]["log"]) == 11, f"C13: Sequenz fertig ({b['seq']})")
+    check(on_vals == [0x004, 0x104, 0x004, 0x204, 0x004, 0x404, 0x004, 0x804, 0x004, 0xF04, 0x004],
+          f"C14: Reihenfolge G0..G3, alle ({[hex(v) for v in on_vals]})")
+    labels = [x["label"] for x in b["seq"]["log"]]
+    check(labels[0] == "Basis" and labels[1] == "G0 an" and labels[-2] == "alle an", f"C15: Protokoll {labels}")
+    ev = get("/api/events?since=0")["events"]
+    rises = sum(1 for a, c in zip(ev, ev[1:]) if c["heat_on"] and not a["heat_on"])
+    check(rises >= 5, f"C16: fuenf Heizphasen im Event-Log ({rises})")
+    post("/api/heatseq", {"start": 1, "dwell_s": 2})
+    tick(2.5)
+    b = post("/api/heatseq", {"stop": 1})["bti"]
+    check(not b["seq"]["running"] and b["seq"]["stopped"] and b["heat_en"] == 0, "C17: Stopp schaltet den Heizer aus")
+    post("/api/ctrl2", {"ref_mode": "off"})
     print(f"SW_TEST_OK ({n_ok} Checks)")
 finally:
     srv.shutdown()

@@ -96,7 +96,23 @@ resize_pblock pb_ring_ref -add {SLICE_X80Y136:SLICE_X81Y139}
 add_cells_to_pblock pb_ring_ref [get_cells -hierarchical -filter {NAME =~ */u_core/u_ring_ref/* && (REF_NAME == LUT1 || REF_NAME == LUT2)}]
 set_property EXCLUDE_PLACEMENT true [get_pblocks pb_ring_ref]
 
-# Heizer: 4 x 4096 FFs in Taktregion X1Y0, weit weg von den Ringen und der uebrigen Logik
-create_pblock pb_heat
-resize_pblock pb_heat -add {SLICE_X50Y0:SLICE_X113Y49}
-add_cells_to_pblock pb_heat [get_cells -hierarchical -filter {NAME =~ */u_heat/* && PRIMITIVE_GROUP == FLOP_LATCH}]
+# Heizer (ab HW 0x2003_0001): Abstandsreihe, jede Gruppe in einem eigenen Pblock gleicher Form
+# (X60..X101 x 15 Zeilen = 630 Slices, 5040 FF-Plaetze fuer 4096 FF), rechte Chiphaelfte.
+# Ringe: DUT Y130..Y133, REF Y136..Y139 bei X80/X81. Mitte der Gruppe -> DUT / REF:
+#   G0 Y115..Y129  X1Y2 (wie die Ringe)   ~10 / 16 Zeilen
+#   G1 Y85..Y99    X1Y1 oben              ~40 / 46
+#   G2 Y50..Y64    X1Y1 unten             ~75 / 81
+#   G3 Y0..Y14     X1Y0 unten            ~125 / 131
+# g_grp?0? passt auf g_grp[0] ('?' = ein Zeichen, ohne Klammer-Escapes im Filter).
+create_pblock pb_heat_g0
+resize_pblock pb_heat_g0 -add {SLICE_X60Y115:SLICE_X101Y129}
+add_cells_to_pblock pb_heat_g0 [get_cells -hierarchical -filter {NAME =~ */u_heat/g_grp?0?.* && PRIMITIVE_GROUP == FLOP_LATCH}]
+create_pblock pb_heat_g1
+resize_pblock pb_heat_g1 -add {SLICE_X60Y85:SLICE_X101Y99}
+add_cells_to_pblock pb_heat_g1 [get_cells -hierarchical -filter {NAME =~ */u_heat/g_grp?1?.* && PRIMITIVE_GROUP == FLOP_LATCH}]
+create_pblock pb_heat_g2
+resize_pblock pb_heat_g2 -add {SLICE_X60Y50:SLICE_X101Y64}
+add_cells_to_pblock pb_heat_g2 [get_cells -hierarchical -filter {NAME =~ */u_heat/g_grp?2?.* && PRIMITIVE_GROUP == FLOP_LATCH}]
+create_pblock pb_heat_g3
+resize_pblock pb_heat_g3 -add {SLICE_X60Y0:SLICE_X101Y14}
+add_cells_to_pblock pb_heat_g3 [get_cells -hierarchical -filter {NAME =~ */u_heat/g_grp?3?.* && PRIMITIVE_GROUP == FLOP_LATCH}]
