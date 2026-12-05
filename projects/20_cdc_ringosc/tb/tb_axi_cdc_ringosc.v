@@ -29,6 +29,8 @@ module tb_axi_cdc_ringosc;
     reg  [31:0]         rd_val;
     reg  [31:0]         v1, v2;
     integer             i;
+    integer             n_edges, n_on;
+    reg                 prev_b;
     integer             pass_cnt = 0;
     integer             fail_cnt = 0;
 
@@ -254,6 +256,34 @@ module tb_axi_cdc_ringosc;
         check_cond(rd_val > 70 && rd_val < 100, "G9: S_REF im Messtor gezaehlt");
         axi_read(7'h54, rd_val);
         check_cond(rd_val >= 5, "G10: GATE_CNT zaehlt Torzeiten");
+        axi_write(7'h40, 32'h0000_0000, 4'hF);
+
+        // H: periodisches Heizen (HW 0x2004): CTRL2[15:12] = n, Simulation Periode 2^(n+4) Takte
+        axi_write(7'h40, 32'h0000_1304, 4'hF);   // n=1 (32 Takte), Gruppen 0+1, REF dauernd
+        axi_read(7'h40, rd_val);
+        check_cond(rd_val == 32'h0000_1304, "H1: CTRL2 liest heat_per zurueck");
+        n_edges = 0; n_on = 0; prev_b = dut.heat_eff[0];
+        for (i = 0; i < 320; i = i + 1) begin
+            wait_clks(1);
+            if (dut.heat_eff[0] != prev_b) n_edges = n_edges + 1;
+            if (dut.heat_eff[0]) n_on = n_on + 1;
+            prev_b = dut.heat_eff[0];
+        end
+        check_cond(n_edges >= 19 && n_edges <= 21, "H2: 20 Flanken in 10 Perioden (32 Takte)");
+        check_cond(n_on >= 150 && n_on <= 170, "H3: Tastverhaeltnis 50 %");
+        check_cond(dut.heat_eff[2] == 1'b0 && dut.heat_eff[0] == dut.heat_eff[1], "H4: nur freigegebene Gruppen, gemeinsam");
+        check_cond(dut.la[6] == (|dut.heat_eff), "H5: J13-6 zeigt die Heizphase");
+        axi_read(7'h08, rd_val);
+        check_cond(rd_val[11] == 1'b1, "H6: STATUS.heat zeigt die Konfiguration, nicht die Phase");
+        axi_write(7'h40, 32'h0000_2104, 4'hF);   // n=2: 64 Takte, Start mit "an"
+        wait_clks(3);
+        check_cond(dut.heat_eff[0] == 1'b1, "H7: neue Periode beginnt mit an");
+        wait_clks(34);
+        axi_read(7'h58, rd_val);
+        check_cond(rd_val[29] == 1'b0 && dut.heat_eff[0] == 1'b0, "H8: nach halber Periode aus, HEAT_INFO[29] = Phase");
+        axi_write(7'h40, 32'h0000_0104, 4'hF);   // heat_per = 0: dauernd
+        wait_clks(80);
+        check_cond(dut.heat_eff[0] == 1'b1, "H9: heat_per = 0 heizt dauernd");
         axi_write(7'h40, 32'h0000_0000, 4'hF);
 
         // X: clear und soft_reset

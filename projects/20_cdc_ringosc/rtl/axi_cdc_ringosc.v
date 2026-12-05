@@ -55,6 +55,15 @@ module axi_cdc_ringosc #(
     reg         dut_dc_r, ref_burst_r, ref_cont_r;
     reg  [3:0]  meas_exp_r;
     reg  [3:0]  heat_en_r;
+    // Periodisches Heizen (ab HW 0x2004): CTRL2[15:12] = heat_per; 0 = dauernd, n > 0 = Rechteck
+    // mit Periode 2^(n+20) Takte (100 MHz: n=1 21 ms ... n=12 42,9 s), Start mit "an" beim Schreiben.
+    reg  [3:0]  heat_per_r;
+    reg         heat_rst_p;
+    reg  [35:0] heat_cnt;
+    localparam integer PER_SH = (SIM_MODE != 0) ? 3 : 19;   // Simulation: Periode 2^(n+4) Takte
+    wire        heat_ph   = (heat_per_r == 4'd0) ? 1'b1 : ~heat_cnt[heat_per_r + PER_SH];
+    wire [3:0]  heat_eff  = heat_en_r & {4{heat_ph}};
+    wire [7:0]  core_la;
     localparam [15:0] HEAT_FF_W = HEAT_FF;
     wire [31:0] ref_cnt_w, s_dut_w, s_ref_w, s_seq_w, gate_cnt_w;
     wire        meas_now_w, heat_tap_w;
@@ -139,12 +148,12 @@ module axi_cdc_ringosc #(
             ro_en_r <= 1'b0; one_ff_r <= 1'b0; div_k_r <= 5'd10; rng_en_r <= 1'b0;
             rng_exp_r <= 4'd4; log_lvl_r <= 1'b0; win_ms_r <= 16'd1000;
             dut_dc_r <= 1'b0; ref_burst_r <= 1'b0; ref_cont_r <= 1'b0; meas_exp_r <= 4'd0;
-            heat_en_r <= 4'd0;
+            heat_en_r <= 4'd0; heat_per_r <= 4'd0; heat_rst_p <= 1'b0;
             clear_p <= 1'b0; win_start_p <= 1'b0; soft_reset_p <= 1'b0;
             evt_pop_p <= 1'b0; evt_clr_log_p <= 1'b0; event_seq_r <= 16'd0;
         end else begin
             clear_p <= 1'b0; win_start_p <= 1'b0; soft_reset_p <= 1'b0;
-            evt_pop_p <= 1'b0; evt_clr_log_p <= 1'b0;
+            evt_pop_p <= 1'b0; evt_clr_log_p <= 1'b0; heat_rst_p <= 1'b0;
 
             if (evt_wr_en_w) begin
                 event_seq_r <= event_seq_r + 16'd1;
@@ -184,7 +193,11 @@ module axi_cdc_ringosc #(
                             ref_cont_r  <= S_AXI_WDATA[2];
                             meas_exp_r  <= S_AXI_WDATA[7:4];
                         end
-                        if (S_AXI_WSTRB[1]) heat_en_r <= S_AXI_WDATA[11:8];
+                        if (S_AXI_WSTRB[1]) begin
+                            heat_en_r  <= S_AXI_WDATA[11:8];
+                            heat_per_r <= S_AXI_WDATA[15:12];
+                            heat_rst_p <= 1'b1;          // Phase neu starten: zuerst "an"
+                        end
                     end
                     default: ;
                 endcase
@@ -227,13 +240,13 @@ module axi_cdc_ringosc #(
                     5'h0D: axi_rdata <= rng_data_w;
                     5'h0E: axi_rdata <= rng_cnt_w;
                     5'h0F: axi_rdata <= rng_raw_w;
-                    5'h10: axi_rdata <= {20'd0, heat_en_r, meas_exp_r, 1'b0, ref_cont_r, ref_burst_r, dut_dc_r};
+                    5'h10: axi_rdata <= {16'd0, heat_per_r, heat_en_r, meas_exp_r, 1'b0, ref_cont_r, ref_burst_r, dut_dc_r};
                     5'h11: axi_rdata <= ref_cnt_w;
                     5'h12: axi_rdata <= s_dut_w;
                     5'h13: axi_rdata <= s_ref_w;
                     5'h14: axi_rdata <= s_seq_w;
                     5'h15: axi_rdata <= gate_cnt_w;
-                    5'h16: axi_rdata <= {heat_tap_w, meas_now_w, 10'd0, 4'd4, HEAT_FF_W};
+                    5'h16: axi_rdata <= {heat_tap_w, meas_now_w, heat_ph, 9'd0, 4'd4, HEAT_FF_W};
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (S_AXI_RREADY && axi_rvalid) begin
@@ -275,13 +288,21 @@ module axi_cdc_ringosc #(
         .rng_data(rng_data_w),
         .rng_cnt(rng_cnt_w),
         .rng_raw(rng_raw_w),
-        .la(la),
+        .la(core_la),
         .status_word(status_word_w)
     );
 
+    // Phasenzaehler fuer periodisches Heizen; Status/Event-Log zeigen die Konfiguration (|heat_en_r),
+    // J13-6 (la[6]) die tatsaechliche Heizphase als Lock-in-Referenz.
+    always @(posedge S_AXI_ACLK) begin
+        if (!S_AXI_ARESETN || heat_rst_p) heat_cnt <= 36'd0;
+        else                              heat_cnt <= heat_cnt + 36'd1;
+    end
+    assign la = {core_la[7], |heat_eff, core_la[5:0]};
+
     heater #(.GROUPS(4), .FF_PER_GROUP(HEAT_FF)) u_heat (
         .clk(S_AXI_ACLK),
-        .en(heat_en_r),
+        .en(heat_eff),
         .tap(heat_tap_w)
     );
 

@@ -65,14 +65,21 @@ FREQ_PRESCALE = 16          # RO_FREQ zaehlt Flanken von ro/16
 GATE_S = 1.0                # Torzeit des Frequenzzaehlers in HW
 MIN_HW_VERSION = 0x20020000  # Registerkarte des Ringoszillators (ab 0x2002_0000)
 BTI_MIN_HW_VERSION = 0x20030000  # CTRL2, REF-Ring, Heizer (ab 0x2003_0000)
+HEATPER_MIN_HW_VERSION = 0x20040000  # periodisches Heizen CTRL2[15:12] (ab 0x2004_0000)
 K_MAX = 23
 
 # CTRL-Bits
 C_RO_EN, C_ONE_FF, C_CLEAR, C_WIN_START, C_RNG_EN, C_SOFT_RST, C_LOG_LVL = 0, 1, 7, 8, 9, 14, 15
 # CTRL2-Bits (0x40)
 C2_DUT_DC, C2_REF_BURST, C2_REF_CONT = 0, 1, 2
-C2_MEAS_SH, C2_HEAT_SH = 4, 8
-C2_MASK = 0xFF7
+C2_MEAS_SH, C2_HEAT_SH, C2_PER_SH = 4, 8, 12
+C2_MASK = 0xFFF7
+HEAT_PER_MAX = 12            # Periode 2^(n+20) Takte: n=1 21 ms ... n=12 42,9 s
+
+
+def heat_period_s(n: int) -> float:
+    """Periode des Heiz-Rechtecks fuer CTRL2[15:12] = n (0 = dauernd)."""
+    return float(1 << (n + 20)) / CLK_HZ if n else 0.0
 REF_MODES = {"off": 0, "burst": 1 << C2_REF_BURST, "cont": 1 << C2_REF_CONT}
 HEATSEQ_DWELL_MAX = 60
 
@@ -101,7 +108,7 @@ MOCK_HEAT_FF = 4096
 
 def heatseq_plan(base: int) -> list[tuple[str, int]]:
     """Gruppen-Sequenz: Basis, jede Gruppe einzeln mit Pause dahinter, alle, Pause."""
-    base &= ~(0xF << C2_HEAT_SH)
+    base &= ~((0xF << C2_HEAT_SH) | (0xF << C2_PER_SH))     # Sequenz heizt immer dauernd
     plan = [("Basis", base)]
     for g in range(4):
         plan += [(f"G{g} an", base | (1 << (C2_HEAT_SH + g))), (f"G{g} aus", base)]
@@ -283,10 +290,17 @@ class MockHw:
         self.rnd = random.Random(20)
         self.freq_gate, self.freq_val = -1, 0
         self.ctrl2 = 0
+        self.ctrl2_t = self.now()
         self._last_phys = self.now()
 
+    def heat_phase(self) -> int:
+        n = (self.ctrl2 >> C2_PER_SH) & 0xF
+        if not n:
+            return 1
+        return 0 if int((self.now() - self.ctrl2_t) / (heat_period_s(n) / 2)) % 2 else 1
+
     def heat_groups(self) -> int:
-        return bin((self.ctrl2 >> C2_HEAT_SH) & 0xF).count("1")
+        return bin((self.ctrl2 >> C2_HEAT_SH) & 0xF).count("1") * self.heat_phase()
 
     def vcc(self) -> float:
         return self.vccint_v - MOCK_HEAT_MV_PER_GROUP * 1e-3 * self.heat_groups()
@@ -442,7 +456,7 @@ class MockHw:
         if off == REG_REF_CNT:
             return int(self.ref_hz() * GATE_S / FREQ_PRESCALE)
         if off == REG_BTI_INFO:
-            return (4 << 16) | MOCK_HEAT_FF
+            return (self.heat_phase() << 29) | (4 << 16) | MOCK_HEAT_FF
         return 0
 
     def wr(self, off: int, val: int) -> None:
@@ -475,6 +489,7 @@ class MockHw:
             self.win_ms = val & 0xFFFF
         elif off == REG_CTRL2:
             self.ctrl2 = val & C2_MASK
+            self.ctrl2_t = self.now()
         elif off == EVT_CTRL:
             if val & 0x02:
                 self.events = []
@@ -560,6 +575,9 @@ class RingOscBackend:
 
     def bti_ok(self) -> bool:
         return (self._rd32(REG_VERSION) >> 16) >= (BTI_MIN_HW_VERSION >> 16)
+
+    def heatper_ok(self) -> bool:
+        return (self._rd32(REG_VERSION) >> 16) >= (HEATPER_MIN_HW_VERSION >> 16)
 
     # ---------------- Hintergrund ----------------
     def _poll_once(self) -> None:
@@ -695,6 +713,8 @@ class RingOscBackend:
         ref_hz = self._rd32(REG_REF_CNT) * FREQ_PRESCALE / GATE_S
         heat = (c2 >> C2_HEAT_SH) & 0xF
         mode = "cont" if (c2 >> C2_REF_CONT) & 1 else ("burst" if (c2 >> C2_REF_BURST) & 1 else "off")
+        per_ok = (hw_ver >> 16) >= (HEATPER_MIN_HW_VERSION >> 16)
+        per = (c2 >> C2_PER_SH) & 0xF if per_ok else 0
         seq = self._seq
         return {
             "ok": True, "ctrl2": c2, "ctrl2_hex": f"0x{c2:03X}",
@@ -703,6 +723,8 @@ class RingOscBackend:
             "heat_en": heat, "heat_groups": bin(heat).count("1"), "heat_on": 1 if heat else 0,
             "groups_total": (info >> 16) & 0xF, "ff_per_group": info & 0xFFFF,
             "meas_now": (info >> 30) & 1,
+            "per_ok": per_ok, "heat_per": per, "heat_period_s": heat_period_s(per),
+            "heat_phase": ((info >> 29) & 1) if per_ok else (1 if heat else 0),
             "ref_hz": ref_hz, "ref_cnt": self._rd32(REG_REF_CNT),
             "dut_ref_ppm": ((ro_hz / ref_hz - 1.0) * 1e6) if ro_hz and ref_hz else None,
             "s_dut": self._rd32(REG_S_DUT), "s_ref": self._rd32(REG_S_REF),
@@ -750,6 +772,13 @@ class RingOscBackend:
             if not 0 <= e <= 15:
                 raise ValueError(f"meas_exp={e} ausserhalb 0..15")
             c2 = (c2 & ~(0xF << C2_MEAS_SH)) | (e << C2_MEAS_SH)
+        if "heat_per" in data:
+            n = int(data["heat_per"])
+            if not 0 <= n <= HEAT_PER_MAX:
+                raise ValueError(f"heat_per={n} ausserhalb 0..{HEAT_PER_MAX}")
+            if n and not self.heatper_ok():
+                raise ValueError("HW ohne periodisches Heizen (ab 0x20040000)")
+            c2 = (c2 & ~(0xF << C2_PER_SH)) | (n << C2_PER_SH)
         self._write_ctrl2(c2)
         return self.get_status()
 

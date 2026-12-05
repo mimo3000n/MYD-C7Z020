@@ -94,7 +94,7 @@ try:
     for nid in ("hw-badge", "sw-badge", "btn-freeze", "freq-canvas", "rng-canvas", "win-tbl", "evt-tbl",
                 "btn-ro", "k-sel", "btn-win", "btn-kseries", "btn-rng-sweep", "exp-sel", "kpi-dt", "kpi-tc",
                 "bti-bar", "heat-pill", "btn-heat-0", "btn-heat-3", "btn-heat-all", "btn-heat-off", "ref-sel",
-                "btn-dutdc", "mexp-sel", "seq-s", "btn-heatseq", "bti-info"):
+                "btn-dutdc", "mexp-sel", "hper-sel", "seq-s", "btn-heatseq", "bti-info"):
         check(f'id="{nid}"' in html, f"B1b: Dashboard-Element {nid}")
     s = get("/api/status")
     ver = load_version_info(root / "VERSION")
@@ -240,7 +240,20 @@ try:
     tick(2.5)
     b = post("/api/heatseq", {"stop": 1})["bti"]
     check(not b["seq"]["running"] and b["seq"]["stopped"] and b["heat_en"] == 0, "C17: Stopp schaltet den Heizer aus")
-    post("/api/ctrl2", {"ref_mode": "off"})
+    # --- D: periodisches Heizen (CTRL2[15:12], ab HW 0x2004) ---
+    post("/api/ctrl2", {"heat_per": 13}, expect=400)
+    b = post("/api/ctrl2", {"heat_en": 0xF, "heat_per": 7, "ref_mode": "cont"})["bti"]
+    check(b["per_ok"] and b["heat_per"] == 7 and b["ctrl2"] == 0x7F04, f"D1: heat_per=7 -> CTRL2 0x7F04 ({b['ctrl2_hex']})")
+    check(abs(b["heat_period_s"] - 2 ** 27 / 1e8) < 1e-9 and b["heat_phase"] == 1, "D2: Periode 1,34 s, Start mit an")
+    tick(0.7)
+    b = get("/api/status")["bti"]
+    check(b["heat_phase"] == 0 and backend._mockhw.heat_groups() == 0, "D3: nach halber Periode aus (Mock)")
+    tick(0.7)
+    check(get("/api/status")["bti"]["heat_phase"] == 1, "D4: naechste Periode wieder an")
+    b = post("/api/heatseq", {"start": 1, "dwell_s": 2})["bti"]
+    check(b["heat_per"] == 0 and b["ctrl2"] == 0x004, "D5: Sequenz heizt dauernd (heat_per geloescht)")
+    post("/api/heatseq", {"stop": 1})
+    post("/api/ctrl2", {"ref_mode": "off", "heat_per": 0})
     print(f"SW_TEST_OK ({n_ok} Checks)")
 finally:
     srv.shutdown()

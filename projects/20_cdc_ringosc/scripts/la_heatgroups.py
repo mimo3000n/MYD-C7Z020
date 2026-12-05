@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """DSView-CSV einer Heizgruppen-Sequenz (Dashboard "Gruppen-Sequenz"): Wirkung je Gruppe.
 Jede Heizphase wird gegen ihre eigene Basis gemessen (letzte Sekunde davor).
+Drift-Korrektur: Gerade durch die Pause davor (-8 .. -0,5 s), waehrend der Phase verlaengert;
+"Waerme korr" = Ende gegen diese Gerade. Die Verlaengerung ueber 15 s ist eine Naeherung.
 Aufruf: la_heatgroups.py datei.csv [ch_dut ch_ref ch_heat = 0 1 2]"""
 import sys, csv
 
@@ -43,6 +45,19 @@ def mean(a, b, i):
     return sum(s) / len(s) if s else None
 def ppm(x, base):
     return (x / base - 1) * 1e6 if x and base else None
+def line(a, b, i):
+    """Ausgleichsgerade f(t) = f0 + m*(t - b) ueber [a, b]; None bei zu wenig Punkten."""
+    xs = [(p[0], p[i]) for p in pts if a <= p[0] < b]
+    if len(xs) < 20:
+        return None
+    n = len(xs); mt = sum(t for t, _ in xs) / n; mf = sum(f for _, f in xs) / n
+    sxx = sum((t - mt) ** 2 for t, _ in xs)
+    m = sum((t - mt) * (f - mf) for t, f in xs) / sxx if sxx else 0.0
+    return lambda t: mf + m * (t - mt), m / mf * 1e6       # Gerade, Steigung in ppm/s
+def mean_rel(a, b, i, ln):
+    """Mittel von f/Gerade - 1 in ppm ueber [a, b]."""
+    s = [(p[i] / ln(p[0]) - 1) * 1e6 for p in pts if a <= p[0] < b]
+    return sum(s) / len(s) if s else None
 
 ons = [t for t, v in heat if v == 1]
 offs = [t for t, v in heat if v == 0]
@@ -57,7 +72,15 @@ for n, t_on in enumerate(ons):
         fast = ppm(mean(t_on + 0.01, t_on + 0.03, i), base)      # 10..30 ms: Spannung eingeschwungen
         end = ppm(mean(t_stop - 1.0, t_stop - 0.02, i), base)
         back = ppm(mean(t_off + 0.01, t_off + 0.03, i), mean(t_stop - 1.0, t_stop - 0.02, i)) if full else None
-        r[nm] = (fast, end, (end - fast) if fast is not None and end is not None else None, back)
+        lf = line(t_on - 8.0, t_on - 0.5, i)
+        if lf is not None:
+            ln, slope = lf
+            fast_c = mean_rel(t_on + 0.01, t_on + 0.03, i, ln)
+            end_c = mean_rel(t_stop - 1.0, t_stop - 0.02, i, ln)
+            warm_c = (end_c - fast_c) if fast_c is not None and end_c is not None else None
+        else:
+            slope, warm_c = None, None
+        r[nm] = (fast, end, (end - fast) if fast is not None and end is not None else None, back, slope, warm_c)
     rows.append(r)
 
 fmt = lambda x: f"{x:+8.0f}" if x is not None else "      --"
@@ -69,6 +92,13 @@ for r in rows:
     diff = (d[0] - q[0]) if d[0] is not None and q[0] is not None else None
     print(f"{r['name']:5s} {r['dur']:5.1f}s{'' if r['full'] else '*'}|          {fmt(d[0])}{fmt(d[1])}{fmt(d[2])}  {fmt(d[3])}  |"
           f"          {fmt(q[0])}{fmt(q[1])}{fmt(q[2])}  {fmt(q[3])}  | {fmt(diff)}")
+fs = lambda x: f"{x:+7.1f}" if x is not None else "     --"
+print()
+print("Drift-Korrektur (Gerade durch -8 .. -0,5 s vor dem Einschalten)")
+print("Phase |  DUT: Drift ppm/s  Waerme roh  Waerme korr |  REF: Drift ppm/s  Waerme roh  Waerme korr")
+for r in rows:
+    d, q = r["dut"], r["ref"]
+    print(f"{r['name']:5s} |          {fs(d[4])}    {fmt(d[2])}     {fmt(d[5])} |          {fs(q[4])}    {fmt(q[2])}     {fmt(q[5])}")
 single = [r for r in rows[:4] if r["full"]]
 if len(single) == 4 and len(rows) >= 5:
     for nm in ("dut", "ref"):

@@ -106,6 +106,7 @@
     <label class="sub">REF <select id="ref-sel"><option value="off">aus</option><option value="burst">Burst (Messtor)</option><option value="cont">dauernd</option></select></label>
     <button id="btn-dutdc">DUT parken</button>
     <label class="sub">Messtor <select id="mexp-sel"></select></label>
+    <label class="sub">Heizen <select id="hper-sel"></select></label>
     <span class="sep"></span>
     <label class="sub">Sequenz je <input id="seq-s" type="number" min="1" max="60" value="5" /> s</label>
     <button id="btn-heatseq" class="accent">Gruppen-Sequenz</button>
@@ -267,6 +268,9 @@ function fillSelects() {
   for (let e = 0; e <= 15; e++) es.add(new Option(fmtInterval(e) + " (exp " + e + ")", e));
   const ms = $("mexp-sel"); ms.innerHTML = "";
   for (let e = 0; e <= 15; e++) ms.add(new Option(e ? "alle " + (1 << e) + " s" : "jede Torzeit", e));
+  const hp = $("hper-sel"); hp.innerHTML = "";
+  hp.add(new Option("dauernd", 0));
+  for (let n = 1; n <= 12; n++) hp.add(new Option("periodisch " + fmtPeriod(Math.pow(2, n + 20) / 1e8), n));
 }
 function updateKLabels(roHz) {
   const f = roHz || 108.5e6;
@@ -297,6 +301,8 @@ $("btn-heat-off").onclick = () => api("/api/ctrl2", { heat_en: 0 }).then(renderS
 $("ref-sel").onchange = e => api("/api/ctrl2", { ref_mode: e.target.value }).then(renderStatus);
 $("btn-dutdc").onclick = () => api("/api/ctrl2", { dut_dc: bti().dut_dc ? 0 : 1 }).then(renderStatus);
 $("mexp-sel").onchange = e => api("/api/ctrl2", { meas_exp: +e.target.value }).then(renderStatus);
+$("hper-sel").onchange = e => api("/api/ctrl2", { heat_per: +e.target.value }).then(renderStatus);
+const fmtPeriod = s => s >= 1 ? s.toFixed(s < 10 ? 2 : 1) + " s" : (s * 1000).toFixed(0) + " ms";
 $("btn-heatseq").onclick = () => {
   const sq = bti().seq;
   api("/api/heatseq", sq && sq.running ? { stop: 1 } : { start: 1, dwell_s: +$("seq-s").value }).then(renderStatus);
@@ -304,7 +310,7 @@ $("btn-heatseq").onclick = () => {
 function renderBti(st) {
   const b = st.bti || { ok: false };
   const ids = ["btn-heat-0", "btn-heat-1", "btn-heat-2", "btn-heat-3", "btn-heat-all", "btn-heat-off",
-               "ref-sel", "btn-dutdc", "mexp-sel", "seq-s", "btn-heatseq"];
+               "ref-sel", "btn-dutdc", "mexp-sel", "hper-sel", "seq-s", "btn-heatseq"];
   if (!b.ok) {
     ids.forEach(id => $(id).disabled = true);
     $("bti-info").textContent = "HW ohne BTI-Register (ab 0x20030000)";
@@ -317,9 +323,12 @@ function renderBti(st) {
   $("btn-dutdc").classList.toggle("on", !!b.dut_dc);
   if (document.activeElement !== $("ref-sel")) $("ref-sel").value = b.ref_mode;
   if (document.activeElement !== $("mexp-sel")) $("mexp-sel").value = b.meas_exp;
+  if (document.activeElement !== $("hper-sel")) $("hper-sel").value = b.heat_per;
+  if (!b.per_ok) $("hper-sel").disabled = true;
   $("btn-heatseq").textContent = run ? "Sequenz stoppen" : "Gruppen-Sequenz";
   $("btn-heatseq").className = run ? "warn" : "accent";
-  $("heat-pill").textContent = b.heat_groups ? "HEIZER " + b.heat_groups + "/" + b.groups_total + " · " + (b.heat_groups * b.ff_per_group) + " FF" : "HEIZER AUS";
+  $("heat-pill").textContent = b.heat_groups ? "HEIZER " + b.heat_groups + "/" + b.groups_total + " · " + (b.heat_groups * b.ff_per_group) + " FF"
+    + (b.heat_per ? " · ~ " + fmtPeriod(b.heat_period_s) : "") : "HEIZER AUS";
   $("heat-pill").className = "pill " + (b.heat_groups ? "heat" : "off");
   const parts = ["CTRL2 <b>" + b.ctrl2_hex + "</b>" + (b.foreign ? ' <span class="foreign">extern geändert</span>' : "")];
   parts.push("REF " + (b.ref_hz ? "<b>" + fmtHz(b.ref_hz) + "</b>" : "--"));
