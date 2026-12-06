@@ -499,6 +499,8 @@ class DFlipFlopBackend:
             | (bounce_trig << 9)
         )
         self._wr32(REG_CTRL, word)
+        if soft_reset and hasattr(self._poller, "reset_time"):
+            self._poller.reset_time()      # soft_reset startet den evt_log-Zeitzaehler bei 0
         return self.get_status()
 
     def set_inputs(self, data: dict[str, Any]) -> dict[str, Any]:

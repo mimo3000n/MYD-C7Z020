@@ -856,6 +856,8 @@ class RingOscBackend:
                 self._events.clear()
             self._poller.reset_delta()
         self._wr32(REG_CTRL, word)
+        if data.get("soft_reset") and hasattr(self._poller, "reset_time"):
+            self._poller.reset_time()      # soft_reset startet den evt_log-Zeitzaehler bei 0
         if data.get("clear") or data.get("soft_reset"):
             with self._data_lock:
                 self._rng_bits.clear()
