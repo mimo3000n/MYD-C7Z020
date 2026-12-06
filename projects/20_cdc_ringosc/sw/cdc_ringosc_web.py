@@ -292,6 +292,7 @@ class MockHw:
         self.ctrl2 = 0
         self.ctrl2_t = self.now()
         self._last_phys = self.now()
+        self.tick0 = 0.0                               # Start des evt_log-Zeitzaehlers (soft_reset setzt neu)
 
     def heat_phase(self) -> int:
         n = (self.ctrl2 >> C2_PER_SH) & 0xF
@@ -397,7 +398,7 @@ class MockHw:
             | (((c >> C_RNG_EN) & 1) << 6) | (self.win_done << 7) | ((c2 & 0x7) << 8) | (heat << 11)
 
     def ticks(self) -> int:
-        return int(self.now() * CLK_HZ) & 0xFFFFFFFF
+        return int((self.now() - self.tick0) * CLK_HZ) & 0xFFFFFFFF
 
     def _log_status(self) -> None:
         st = self.status16()
@@ -467,6 +468,7 @@ class MockHw:
                 self.cdc = self.dis = self.rng_cnt = self.rng_raw = self.rng_data = 0
                 self.win_t0, self.win_done, self.events = None, 0, []
                 self.gate_t0, self.freq_gate, self.freq_val = self.now(), -1, 0
+                self.tick0 = self.now()                # wie HW: evt_log haengt an soft_reset
             k = min((val >> 2) & 0x1F, K_MAX)
             self.ctrl = (val & ~((1 << C_CLEAR) | (1 << C_WIN_START) | (1 << C_SOFT_RST) | (0x1F << 2))) | (k << 2)
             on = (self.ctrl >> C_RO_EN) & 1

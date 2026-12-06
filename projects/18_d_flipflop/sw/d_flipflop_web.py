@@ -189,6 +189,7 @@ class DFlipFlopBackend:
                     if w1p_rst:
                         self._mock_inputs = 0
                         self._mock_ctrl = 0x0020
+                        self._mock_ticks = 0    # wie HW: soft_reset setzt den evt_log-Zeitzaehler zurueck
                     if w1p_bounce:
                         self._mock_change_cnt = (self._mock_change_cnt + 2) & 0xFFFFFFFF
                         self._push_mock_event(self._mock_ticks)

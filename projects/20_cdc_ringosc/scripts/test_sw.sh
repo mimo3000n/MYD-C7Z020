@@ -254,6 +254,20 @@ try:
     check(b["heat_per"] == 0 and b["ctrl2"] == 0x004, "D5: Sequenz heizt dauernd (heat_per geloescht)")
     post("/api/heatseq", {"stop": 1})
     post("/api/ctrl2", {"ref_mode": "off", "heat_per": 0})
+    # --- E: soft_reset startet den evt_log-Zeitzaehler neu (Mock wie HW); ohne reset_time() +42,9 s ---
+    def ring_puls():
+        post("/api/ctrl", {"ro_en": 1}); tick(0.2)
+        post("/api/ctrl", {"ro_en": 0}); tick(0.2)
+    tick(5)
+    ring_puls()
+    ev = get("/api/events?since=0&limit=500")["events"]
+    check(bool(ev), "E1: Events vor soft_reset")
+    t_vor, id_vor = ev[-1]["t_us"], ev[-1]["id"]
+    post("/api/ctrl", {"soft_reset": 1}); tick(0.3)
+    ring_puls()
+    ev2 = [e for e in get("/api/events?since=0&limit=500")["events"] if e["id"] > id_vor]
+    t_nach = ev2[-1]["t_us"] if ev2 else -1.0
+    check(t_vor > 5e6 and 0 <= t_nach < 2e6, f"E2: Event-Zeit nach soft_reset neu ab 0 ({t_vor/1e6:.2f} s -> {t_nach/1e6:.2f} s)")
     print(f"SW_TEST_OK ({n_ok} Checks)")
 finally:
     srv.shutdown()

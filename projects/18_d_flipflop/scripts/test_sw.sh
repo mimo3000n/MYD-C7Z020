@@ -139,6 +139,14 @@ try:
     st = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=3).read().decode())
     assert st.get("evt_overflow") == 0 and st.get("evt_dropped") == 0, st
     assert 'id="evt-ovf"' in html
+    # soft_reset startet den evt_log-Zeitzaehler neu (Mock wie HW): ohne reset_time() laege t_us um 42,9 s zu hoch
+    for d in (1, 0):
+        backend.set_inputs({"d_in": d})
+    t_before = backend.get_events(since_id=0, limit=1000)[-1]["t_us"]
+    backend.set_ctrl({"soft_reset": 1})
+    backend.set_inputs({"d_in": 1})
+    ev_after = backend.get_events(since_id=0, limit=1000)[-1]
+    assert ev_after["t_us"] < min(t_before, 1e6), (t_before, ev_after["t_us"])
     print("SW_TEST_OK")
 finally:
     srv.shutdown()
