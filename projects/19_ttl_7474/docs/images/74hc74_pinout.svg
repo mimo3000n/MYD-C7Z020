@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 330" font-family="Helvetica,Arial,sans-serif" text-anchor="middle">
+<style>.n{font-size:12px;fill:#666}.l{font-size:14px;font-weight:bold}.a{fill:#1f6fb2}.b{fill:#c0621a}.p{fill:#555}.o{text-decoration:overline}</style>
+<defs><rect id="p" x="-9" width="18" height="26" rx="2" fill="#b9bcc0" stroke="#8a8d91"/></defs>
+<rect width="640" height="330" fill="#fff"/>
+<text x="320" y="24" font-size="15" fill="#222">74HC74 · PDIP-14 (top view)</text>
+<use xlink:href="#p" x="150" y="232"/><text class="n" x="150" y="276">1</text><text class="l a" x="150" y="294">1<tspan class="o">CLR</tspan></text>
+<use xlink:href="#p" x="210" y="232"/><text class="n" x="210" y="276">2</text><text class="l a" x="210" y="294">1D</text>
+<use xlink:href="#p" x="270" y="232"/><text class="n" x="270" y="276">3</text><text class="l a" x="270" y="294">1CLK</text>
+<use xlink:href="#p" x="330" y="232"/><text class="n" x="330" y="276">4</text><text class="l a" x="330" y="294">1<tspan class="o">PRE</tspan></text>
+<use xlink:href="#p" x="390" y="232"/><text class="n" x="390" y="276">5</text><text class="l a" x="390" y="294">1Q</text>
+<use xlink:href="#p" x="450" y="232"/><text class="n" x="450" y="276">6</text><text class="l a" x="450" y="294">1<tspan class="o">Q</tspan></text>
+<use xlink:href="#p" x="510" y="232"/><text class="n" x="510" y="276">7</text><text class="l p" x="510" y="294">GND</text>
+<use xlink:href="#p" x="150" y="72"/><text class="n" x="150" y="62">14</text><text class="l p" x="150" y="46">VCC</text>
+<use xlink:href="#p" x="210" y="72"/><text class="n" x="210" y="62">13</text><text class="l b" x="210" y="46">2<tspan class="o">CLR</tspan></text>
+<use xlink:href="#p" x="270" y="72"/><text class="n" x="270" y="62">12</text><text class="l b" x="270" y="46">2D</text>
+<use xlink:href="#p" x="330" y="72"/><text class="n" x="330" y="62">11</text><text class="l b" x="330" y="46">2CLK</text>
+<use xlink:href="#p" x="390" y="72"/><text class="n" x="390" y="62">10</text><text class="l b" x="390" y="46">2<tspan class="o">PRE</tspan></text>
+<use xlink:href="#p" x="450" y="72"/><text class="n" x="450" y="62">9</text><text class="l b" x="450" y="46">2Q</text>
+<use xlink:href="#p" x="510" y="72"/><text class="n" x="510" y="62">8</text><text class="l b" x="510" y="46">2<tspan class="o">Q</tspan></text>
+<rect x="110" y="96" width="440" height="138" rx="6" fill="#26282b"/>
+<path d="M110 145a20 20 0 0 1 0 40" fill="#fff"/><circle cx="138" cy="212" r="6" fill="#3a3d41"/>
+<text x="330" y="160" font-size="26" fill="#d8d8d8" letter-spacing="2">74HC74</text>
+<text x="330" y="186" font-size="12" fill="#9a9a9a">dual D flip-flop, preset + clear</text>
+<g font-size="12" fill="#444"><text class="l a" x="180" y="320">■ FF1</text><text class="l b" x="250" y="320">■ FF2</text><text x="420" y="320">overline = active low · pitch 2.54 mm</text></g>
+</svg>

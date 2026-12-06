@@ -1,4 +1,4 @@
-<!-- source: ../01_allgemeine_beschreibung.md sha256:479e9538217e22cd -->
+<!-- source: ../01_allgemeine_beschreibung.md sha256:5bb11cb5b4f679ce -->
 # 19_ttl_7474 — General description
 
 *Deutsche Fassung: [../01_allgemeine_beschreibung.md](../01_allgemeine_beschreibung.md)*
@@ -6,6 +6,12 @@
 The 74x74 contains two edge-triggered D flip-flops with asynchronous preset and clear (both active low). Project 19 models each half twice: as a **6-NAND gate model** with gate delay and as a **behavioral model** with a setup/hold window. Both run in parallel on the same inputs; wherever they disagree, `MISM_CNT` counts it.
 
 Project 18 built the D flip-flop as master-slave from two D latches. The 7474 is built differently: three cross-coupled SR latches made of six NAND3 gates. Setup, hold, propagation delay and metastability follow from this structure instead of being given as parameters.
+
+## The device
+
+![74HC74 in a PDIP-14 package, top view with pinout](../images/74hc74_pinout.svg)
+
+Two independent D flip-flops in a 14-pin package, pin 7 = GND, pin 14 = VCC. The notch marks the side of pin 1; pins are counted counterclockwise from there. Exactly this package goes onto the breadboard at PMOD J13 in phase 2. The HC family operates from 2 V to 6 V and therefore runs directly from the 3.3 V of the PMOD.
 
 ## The 6-NAND structure (SN7474 logic diagram)
 

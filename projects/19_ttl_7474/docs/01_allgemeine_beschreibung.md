@@ -6,6 +6,12 @@ Der 74x74 enthält zwei flankengesteuerte D-Flipflops mit asynchronem Preset und
 
 Projekt 18 baute das D-Flipflop als Master-Slave aus zwei D-Latches. Der 7474 ist anders aufgebaut: drei verkoppelte SR-Latches aus sechs NAND3. Setup, Hold, Laufzeit und Metastabilität ergeben sich hier aus der Struktur, statt als Parameter vorgegeben zu werden.
 
+## Der Baustein
+
+![74HC74 im PDIP-14-Gehäuse, Draufsicht mit Pinbelegung](images/74hc74_pinout.svg)
+
+Zwei unabhängige D-Flipflops in einem 14-poligen Gehäuse, Pin 7 = GND, Pin 14 = VCC. Die Kerbe markiert die Seite von Pin 1, gezählt wird von dort gegen den Uhrzeigersinn. Genau dieses Gehäuse kommt in Phase 2 aufs Steckbrett an PMOD J13. Die HC-Familie arbeitet von 2 V bis 6 V und läuft damit direkt an den 3,3 V des PMOD.
+
 ## Die 6-NAND-Struktur (Logikbild SN7474)
 
 | Gatter | Eingänge | Rolle |
