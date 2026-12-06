@@ -124,6 +124,19 @@ module tb_axi_ttl_7474;
         wr(6'h2C, 32'h2, 4'hF); t(3); rd(6'h20, v);
         chk(v == 32'd0, "X13: clr_log setzt EVT_STATUS zurueck");
 
+        // X14: Gatterlaufzeit und Traegheit (ab 0x1902)
+        wr(6'h00, 32'h40C0, 4'hF); t(2); rd(6'h00, v);
+        chk(v == 32'h40C0, "X14: CTRL [15:12] gate_dly=4, [7] gate_inert=1 zurueckgelesen");
+        wr(6'h00, 32'h0040, 4'h1); t(2); rd(6'h00, v);
+        chk(v == 32'h4040, "X14: Schreiben nur Byte 0 laesst gate_dly stehen");
+        wr(6'h00, 32'h4140, 4'hF); t(60);
+        stim(32'h3FC); chk(v[0] && v[5] && !v[6], "X15: Laufzeit 4, Transport: STIM -4, D=1: neu");
+        stim(32'h3FD); chk(v[0] && v[6], "X15: STIM -3, D=1: Gatter schwingt");
+        wr(6'h00, 32'h41C0, 4'hF); t(60);
+        stim(32'h3FD); chk(v[0] && v[5] && !v[6], "X15: Traegheit: STIM -3, D=1: neu, kein Schwingen");
+        wr(6'h00, 32'h0140, 4'hF); t(40); rd(6'h00, v);
+        chk(v == 32'h40, "X15: zurueck auf Laufzeit 0 (=1), Transport");
+
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) $fatal(1, "AXI simulation failed");
         $finish;

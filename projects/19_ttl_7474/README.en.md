@@ -1,4 +1,4 @@
-<!-- source: README.md sha256:1d47f088c264b86b -->
+<!-- source: README.md sha256:8ace41437ef293a1 -->
 # 19_ttl_7474 — 74x74 as a 6-NAND gate model vs. a behavioral model (MYD-C7Z020-V2)
 
 *Deutsche Fassung: [README.md](README.md)*
@@ -7,23 +7,23 @@ Interactive FPGA project on the **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 M
 
 ![Dashboard: metastability statistics](docs/images/06_19_ttl_7474.png)
 
-## Verified figures (`HW 0x19010000` / `SW v0.1.0`, Vivado 2026.2)
+## Verified figures (`HW 0x19020000` / `SW v0.2.0`, Vivado 2026.2)
 
-Build `2026-12-05 23:11:15` (`USR_ACCESSE2` = `0x2E3572CF`).
+Build `2026-12-06 18:17:59` (`USR_ACCESSE2` = `0x3635247B`).
 
 | Metric | Value | Details |
 | :--- | :---: | :--- |
 | **Clock (`clk_fpga_0`)** | `100.000 MHz` (`10.000 ns`) | 1 gate step = 1 clock |
-| **Timing (setup)** | `WNS = +2.467 ns`, `TNS = 0.000 ns` | `0 / 3181` failing endpoints |
-| **Timing (hold)** | `WHS = +0.034 ns`, `THS = 0.000 ns` | `0 / 3181` failing endpoints |
-| **Pulse width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1171` failing endpoints |
-| **Slice LUTs** | `989 / 53200` (`1.86 %`) | `841` logic, `148` LUT as memory (event FIFO, `88` RAMD64E) |
-| **Slice registers** | `1018 / 106400` (`0.96 %`) | `909` FDRE, `109` FDSE, **`0` FDCE/FDPE** |
+| **Timing (setup)** | `WNS = +0.412 ns`, `TNS = 0.000 ns` | `0 / 3867` failing endpoints; critical path through the delay configuration, see [02](docs/en/02_verilog_deep_dive.md#timing) |
+| **Timing (hold)** | `WHS = +0.031 ns`, `THS = 0.000 ns` | `0 / 3867` failing endpoints |
+| **Pulse width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1401` failing endpoints |
+| **Slice LUTs** | `1416 / 53200` (`2.66 %`) | `1268` logic, `148` LUT as memory (event FIFO, `88` RAMD64E) |
+| **Slice registers** | `1248 / 106400` (`1.17 %`) | `1026` FDRE, `222` FDSE, **`0` FDCE/FDPE** |
 | **Latches** | none | `build.tcl` aborts on any latch or FDCE/FDPE |
-| **Simulation** | `29/29` (`tb_ttl7474_nand`), `31/31` (`tb_ttl_7474`), `24/24` (`tb_axi_ttl_7474`) | `test_sw.sh`: 35 checks, plus `hw_smoke.py` against the cycle-accurate mock |
-| **Board** | `hw_smoke.sh`: `ALL_OK` | gate-model setup/hold table identical to simulation (sweep D→1: `NNNNXAAA`), 7 live screenshots with the same checks as the mock |
+| **Simulation** | `47/47` (`tb_ttl7474_nand`), `42/42` (`tb_ttl_7474`), `30/30` (`tb_axi_ttl_7474`) | `test_sw.sh`: 43 checks, plus `hw_smoke.py` against the cycle-accurate mock |
+| **Board** | `hw_smoke.sh`: `ALL_OK` | gate-model setup/hold table identical to simulation (sweep D→1: `NNNNXAAA`, at delay 4 `N×13 X×7 A×9` or `N×16 X A×12`), 8 live screenshots with the same checks as the mock |
 
-Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 gate registers, 2 behavioral models, xorshift64 jitter, settle counters and the comparison.
+Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 gate registers, 2 behavioral models, xorshift64 jitter, settle counters and the comparison. The configurable delay (`0x1902`) adds +427 LUTs and +230 registers: a 14-bit shift register and a 4-bit counter per gate.
 
 ## What the project shows
 
@@ -34,12 +34,13 @@ Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 ga
 | Race | D changing in the critical step, or PRE_n/CLR_n released together: without noise the output latch oscillates forever |
 | Metastability | with jitter an exponential decay, τ = 2.1 … 8.6 steps depending on noise level, minimum at p = 1/4 |
 | MTBF principle | at p = 1/16, 2 of 3000 races still unresolved after 64 steps, expected n · e^(−64/τ) ≈ 1.1 … 1.8 |
+| Transport vs. inertial | delay 1 … 15 steps: at n = 4, 7 offsets oscillate with transport, only one with inertial delay; τ grows like n^1.5 with transport and like √n with inertial delay (n = 8: 6.6 vs. 0.7 gate delays) |
 
 Two findings outside the FPGA as well: D and CP in **one** AXI write are a race in themselves, and `struct.pack_into` on `/dev/mem` writes zeros first. The second one led to a fix in `common/py/fpga_common.DevMemRegFile` (32-bit `memoryview`).
 
 ## Documentation
 
-- [01 — General description](docs/en/01_general_description.md) (6-NAND structure, measurements, metastability)
+- [01 — General description](docs/en/01_general_description.md) (6-NAND structure, measurements, metastability, transport vs. inertial delay)
 - [02 — Verilog deep dive & AXI4-Lite register map](docs/en/02_verilog_deep_dive.md)
 - [03 — Web dashboard & REST API](docs/en/03_web_dashboard.md) (with screenshots)
 - [04 — Build, deploy & test workflow](docs/en/04_workflow.md)
@@ -48,7 +49,7 @@ Two findings outside the FPGA as well: D and CP in **one** AXI write are a race 
 
 ## Known limitations
 
-- The gate model has **one** delay for all gates (1 clock). Real gates differ in speed; the results are qualitatively right, the numbers are in gate steps, not in ns of a real chip.
+- All gates share **the same** delay (1 … 15 steps), equal for rising and falling outputs. Per-gate, per-edge delays follow in stage 2. Real gates differ in speed; the results are qualitatively right, the numbers are in gate steps, not in ns of a real chip.
 - Metastability here is logical (oscillation in a unit-delay model), not analog. The jitter comes from a deterministic xorshift64: runs are reproducible, mock and board produce the same sequences.
 - All inputs come from AXI registers in the same 100 MHz clock domain; the 2-FF synchronizer at the input only equalizes latency. Truly asynchronous inputs arrive with phase 2.
 - The stimulus generator acts on FF1 only.

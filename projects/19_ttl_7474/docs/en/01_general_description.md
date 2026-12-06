@@ -1,4 +1,4 @@
-<!-- source: ../01_allgemeine_beschreibung.md sha256:5bb11cb5b4f679ce -->
+<!-- source: ../01_allgemeine_beschreibung.md sha256:3239b5e546e96244 -->
 # 19_ttl_7474 — General description
 
 *Deutsche Fassung: [../01_allgemeine_beschreibung.md](../01_allgemeine_beschreibung.md)*
@@ -26,7 +26,7 @@ Two independent D flip-flops in a 14-pin package, pin 7 = GND, pin 14 = VCC. The
 
 With CP = 0, G2 = G3 = 1, the output latch holds, and G4/G1 follow D (G4 = /D, G1 = D). When CP rises, exactly one of G2 or G3 falls to 0 and sets the output latch. The fallen gate then blocks its neighbor: D may change freely while CP = 1, Q stays.
 
-In the FPGA, each gate is a register that takes the NAND of its inputs from the previous clock in every clock. One gate step therefore takes 10 ns (`rtl/ttl7474_nand.v`).
+In the FPGA, each gate is a register that takes the NAND of its inputs from the previous clock in every clock. One gate step therefore takes 10 ns (`rtl/ttl7474_nand.v`). The default delay is one step; from HW `0x1902` on it can be made longer (section "Gate delay").
 
 ## Function table (datasheet)
 
@@ -72,6 +72,42 @@ With `jit_en`, every gate skips a step with probability p in each step (xorshift
 - **τ has a minimum:** more noise breaks the symmetry faster (τ falls), but more skipped steps slow every gate down (τ rises again). At p = 1/2 a gate switches only every second step on average.
 - **P(Q = 1) is not 0.5:** the 6-NAND structure is not symmetric. The weaker the noise, the more the structure decides.
 
+## Gate delay: transport or inertial
+
+From HW `0x1902` on, all twelve gates share a delay of n steps (CTRL `[15:12]`, 1 … 15; 0 acts as 1). CTRL `[7]` selects how a gate applies this delay:
+
+- **Transport:** the output is the NAND value from n steps earlier (a 14-bit shift register per gate). Every pulse gets through, even one of a single step.
+- **Inertial:** a gate takes a new value only after it has been present for n steps without interruption (a counter per gate). Shorter pulses are swallowed. Real CMOS gates behave roughly like this, because a load capacitance has to be recharged first.
+
+At n = 1 both models are equal and match `0x1901` exactly. With n, the stimulus lead-in (16 + 16n) and run-out (48 + 16n), the oscillation limit (256n steps) and the length of `soft_reset` (8n clocks) grow as well.
+
+**Race window at n = 4** (sweep D → 1, offset −16 … +12; simulation, mock and board agree):
+
+| Model | Pattern | Offsets that oscillate |
+| :--- | :--- | :---: |
+| Transport | `N×13 X×7 A×9` | −3 … +3 |
+| Inertial | `N×16 X A×12` | only 0 |
+
+With transport delay, partial pulses run through the latches at offsets close to the edge and start a race. With inertial delay they are swallowed, and the critical window stays one step wide, as at n = 1. A CP pulse of 2 steps at n = 4 shows the same: with transport it catches the output latch, which then oscillates forever without noise; with inertial delay nothing happens. Releasing PRE_n and CLR_n together makes both models oscillate, because there is no short pulse to filter out, only a symmetric conflict.
+
+**Metastability and delay** (board, jitter p = 1/4, 1000 races each via `/api/meta`):
+
+| n | Model | τ (steps) | τ (gate delays) | P(Q = 1) | unresolved |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| 1 | both | 2.21 | 2.21 | 0.679 | 0 |
+| 2 | transport | 7.10 | 3.55 | 0.878 | 0 |
+| 4 | transport | 19.67 | 4.92 | 0.982 | 12 |
+| 8 | transport | 52.83 | 6.60 | 0.990 | 98 |
+| 2 | inertial | 2.70 | 1.35 | 0.625 | 0 |
+| 4 | inertial | 3.76 | 0.94 | 0.557 | 0 |
+| 8 | inertial | 5.60 | 0.70 | 0.497 | 0 |
+
+- **The two models diverge:** with transport, τ grows roughly like 2.4 · n^1.5 steps, so resolving gets slower even when counted in gate delays. With inertial delay, τ grows only like 1.9 · √n steps and drops below one gate delay. Both laws are fitted to four points, not derived.
+- **Interpretation:** with transport, the feedback loop can carry a pattern of several short pulses that must die out one by one. With inertial delay, only what lasts at least n steps survives in the loop; a race is usually decided within one gate delay.
+- **P(Q = 1):** with transport, the asymmetric 6-NAND structure decides the outcome almost completely (0.99 at n = 8). With inertial delay, P(Q = 1) approaches 0.5 and the noise decides.
+- **MTBF:** the run-out grows linearly with n, but τ with transport grows like n^1.5. That is why 98 of 1000 races remain unresolved at n = 8. The same applies to synchronizers: slower gates need a disproportionately longer resolution time.
+- **Histogram:** at n = 4 with inertial delay the distribution has two peaks. Some races resolve after a few steps, the rest only from about 5n; the fit starts at k = 5n (screenshot 08 in [03](03_web_dashboard.md)).
+
 ## Behavioral model
 
 `rtl/ttl7474_beh.v` takes over the model from the old core of project 19: Q loads D on the edge, PRE_n/CLR_n act combinationally. Setup and hold windows are adjustable in clocks (`setup_win`, `hold_win`); on a violation, the policy determines the result (hold, 0, 1, random). If PRE_n and CLR_n are released together, CLR wins deterministically.
@@ -86,5 +122,5 @@ With window 0/0, the behavioral model takes a change of D in the clock of the ed
 
 - **Races via AXI:** if D1 and CP1 are set in **one** write, they reach the gate in the same clock, and the gate oscillates. The backend therefore writes several pins one at a time (PRE/CLR, then D, CP last); the "Rennen" (race) button in the dashboard does it in one write on purpose.
 - **`struct.pack_into` writes zeros first:** when packing, CPython first fills the target area with 0 and then writes byte by byte. Via `/dev/mem`, PINS was therefore 0 for ~2 µs, i.e. PRE_n = CLR_n = 0 on both flip-flops. The event log showed it with a timestamp (207 clocks). Since then, `common/py/fpga_common.DevMemRegFile` accesses registers through a 32-bit `memoryview`.
-- **soft_reset as CLR:** a hard reset of the gate registers while CP = 1 is applied would itself be a race. `soft_reset` therefore pulls CLR_n low on both flip-flops for 8 clocks; the gates settle cleanly to Q = 0.
+- **soft_reset as CLR:** a hard reset of the gate registers while CP = 1 is applied would itself be a race. `soft_reset` therefore pulls CLR_n low on both flip-flops for 8 · n clocks (n = gate delay); the gates settle cleanly to Q = 0.
 - **No asynchronous flip-flops:** PRE_n and CLR_n are asynchronous to the *modeled* clock CP, but in the FPGA they are ordinary synchronous logic. The design has 0 FDCE/FDPE and 0 latches; otherwise `build.tcl` aborts.

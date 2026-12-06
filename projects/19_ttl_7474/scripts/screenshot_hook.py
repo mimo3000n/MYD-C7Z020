@@ -2,7 +2,7 @@
 """Playwright-Screenshot-Hook fuer 19_ttl_7474 (Mock und Board liefern dieselben Werte)."""
 from typing import Any
 
-SHOT_IDS = ["01", "02", "03", "04", "05", "06", "07"]
+SHOT_IDS = ["01", "02", "03", "04", "05", "06", "07", "08"]
 DEFAULT_MIN_HISTORY = 3
 
 READ_UI_JS = """() => ({
@@ -81,6 +81,15 @@ def _v_chain(snap, _st):
     return "Kette FF1->FF2 nach zwei CP1-Pulsen: Q1=Q2=1, Ansicht FF2"
 
 
+def _v_inert(snap, _st):
+    s = snap["st"]
+    want = "N" * 16 + "X" + "A" * 12
+    assert s["gate_n"] == 4 and s["gate_inert"] == 1, f"Laufzeit 4 + Traegheit erwartet: {s['gate_n']} / {s['gate_inert']}"
+    assert snap["pattern"] == want, f"Sweep-Muster {snap['pattern']!r} != {want!r}"
+    assert snap["bars"] >= 5 and snap["tau"] > 0 and "ungelöst: 0" in snap["metaText"], snap["metaText"]
+    return f"Laufzeit 4, Traegheit: Sweep -16..+12 nur Offset 0 schwingt; {snap['metaText']}"
+
+
 def _unfreeze(page) -> None:
     if page.evaluate("() => Boolean(state.frozen)"):
         page.click("#btn-freeze")
@@ -103,7 +112,7 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
     def base() -> None:
         _unfreeze(page)
         _post(page, "/api/ctrl", {"soft_reset": 1, "clear_cnt": 1, "chain": 0, "jit_en": 0, "jit_p": 1,
-                                  "gate_run": 1, "viol_policy": 0})
+                                  "gate_run": 1, "viol_policy": 0, "gate_dly": 0, "gate_inert": 0})
         _post(page, "/api/pins", {"pre1_n": 1, "clr1_n": 1, "pre2_n": 1, "clr2_n": 1, "d1": 0, "cp1": 0,
                                   "d2": 0, "cp2": 0, "setup_win": 0, "hold_win": 0})
         page.click("#btn-ff1")
@@ -152,4 +161,20 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
         page.click("#btn-cp-pulse"); page.wait_for_timeout(ms)
         page.click("#btn-ff2"); page.wait_for_timeout(ms)
         save(page, "07_19_ttl_7474.png", _v_chain, min_history=0, shot_id="07")
+    if want("08"):
+        base()
+        _post(page, "/api/ctrl", {"gate_dly": 4, "gate_inert": 1, "soft_reset": 1})
+        page.wait_for_timeout(ms)
+        page.select_option("#gate-dly", "4")
+        page.select_option("#stim-d", "1"); page.fill("#sw-from", "-16"); page.fill("#sw-to", "12")
+        page.select_option("#sweep-rep", "1")
+        page.click("#btn-sweep")
+        page.wait_for_function("() => (document.getElementById('stim-res').dataset.pattern || '').length === 29", timeout=60000)
+        _post(page, "/api/ctrl", {"jit_en": 1, "jit_p": 1})
+        page.wait_for_timeout(ms)
+        page.select_option("#meta-runs", "1000")
+        page.evaluate("() => { delete document.getElementById('meta-res').dataset.tau; }")
+        page.click("#btn-meta")
+        page.wait_for_function("() => document.getElementById('meta-res').dataset.tau !== undefined", timeout=180000)
+        save(page, "08_19_ttl_7474.png", _v_inert, min_history=0, shot_id="08")
     base()

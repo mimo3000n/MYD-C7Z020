@@ -10,6 +10,47 @@ from __future__ import annotations
 M64 = (1 << 64) - 1
 OSC_LIM = 256
 G_INIT = (0, 1, 1, 1, 0, 1)          # G1..G6 im Ruhezustand (CP=0, D=0, Q=0)
+M14 = 0x3FFF                          # Laufzeitkette je Gatter (ttl7474_nand.v, ab 0x1902)
+
+
+class Nand:
+    """Eine 7474-Haelfte (ttl7474_nand.v): Gatterwerte g, Transportkette dl, Traegheitszaehler cnt."""
+
+    def __init__(self):
+        self.g = list(G_INIT)
+        self.dl = [M14 if v else 0 for v in G_INIT]
+        self.cnt = [0] * 6
+        self.cfg_q = (0, 1)
+
+    def stable(self, nx, n, inert):
+        if tuple(self.g) != nx:
+            return 0
+        if inert or n == 1:
+            return 1
+        mask = (1 << (n - 1)) - 1
+        return int(all(((self.dl[k] ^ (M14 if self.g[k] else 0)) & mask) == 0 for k in range(6)))
+
+    def clock(self, nx, n, inert, gstep, hold):
+        if (inert, n) != self.cfg_q:
+            self.dl = [M14 if v else 0 for v in self.g]
+            self.cnt = [0] * 6
+        elif gstep:
+            g = list(self.g)
+            for k in range(6):
+                if (hold >> k) & 1:
+                    continue
+                if inert:
+                    if nx[k] == self.g[k]:
+                        self.cnt[k] = 0
+                    elif self.cnt[k] + 1 >= n:
+                        g[k], self.cnt[k] = nx[k], 0
+                    else:
+                        self.cnt[k] += 1
+                else:
+                    g[k] = nx[k] if n == 1 else (self.dl[k] >> (n - 2)) & 1
+                    self.dl[k] = ((self.dl[k] << 1) | nx[k]) & M14
+            self.g = g
+        self.cfg_q = (inert, n)
 
 
 def nand_next(g, d, cp, pre, clr):
@@ -82,7 +123,8 @@ class Ttl7474Sim:
         # Kern
         self.s1 = self.s2 = 0xCC
         self.rng = 0x9E3779B97F4A7C15
-        self.g = [list(G_INIT), list(G_INIT)]
+        self.dly = 0
+        self.nand = [Nand(), Nand()]
         self.beh = [Beh(), Beh()]
         self.step_cnt = self.sr_cnt = 0
         self.viol_tgl = self.mism_tgl = 0
@@ -91,6 +133,14 @@ class Ttl7474Sim:
         # Event-Log
         self.armed, self.prev_status, self.wr_pending = 0, 0, None
         self._log_reset()
+
+    @property
+    def g(self):
+        return [self.nand[0].g, self.nand[1].g]
+
+    def gn(self) -> int:
+        """Gatterlaufzeit in Schritten (CTRL[15:12], 0 = 1)."""
+        return self.dly or 1
 
     def _soft_reset_core(self):
         self.qs = [0, 1, 0, 1]                      # q1s q1ns q2s q2ns
@@ -142,8 +192,10 @@ class Ttl7474Sim:
         hold = hold if jit_en else 0
         n1 = nand_next(g1, d1, cp1, bit(2), int(clr1))
         n2 = nand_next(g2, d2g, cp2, bit(6), int(clr2))
-        st = (int(tuple(g1) == n1), int(tuple(g2) == n2))
-        osc = (int(self.unst[0] >= OSC_LIM), int(self.unst[1] >= OSC_LIM))
+        gn, inert = self.gn(), (ctrl >> 7) & 1
+        st = (self.nand[0].stable(n1, gn, inert), self.nand[1].stable(n2, gn, inert))
+        lim = OSC_LIM * gn
+        osc = (int(self.unst[0] >= lim), int(self.unst[1] >= lim))
         m1 = int((g1[4], g1[5]) != (q1b, q1nb)) if st[0] else self.m_s[0]
         m2 = int((g2[4], g2[5]) != (q2b, q2nb)) if st[1] else self.m_s[1]
         mism = int(gate_run and (m1 or m2))
@@ -187,10 +239,9 @@ class Ttl7474Sim:
             self.prev_status = c["status"]
             self.wr_pending = (self.event_seq << 16) | c["status"]
         # Gatter und Verhaltensmodell (nur rst_n)
-        if c["gstep"]:
-            for i in (0, 1):
-                hold = (c["hold"] >> (6 * i)) & 0x3F
-                self.g[i] = [self.g[i][k] if (hold >> k) & 1 else c["n"][i][k] for k in range(6)]
+        for i in (0, 1):
+            self.nand[i].clock(c["n"][i], self.gn(), (self.ctrl >> 7) & 1, c["gstep"],
+                               (c["hold"] >> (6 * i)) & 0x3F)
         self.beh[0].update()
         self.beh[1].update()
         mprev = self.mism_prev
@@ -201,7 +252,7 @@ class Ttl7474Sim:
             self._clock_core(c)
         # Block mit rst_n
         self.s1, self.s2 = self.pins, self.s1
-        self.sr_cnt = 8 if soft else max(self.sr_cnt - 1, 0)
+        self.sr_cnt = 8 * self.gn() if soft else max(self.sr_cnt - 1, 0)
         x1 = self.rng ^ ((self.rng << 13) & M64)
         x2 = x1 ^ (x1 >> 7)
         self.rng = x2 ^ ((x2 << 17) & M64)
@@ -259,11 +310,11 @@ class Ttl7474Sim:
                 a = abs(off)
                 self.st_dtgt, self.st_dv, self.st_clk, self.st_t = self.stim_d, 1 - self.stim_d, 0, 0
                 self.st_td, self.st_te = (0, a) if off < 0 else (a, 0)
-                self.st_end = a + 64
+                self.st_end = a + 48 + 16 * self.gn()
                 self.stim_busy, self.stim_done, self.stim_su, self.stim_ho = 1, 0, 0, 0
                 self.stim_settle, self.st_state = 0, 1
         elif self.st_state == 1:
-            if self.st_t == 31:
+            if self.st_t == 15 + 16 * self.gn():
                 self.st_t, self.st_state = 0, 2
             else:
                 self.st_t += 1
@@ -294,7 +345,7 @@ class Ttl7474Sim:
         val &= 0xFFFFFFFF
         a = off & 0x3C
         if a == 0x00:
-            self.ctrl = val & 0x7F
+            self.ctrl, self.dly = val & 0xFF, (val >> 12) & 0xF
             for b, k in ((8, "soft_reset"), (9, "clear_cnt"), (10, "step_clk"), (11, "gate_step")):
                 if (val >> b) & 1:
                     self.pulse[k] = 1
@@ -317,7 +368,7 @@ class Ttl7474Sim:
         c = self._comb()
         g1, g2 = self.g
         if a == 0x00:
-            return self.ctrl
+            return self.dly << 12 | self.ctrl
         if a == 0x04:
             return self.hold_win << 12 | self.setup_win << 8 | self.pins
         if a == 0x08:

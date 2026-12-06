@@ -2,6 +2,7 @@
 `include "version.vh"
 // axi_ttl_7474.v - AXI4-Lite-Slave (0x43C00000) fuer ttl_7474_core
 // 0x00 CTRL   R/W [1:0] policy [2] chain [3] jit_en [5:4] jit_p [6] gate_run
+//                 ab 0x1902: [7] gate_inert, [15:12] gate_dly (Gatterlaufzeit, 0 = 1)
 //             W1P [8] soft_reset [9] clear_cnt [10] step_clk [11] gate_step
 // 0x04 PINS   R/W [7:0] D1 CP1 PRE1_n CLR1_n D2 CP2 PRE2_n CLR2_n, [11:8] setup, [15:12] hold
 // 0x08 STATUS R   [15:0] Statuswort, [31:16] event_seq
@@ -44,7 +45,8 @@ module axi_ttl_7474 #(
     reg  [1:0]  axi_bresp, axi_rresp;
     reg  [C_S_AXI_DATA_WIDTH-1:0] axi_rdata;
 
-    reg  [6:0]  ctrl_r;              // [1:0] policy [2] chain [3] jit_en [5:4] jit_p [6] gate_run
+    reg  [7:0]  ctrl_r;              // [1:0] policy [2] chain [3] jit_en [5:4] jit_p [6] gate_run [7] gate_inert
+    reg  [3:0]  gate_dly_r;
     reg  [7:0]  pins_r;
     reg  [3:0]  setup_win_r, hold_win_r;
     reg  [7:0]  stim_offset_r;
@@ -105,7 +107,7 @@ module axi_ttl_7474 #(
     // Register und W1P-Impulse
     always @(posedge S_AXI_ACLK) begin
         if (!S_AXI_ARESETN) begin
-            ctrl_r <= 7'h40; pins_r <= 8'hCC; setup_win_r <= 4'd0; hold_win_r <= 4'd0;
+            ctrl_r <= 8'h40; gate_dly_r <= 4'd0; pins_r <= 8'hCC; setup_win_r <= 4'd0; hold_win_r <= 4'd0;
             stim_offset_r <= 8'd0; stim_d_r <= 1'b0; event_seq_r <= 16'd0;
             soft_reset_p <= 1'b0; clear_cnt_p <= 1'b0; step_clk_p <= 1'b0;
             gate_step_p <= 1'b0; stim_arm_p <= 1'b0; evt_pop_p <= 1'b0; evt_clr_log_p <= 1'b0;
@@ -116,8 +118,9 @@ module axi_ttl_7474 #(
             if (slv_reg_wren) begin
                 case (axi_awaddr[5:2])
                     4'h0: begin
-                        if (S_AXI_WSTRB[0]) ctrl_r <= S_AXI_WDATA[6:0];
+                        if (S_AXI_WSTRB[0]) ctrl_r <= S_AXI_WDATA[7:0];
                         if (S_AXI_WSTRB[1]) begin
+                            gate_dly_r   <= S_AXI_WDATA[15:12];
                             soft_reset_p <= S_AXI_WDATA[8];  clear_cnt_p <= S_AXI_WDATA[9];
                             step_clk_p   <= S_AXI_WDATA[10]; gate_step_p <= S_AXI_WDATA[11];
                         end
@@ -155,7 +158,7 @@ module axi_ttl_7474 #(
             if (slv_reg_rden) begin
                 axi_rvalid <= 1'b1; axi_rresp <= 2'b00;
                 case (axi_araddr[5:2])
-                    4'h0: axi_rdata <= {25'd0, ctrl_r};
+                    4'h0: axi_rdata <= {16'd0, gate_dly_r, 4'd0, ctrl_r};
                     4'h1: axi_rdata <= {16'd0, hold_win_r, setup_win_r, pins_r};
                     4'h2: axi_rdata <= {event_seq_r, status_word_w};
                     4'h3: axi_rdata <= {osc_flag_w, 3'd0, pins_eff_w, 6'd0, stable2_w, stable1_w,
@@ -183,6 +186,7 @@ module axi_ttl_7474 #(
         .clear_cnt(clear_cnt_p), .pins_in(pins_r), .chain(ctrl_r[2]),
         .viol_policy(ctrl_r[1:0]), .setup_win(setup_win_r), .hold_win(hold_win_r),
         .jit_en(ctrl_r[3]), .jit_p(ctrl_r[5:4]), .gate_run(ctrl_r[6]),
+        .gate_dly(gate_dly_r), .gate_inert(ctrl_r[7]),
         .gate_step(gate_step_p), .step_clk(step_clk_p), .stim_arm(stim_arm_p),
         .stim_offset(stim_offset_r), .stim_d(stim_d_r),
         .g1(g1_w), .g2(g2_w), .stable1(stable1_w), .stable2(stable2_w), .pins_eff(pins_eff_w),

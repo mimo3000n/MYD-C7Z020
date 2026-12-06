@@ -25,7 +25,7 @@ Zwei unabhängige D-Flipflops in einem 14-poligen Gehäuse, Pin 7 = GND, Pin 14 
 
 Bei CP = 0 sind G2 = G3 = 1, der Ausgangs-Latch hält, und G4/G1 folgen D (G4 = /D, G1 = D). Steigt CP, fällt genau einer von G2 oder G3 auf 0 und setzt den Ausgangs-Latch. Danach sperrt das gefallene Gatter seinen Nachbarn: D kann sich bei CP = 1 beliebig ändern, Q bleibt.
 
-Jedes Gatter ist im FPGA ein Register, das in jedem Takt den NAND seiner Eingänge aus dem vorigen Takt übernimmt. Ein Gatterschritt dauert also 10 ns (`rtl/ttl7474_nand.v`).
+Jedes Gatter ist im FPGA ein Register, das in jedem Takt den NAND seiner Eingänge aus dem vorigen Takt übernimmt. Ein Gatterschritt dauert also 10 ns (`rtl/ttl7474_nand.v`). Standard ist eine Laufzeit von einem Schritt; ab HW `0x1902` lässt sie sich verlängern (Abschnitt „Gatterlaufzeit“).
 
 ## Funktionstabelle (Datenblatt)
 
@@ -71,6 +71,42 @@ Mit `jit_en` setzt jedes Gatter in jedem Schritt mit Wahrscheinlichkeit p einen 
 - **τ hat ein Minimum:** Mehr Rauschen bricht die Symmetrie schneller (τ sinkt), mehr Aussetzer verlangsamen aber jedes Gatter (τ steigt wieder). Bei p = 1/2 schaltet ein Gatter im Mittel nur jeden zweiten Schritt.
 - **P(Q = 1) ist nicht 0,5:** Die 6-NAND-Struktur ist nicht symmetrisch. Je schwächer das Rauschen, desto stärker entscheidet die Struktur.
 
+## Gatterlaufzeit: Transport oder Trägheit
+
+Ab HW `0x1902` gilt für alle zwölf Gatter eine gemeinsame Laufzeit von n Schritten (CTRL `[15:12]`, 1 … 15; 0 wirkt wie 1). CTRL `[7]` wählt, wie ein Gatter diese Laufzeit umsetzt:
+
+- **Transport:** Der Ausgang ist der NAND-Wert von vor n Schritten (14-Bit-Schieberegister je Gatter). Jeder Puls kommt durch, auch einer von einem Schritt.
+- **Trägheit (inertial):** Ein Gatter übernimmt einen neuen Wert erst, wenn er n Schritte ohne Unterbrechung anlag (Zähler je Gatter). Kürzere Pulse verschluckt es. Echte CMOS-Gatter verhalten sich näherungsweise so, weil eine Lastkapazität erst umgeladen werden muss.
+
+Bei n = 1 sind beide Modelle gleich und entsprechen genau `0x1901`. Mit n wachsen Vorlauf (16 + 16n) und Nachlauf (48 + 16n) des Stimulus, die Schwing-Grenze (256n Schritte) und die Dauer von `soft_reset` (8n Takte).
+
+**Rennfenster bei n = 4** (Sweep D → 1, Offset −16 … +12, Simulation, Mock und Board gleich):
+
+| Modell | Muster | Offsets, die schwingen |
+| :--- | :--- | :---: |
+| Transport | `N×13 X×7 A×9` | −3 … +3 |
+| Trägheit | `N×16 X A×12` | nur 0 |
+
+Mit Transport laufen bei Offsets nahe der Flanke Teilpulse durch die Latches und lösen ein Rennen aus. Mit Trägheit werden sie verschluckt, das kritische Fenster bleibt ein einziger Schritt breit wie bei n = 1. Dasselbe zeigt ein CP-Puls von 2 Schritten bei n = 4: Mit Transport erfasst er den Ausgangs-Latch, und der schwingt ohne Rauschen endlos; mit Trägheit passiert nichts. Werden PRE_n und CLR_n gleichzeitig losgelassen, schwingen beide Modelle, denn hier gibt es keinen kurzen Puls zum Herausfiltern, sondern einen symmetrischen Konflikt.
+
+**Metastabilität und Laufzeit** (Board, Jitter p = 1/4, je 1000 Rennen über `/api/meta`):
+
+| n | Modell | τ (Schritte) | τ (Laufzeiten) | P(Q = 1) | ungelöst |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| 1 | beide | 2,21 | 2,21 | 0,679 | 0 |
+| 2 | Transport | 7,10 | 3,55 | 0,878 | 0 |
+| 4 | Transport | 19,67 | 4,92 | 0,982 | 12 |
+| 8 | Transport | 52,83 | 6,60 | 0,990 | 98 |
+| 2 | Trägheit | 2,70 | 1,35 | 0,625 | 0 |
+| 4 | Trägheit | 3,76 | 0,94 | 0,557 | 0 |
+| 8 | Trägheit | 5,60 | 0,70 | 0,497 | 0 |
+
+- **Die zwei Modelle laufen auseinander:** Mit Transport wächst τ etwa wie 2,4 · n^1,5 Schritte, auch in Laufzeiten gerechnet wird das Auflösen langsamer. Mit Trägheit wächst τ nur etwa wie 1,9 · √n Schritte und fällt in Laufzeiten unter 1. Beide Gesetze sind aus vier Punkten angepasst, nicht hergeleitet.
+- **Deutung:** Mit Transport kann die Rückkopplungsschleife ein Muster aus mehreren kurzen Pulsen tragen, die einzeln absterben müssen. Mit Trägheit überlebt in der Schleife nur, was mindestens n Schritte lang ist; ein Rennen entscheidet sich meist innerhalb einer Laufzeit.
+- **P(Q = 1):** Mit Transport bestimmt die unsymmetrische 6-NAND-Struktur das Ergebnis fast vollständig (0,99 bei n = 8). Mit Trägheit nähert sich P(Q = 1) dem Wert 0,5, das Rauschen entscheidet.
+- **MTBF:** Der Nachlauf wächst linear mit n, τ mit Transport aber mit n^1,5. Deshalb bleiben bei n = 8 98 von 1000 Rennen ungelöst. Für Synchronisierer gilt dasselbe: Langsamere Gatter verlangen eine überproportional längere Auflösezeit.
+- **Histogramm:** Bei n = 4 mit Trägheit ist die Verteilung zweigipflig. Ein Teil der Rennen löst sich nach wenigen Schritten, der Rest erst ab etwa 5n; gefittet wird ab k = 5n (Screenshot 08 in [03](03_web_dashboard.md)).
+
 ## Verhaltensmodell
 
 `rtl/ttl7474_beh.v` übernimmt das Modell aus dem alten Kern von Projekt 19: Q lädt D an der Flanke, PRE_n/CLR_n wirken kombinatorisch. Setup- und Hold-Fenster sind in Takten einstellbar (`setup_win`, `hold_win`); bei einer Verletzung bestimmt die Policy das Ergebnis (halten, 0, 1, Zufall). Werden PRE_n und CLR_n gleichzeitig losgelassen, gewinnt deterministisch CLR.
@@ -85,5 +121,5 @@ Mit Fenster 0/0 übernimmt das Verhaltensmodell einen D-Wechsel im Flankentakt s
 
 - **Rennen über AXI:** Werden D1 und CP1 in **einem** Schreibzugriff gesetzt, erreichen sie das Gatter im selben Takt, und das Gatter schwingt. Das Backend schreibt deshalb mehrere Pins einzeln (PRE/CLR, dann D, zuletzt CP); der Knopf „Rennen“ macht es absichtlich in einem Zugriff.
 - **`struct.pack_into` schreibt erst Nullen:** CPython füllt beim Packen den Zielbereich zuerst mit 0 und schreibt dann byteweise. Über `/dev/mem` stand PINS dadurch ~2 µs auf 0, also PRE_n = CLR_n = 0 an beiden FFs. Das Event-Log zeigte es mit Zeitstempel (207 Takte). Seitdem greift `common/py/fpga_common.DevMemRegFile` über eine 32-Bit-`memoryview` zu.
-- **soft_reset als CLR:** Ein harter Reset der Gatterregister bei anliegendem CP = 1 wäre selbst ein Rennen. `soft_reset` zieht deshalb 8 Takte lang CLR_n auf beiden FFs; die Gatter schwingen sauber auf Q = 0 ein.
+- **soft_reset als CLR:** Ein harter Reset der Gatterregister bei anliegendem CP = 1 wäre selbst ein Rennen. `soft_reset` zieht deshalb 8 · n Takte lang CLR_n auf beiden FFs (n = Gatterlaufzeit); die Gatter schwingen sauber auf Q = 0 ein.
 - **Keine asynchronen Flipflops:** PRE_n und CLR_n wirken asynchron zum *modellierten* Takt CP, sind im FPGA aber gewöhnliche synchrone Logik. Das Design hat 0 FDCE/FDPE und 0 Latches; `build.tcl` bricht sonst ab.

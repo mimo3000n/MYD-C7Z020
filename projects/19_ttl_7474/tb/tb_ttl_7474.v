@@ -5,7 +5,8 @@ module tb_ttl_7474;
     reg [7:0] pins = 8'hCC;              // [0]D1 [1]CP1 [2]PRE1 [3]CLR1, [7:4] FF2
     reg chain = 0, jit_en = 0, gate_run = 1, gate_step = 0, step_clk = 0;
     reg [1:0] policy = 0, jit_p = 1;
-    reg [3:0] su_win = 0, ho_win = 0;
+    reg [3:0] su_win = 0, ho_win = 0, gate_dly = 0;
+    reg gate_inert = 0;
     reg stim_arm = 0, stim_d = 0;
     reg [7:0] stim_off = 0;
     wire [5:0] g1, g2;
@@ -19,6 +20,7 @@ module tb_ttl_7474;
     ttl_7474_core dut (.clk(clk), .rst_n(rst_n), .soft_reset(soft_reset), .clear_cnt(clear_cnt),
         .pins_in(pins), .chain(chain), .viol_policy(policy), .setup_win(su_win), .hold_win(ho_win),
         .jit_en(jit_en), .jit_p(jit_p), .gate_run(gate_run), .gate_step(gate_step),
+        .gate_dly(gate_dly), .gate_inert(gate_inert),
         .step_clk(step_clk), .stim_arm(stim_arm), .stim_offset(stim_off), .stim_d(stim_d),
         .g1(g1), .g2(g2), .stable1(st1), .stable2(st2), .pins_eff(peff), .q1b(q1b), .q2b(q2b),
         .viol_flag(viol_flag), .mism_flag(mism_flag), .osc_flag(osc_flag),
@@ -129,6 +131,25 @@ module tb_ttl_7474;
         chk(!sw[0] && !q1b && peff[1:0] == 2'b11, "F2: soft_reset: Q1=0, D1=CP1=1 liegen weiter an");
         t(20);
         chk(!q1g && !q1b && st1 && !mism_flag, "F3: soft_reset wirkt als CLR, keine Phantomflanke");
+
+        // G: Gatterlaufzeit 4 Schritte (ab 0x1902): Zeiten, Stimulus-Fenster, Schwing-Grenze
+        gate_dly = 4; gate_inert = 0; idle; t(100);
+        chk(st1 && !q1g && q1n, "G1: Laufzeit 4: soft_reset bringt Q1=0 in Ruhe");
+        pins[0] = 1; t(10); pins[1] = 1; t(40);
+        chk(q1g && !q1n && settle_last == 16'd12, "G1: CP1 mit D1=1: Einschwingen 3 x 4 = 12 Schritte");
+        idle; stim(8'hFC, 1); chk(s_qg && !s_osc, "G2: Transport, D 4 Takte vor Flanke: neu");
+        idle; stim(8'hFD, 1); chk(s_osc, "G2: Transport, D 3 Takte vor Flanke: schwingt");
+        idle; stim(8'h03, 1); chk(s_osc, "G2: Transport, D 3 Takte nach Flanke: schwingt");
+        idle; stim(8'h04, 1); chk(!s_qg && !s_osc, "G2: Transport, D 4 Takte nach Flanke: alt");
+        gate_inert = 1;
+        idle; stim(8'h00, 1); chk(s_osc, "G3: Traegheit, D mit der Flanke: schwingt");
+        idle; stim(8'hFF, 1); chk(s_qg && !s_osc, "G3: Traegheit, D 1 Takt vor Flanke: neu");
+        idle; stim(8'h01, 1); chk(!s_qg && !s_osc, "G3: Traegheit, D 1 Takt nach Flanke: alt");
+        gate_inert = 0; idle; w1p_clear;
+        pins[3:2] = 2'b00; t(40); pins[3:2] = 2'b11; t(600);
+        chk(!st1 && !sw[8] && !osc_flag, "G4: Laufzeit 4: nach 600 Schritten noch kein osc (Grenze 1024)");
+        t(500); chk(sw[8] && osc_flag, "G4: nach 1100 Schritten osc");
+        gate_dly = 0; idle;
 
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) $fatal(1, "Simulation failed");

@@ -3,8 +3,10 @@
 // Verhaltensmodell. Alles synchron zu clk (100 MHz), 1 Gatterschritt = 1 Takt.
 // pins: [0] D1 [1] CP1 [2] PRE1_n [3] CLR1_n [4] D2 [5] CP2 [6] PRE2_n [7] CLR2_n
 // chain=1: FF2.D = Q1, FF2.CP = CP1 (2-FF-Kette, Q2 folgt Q1 eine Flanke spaeter)
-// soft_reset loescht Zaehler/Stimulus und wirkt 8 Takte als CLR auf beide FFs
+// soft_reset loescht Zaehler/Stimulus und wirkt 8 Takte (x Gatterlaufzeit) als CLR auf beide FFs
 // (Gatter werden nicht hart gesetzt: das waere bei CP=1 ein Rennen).
+// Ab 0x1902: gate_dly = Laufzeit je Gatter in Schritten (0 = 1), gate_inert = Traegheit.
+// Stimulus-Vorlauf, -Nachlauf und die Schwing-Grenze wachsen mit der Laufzeit mit.
 module ttl_7474_core #(
     parameter integer SIM_MODE = 0,
     parameter integer OSC_LIM  = 256   // Schritte ohne Ruhe -> "schwingt"
@@ -22,6 +24,8 @@ module ttl_7474_core #(
     input  wire [1:0]  jit_p,        // Aussetzer je Gatter: p = 2^-(jit_p+1)
     input  wire        gate_run,     // 1 = Gatter laufen jeden Takt
     input  wire        gate_step,    // W1P: ein Gatterschritt bei gate_run=0
+    input  wire [3:0]  gate_dly,     // Gatterlaufzeit in Schritten (0 = 1)
+    input  wire        gate_inert,   // 1 = Traegheits-, 0 = Transportverzoegerung
     input  wire        step_clk,     // W1P: CP1-Puls (8 Takte high)
     input  wire        stim_arm,     // W1P: Stimulus an FF1
     input  wire [7:0]  stim_offset,  // t_D - t_Flanke in Takten (signed)
@@ -58,15 +62,19 @@ module ttl_7474_core #(
     wire [63:0] rng_x2 = rng_x1 ^ (rng_x1 >> 7);
     wire [63:0] rng_x3 = rng_x2 ^ (rng_x2 << 17);
     reg [3:0]  step_cnt;
-    reg [3:0]  sr_cnt;               // soft_reset wirkt 8 Takte als CLR auf beide FFs
-    wire       clr_force = soft_reset || (sr_cnt != 4'd0);
+    reg [6:0]  sr_cnt;               // soft_reset wirkt 8 x Laufzeit Takte als CLR auf beide FFs
+    wire       clr_force = soft_reset || (sr_cnt != 7'd0);
     wire       clr1_n = pin_s2[3] && !clr_force;
     wire       clr2_n = pin_s2[7] && !clr_force;
     reg        viol_tgl, mism_tgl, mism_prev, osc_prev;
     reg [15:0] unst1, unst2;
 
-    // Stimulus (wie 18): PRE 32 Takte, D-Wechsel und Flanke im Abstand offset
-    localparam [8:0] ST_SETTLE = 9'd32, ST_POST = 9'd64;
+    // Stimulus (wie 18): Vorlauf, D-Wechsel und Flanke im Abstand offset, Nachlauf.
+    // Bei Laufzeit 1: Vorlauf 32, Nachlauf 64 Takte (wie bis 0x1901); je Schritt Laufzeit +16.
+    wire [3:0] gn = (gate_dly == 4'd0) ? 4'd1 : gate_dly;
+    wire [8:0] st_settle = 9'd16 + {1'b0, gn, 4'd0};
+    wire [8:0] st_post   = 9'd48 + {1'b0, gn, 4'd0};
+    wire [15:0] osc_lim  = OSC_LIM * gn;
     reg [1:0] st_state;
     reg [8:0] st_t, st_td, st_te, st_end;
     reg       st_dv, st_clk, st_dtgt;
@@ -89,9 +97,11 @@ module ttl_7474_core #(
 
     wire q1n_g, q2g, q2n_g, q1n_b, q2n_b, su1, ho1, su2, ho2;
     ttl7474_nand u_g1 (.clk(clk), .rst_n(rst_n), .step(gstep), .hold(hold_all[5:0]),
+        .dly(gate_dly), .inert(gate_inert),
         .d(d1), .cp(cp1), .pre_n(pin_s2[2]), .clr_n(clr1_n),
         .g(g1), .q(q1g), .q_n(q1n_g), .stable(stable1));
     ttl7474_nand u_g2 (.clk(clk), .rst_n(rst_n), .step(gstep), .hold(hold_all[11:6]),
+        .dly(gate_dly), .inert(gate_inert),
         .d(d2g), .cp(cp2), .pre_n(pin_s2[6]), .clr_n(clr2_n),
         .g(g2), .q(q2g), .q_n(q2n_g), .stable(stable2));
     ttl7474_beh u_b1 (.clk(clk), .rst(!rst_n), .d(d1), .cp(cp1), .pre_n(pin_s2[2]),
@@ -102,7 +112,7 @@ module ttl_7474_core #(
         .rnd(rng[62]), .q(q2b), .q_n(q2n_b), .viol_su(su2), .viol_ho(ho2));
 
     wire viol_now = su1 || ho1 || su2 || ho2;
-    wire osc1 = (unst1 >= OSC_LIM), osc2 = (unst2 >= OSC_LIM);
+    wire osc1 = (unst1 >= osc_lim), osc2 = (unst2 >= osc_lim);
     // Abweichung: Gatter in Ruhe, aber anderes Ergebnis als das Verhaltensmodell.
     // Waehrend Unruhe gilt der letzte Vergleich weiter (eine Abweichung = ein Ereignis).
     reg  m1_s, m2_s;
@@ -157,11 +167,11 @@ module ttl_7474_core #(
                     st_dtgt <= stim_d; st_dv <= ~stim_d; st_clk <= 1'b0; st_t <= 9'd0;
                     st_td  <= stim_offset[7] ? 9'd0 : off_abs;
                     st_te  <= stim_offset[7] ? off_abs : 9'd0;
-                    st_end <= off_abs + ST_POST;
+                    st_end <= off_abs + st_post;
                     stim_busy <= 1'b1; stim_done <= 1'b0; stim_su <= 1'b0; stim_ho <= 1'b0;
                     stim_settle <= 16'd0; st_state <= 2'd1;
                 end
-                2'd1: if (st_t == ST_SETTLE - 9'd1) begin st_t <= 9'd0; st_state <= 2'd2; end
+                2'd1: if (st_t == st_settle - 9'd1) begin st_t <= 9'd0; st_state <= 2'd2; end
                       else st_t <= st_t + 9'd1;
                 default: begin
                     st_t <= st_t + 9'd1;
@@ -183,13 +193,13 @@ module ttl_7474_core #(
     always @(posedge clk) begin
         if (!rst_n) begin
             pin_s1 <= 8'hCC; pin_s2 <= 8'hCC;      // PRE_n = CLR_n = 1
-            sr_cnt <= 4'd0;
+            sr_cnt <= 7'd0;
             rng <= 64'h9E37_79B9_7F4A_7C15;
             viol_tgl <= 1'b0; mism_tgl <= 1'b0; viol_cnt <= 32'd0; mism_cnt <= 32'd0;
         end else begin
             pin_s1 <= pins_in; pin_s2 <= pin_s1;
-            if (soft_reset) sr_cnt <= 4'd8;
-            else if (sr_cnt != 4'd0) sr_cnt <= sr_cnt - 4'd1;
+            if (soft_reset) sr_cnt <= {gn, 3'd0};
+            else if (sr_cnt != 7'd0) sr_cnt <= sr_cnt - 7'd1;
             rng <= rng_x3;
             if (viol_now && !soft_reset) viol_tgl <= ~viol_tgl;
             if (mism && !mism_prev && !soft_reset) mism_tgl <= ~mism_tgl;

@@ -116,6 +116,18 @@ def main():
     print(f"   ungeloest erwartet: {exp_osc:.2f} (n * exp(-64/tau)), gemessen: {osc}")
     chk(osc <= 3 + 3 * exp_osc, "5 ungeloeste Faelle im Rahmen der Statistik")
 
+    # 6 Gatterlaufzeit 4 Schritte (ab 0x1902): Rennfenster bei D->1
+    #   Transport: 2*4-1 = 7 Offsets schwingen, Traegheit: nur der Offset 0
+    if ver >= 0x19020000:
+        for inert, want in ((0, "N" * 13 + "X" * 7 + "A" * 9), (1, "N" * 16 + "X" + "A" * 12)):
+            reset(r, RUN | (inert << 7) | (4 << 12))
+            pat = ""
+            for off in range(-16, 13):
+                stim(r, -16, 0)
+                s = stim(r, off, 1)
+                pat += "X" if s["osc"] else ("N" if s["qg"] else "A")
+            chk(pat == want, f"6 Laufzeit 4, {'Traegheit' if inert else 'Transport'}: {pat}")
+
     reset(r)
     print("\nALL_OK" if ok_all else "\nFEHLER")
     r.close()

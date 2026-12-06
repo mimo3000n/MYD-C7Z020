@@ -38,7 +38,8 @@ REG_VIOL_CNT, REG_MISM_CNT, REG_VERSION, REG_BUILD_TS = 0x10, 0x14, 0x18, 0x1C
 EVT_STATUS, EVT_TS, EVT_DATA, EVT_CTRL, TIME_NOW = 0x20, 0x24, 0x28, 0x2C, 0x30
 REG_STIM, REG_STIM_RES, REG_SETTLE = 0x34, 0x38, 0x3C
 
-CTRL_FIELDS = (("viol_policy", 0, 3), ("chain", 2, 1), ("jit_en", 3, 1), ("jit_p", 4, 3), ("gate_run", 6, 1))
+CTRL_FIELDS = (("viol_policy", 0, 3), ("chain", 2, 1), ("jit_en", 3, 1), ("jit_p", 4, 3), ("gate_run", 6, 1),
+               ("gate_inert", 7, 1), ("gate_dly", 12, 15))   # gate_inert/gate_dly ab HW 0x1902
 W1P_BITS = (("soft_reset", 8), ("clear_cnt", 9), ("step_clk", 10), ("gate_step", 11))
 PIN_NAMES = ("d1", "cp1", "pre1_n", "clr1_n", "d2", "cp2", "pre2_n", "clr2_n")
 # Reihenfolge beim Schreiben mehrerer Pins: erst PRE/CLR, dann D, zuletzt CP,
@@ -178,6 +179,7 @@ class Ttl7474Backend:
         self._poller.note_now(now)
         extra: dict[str, Any] = {"mock": self.mock, "hw_ok": hw_ver >= MIN_HW_VERSION}
         extra.update({k: (ctrl >> sh) & m for k, sh, m in CTRL_FIELDS})
+        extra["gate_n"] = extra["gate_dly"] or 1
         extra["pins"] = {n: (pins >> i) & 1 for i, n in enumerate(PIN_NAMES)}
         extra["setup_win"], extra["hold_win"] = (pins >> 8) & 0xF, (pins >> 12) & 0xF
         extra["status"] = decode_status(status & 0xFFFF)
@@ -195,6 +197,8 @@ class Ttl7474Backend:
         with self._io_lock:
             cur = self._rd(REG_CTRL)
             word = 0
+            if "gate_dly" in data and not 0 <= int(data["gate_dly"]) <= 15:
+                raise ValueError("gate_dly ausserhalb 0..15")
             for k, sh, m in CTRL_FIELDS:
                 word |= (int(data.get(k, (cur >> sh) & m)) & m) << sh
             pulses = sum(1 << b for k, b in W1P_BITS if k != "gate_step" and data.get(k))
@@ -249,6 +253,11 @@ class Ttl7474Backend:
                     return decode_stim_res(r)
         raise RuntimeError("Stimulus: Timeout")
 
+    def _gate_n(self) -> int:
+        """Gatterlaufzeit in Schritten (CTRL[15:12], 0 = 1)."""
+        with self._io_lock:
+            return ((self._rd(REG_CTRL) >> 12) & 0xF) or 1
+
     def stim(self, data: dict[str, Any]) -> dict[str, Any]:
         """Ein Stimulus an FF1: D wechselt offset Takte gegen die Flanke (negativ = vorher).
         prep=1 (Standard): vorher Q1 = 1-d herstellen, damit 'neu' und 'alt' unterscheidbar sind."""
@@ -256,7 +265,7 @@ class Ttl7474Backend:
         d = 1 if int(data.get("d", 1)) else 0
         with self._io_lock:
             if int(data.get("prep", 1)):
-                self._stim_raw(-4, 1 - d)
+                self._stim_raw(-4 * self._gate_n(), 1 - d)
             r = self._stim_raw(off, d)
         r["d"] = d
         r["gate"] = "osc" if r["osc"] else ("new" if r["qg"] == d else "old")
@@ -292,7 +301,8 @@ class Ttl7474Backend:
         """Metastabilitaets-Statistik: runs x Stimulus bei offset (Standard: Rennen), Histogramm + tau."""
         n = max(10, min(5000, int(data.get("runs", 500))))
         d = 1 if int(data.get("d", 1)) else 0
-        off = max(-8, min(8, int(data.get("offset", 0 if d else -1))))
+        gn = self._gate_n()
+        off = max(-64, min(64, int(data.get("offset", 0 if d else -gn))))
         hist: dict[int, int] = {}
         q1 = osc = 0
         for _ in range(n):
@@ -301,9 +311,13 @@ class Ttl7474Backend:
             q1 += r["qg"]
             osc += r["osc"]
         st = self.get_status()
+        fit = fit_tau(hist, n, k_min=5 * gn)
+        if fit:
+            fit["tau_gates"] = fit["tau_steps"] / gn
         return {"runs": n, "d": d, "offset": off, "jit_en": st["jit_en"], "jit_p": st["jit_p"],
+                "gate_n": gn, "gate_inert": st["gate_inert"], "window_steps": 48 + 16 * gn,
                 "p_q1": q1 / n, "unresolved": osc,
-                "hist": [{"k": k, "n": hist[k]} for k in sorted(hist)], "fit": fit_tau(hist, n)}
+                "hist": [{"k": k, "n": hist[k]} for k in sorted(hist)], "fit": fit}
 
     def close(self) -> None:
         self._closed = True

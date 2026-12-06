@@ -2,13 +2,14 @@
 // tb_ttl7474_nand.v - 6-NAND-Modell: Laufzeiten, PRE/CLR, Setup/Hold, Jitter
 module tb_ttl7474_nand;
     reg clk = 0, rst_n = 0, step = 1, d = 0, cp = 0, pre_n = 1, clr_n = 1;
-    reg jit_en = 0;
+    reg jit_en = 0, inert = 0;
+    reg [3:0] dly = 0;
     reg [5:0] hold = 0;
     wire [5:0] g;
     wire q, q_n, stable;
     integer pass_cnt = 0, fail_cnt = 0, i, k, n, res_max, res_sum, ok;
 
-    ttl7474_nand dut (.clk(clk), .rst_n(rst_n), .step(step), .hold(hold),
+    ttl7474_nand dut (.clk(clk), .rst_n(rst_n), .step(step), .hold(hold), .dly(dly), .inert(inert),
         .d(d), .cp(cp), .pre_n(pre_n), .clr_n(clr_n),
         .g(g), .q(q), .q_n(q_n), .stable(stable));
 
@@ -40,6 +41,22 @@ module tb_ttl7474_nand;
             else if (kk == 0) begin d = dv; cp = 1; end
             else begin cp = 1; t(-kk); d = dv; end
             t(20);
+        end
+    endtask
+
+    // wie start/race, aber mit Wartezeiten fuer lange Gatterlaufzeiten
+    task start_n(input qv, input dv);
+        begin
+            rst_n = 0; d = qv; cp = 0; pre_n = 1; clr_n = 1; t(1); rst_n = 1; t(4);
+            cp = 1; t(80); cp = 0; d = dv; t(80);
+        end
+    endtask
+    task race_n(input dv, input integer kk);
+        begin
+            if (kk > 0) begin d = dv; t(kk); cp = 1; end
+            else if (kk == 0) begin d = dv; cp = 1; end
+            else begin cp = 1; t(-kk); d = dv; end
+            t(300);
         end
     endtask
 
@@ -107,6 +124,41 @@ module tb_ttl7474_nand;
         start(0, 1); step = 0; cp = 1; t(10);
         chk(!q && !stable, "E1: step=0 friert die Gatter ein");
         step = 1; t(5); chk(q && stable, "E1: step=1 laeuft weiter");
+
+        // F: Gatterlaufzeit 4 Schritte, Transport (inert=0) und Traegheit (inert=1), ab 0x1902
+        dly = 4;
+        for (k = 0; k < 2; k = k + 1) begin
+            inert = k;
+            start_n(0, 1); cp = 1;
+            t(7); chk(!q, "F1: t_PLH: Q nach 7 Schritten noch 0");
+            t(1); chk(q,  "F1: t_PLH = 2 x 4 Schritte");
+            t(3); chk(q_n, "F1: /Q nach 11 Schritten noch 1");
+            t(1); chk(!q_n && stable, "F1: /Q nach 12 Schritten 0, stabil");
+            start_n(1, 0); cp = 1;
+            t(11); chk(q, "F2: t_PHL: Q nach 11 Schritten noch 1");
+            t(1); chk(!q && stable, "F2: t_PHL = 3 x 4 Schritte");
+        end
+        inert = 0; start_n(0, 1); cp = 1; t(2); cp = 0; t(300);
+        chk(!stable, "F3: Transport: 2-Schritt-Puls auf CP faengt den Latch (schwingt)");
+        inert = 1; start_n(0, 1); cp = 1; t(2); cp = 0; t(300);
+        chk(!q && stable, "F4: Traegheit: 2-Schritt-Puls auf CP wird verschluckt");
+        inert = 1; pre_n = 0; clr_n = 0; t(40); pre_n = 1; clr_n = 1; t(300);
+        chk(!stable, "F5: Traegheit: PRE+CLR gleichzeitig los schwingt weiter (symmetrisch)");
+        // Rennfenster D->1: Transport 2n-1 Schritte breit, Traegheit nur ein Schritt
+        ok = 1;
+        for (i = -3; i <= 3; i = i + 1) begin
+            inert = 0; start_n(0, 0); race_n(1, i); if (stable) ok = 0;
+        end
+        chk(ok, "F6: Transport: D->1 von -3 bis +3 Schritte schwingt");
+        ok = 1;
+        for (i = -3; i <= 3; i = i + 1) begin
+            inert = 1; start_n(0, 0); race_n(1, i);
+            if ((i == 0) == stable) ok = 0;
+        end
+        chk(ok, "F7: Traegheit: nur D->1 genau mit der Flanke schwingt");
+        inert = 0; start_n(0, 1); cp = 1; t(80);
+        dly = 1; t(3); chk(q && stable, "F8: Wechsel der Laufzeit in Ruhe aendert nichts");
+        dly = 0; inert = 0;
 
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) $fatal(1, "Simulation failed");
