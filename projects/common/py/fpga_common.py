@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import mmap
 import os
-import struct
 import sys
 import threading
 import time
@@ -38,7 +37,13 @@ def decode_evt_status(raw: int, overflow_bit: int = EVT_STATUS_OVF_BIT) -> tuple
 
 
 class DevMemRegFile:
-    """Direkter 32-Bit-Registerzugriff über /dev/mem."""
+    """Direkter 32-Bit-Registerzugriff über /dev/mem.
+
+    Zugriff über eine 32-Bit-memoryview: genau ein Lese-/Schreibzugriff pro Register.
+    Nicht struct.pack_into verwenden: CPython füllt den Zielbereich zuerst mit Nullen
+    und schreibt dann byteweise - am AXI-Slave steht das Register ~2 us lang auf 0
+    (Projekt 19: PRE_n = CLR_n = 0 an beiden 7474-FFs). unpack_from liest byteweise.
+    """
 
     def __init__(self, base_addr: int, span: int = 0x10000) -> None:
         self.base_addr = base_addr
@@ -55,17 +60,19 @@ class DevMemRegFile:
             mmap.PROT_READ | mmap.PROT_WRITE,
             offset=self._page_base,
         )
+        if self._offset % 4:
+            raise ValueError(f"Basisadresse nicht 32-Bit-ausgerichtet: 0x{base_addr:X}")
+        self._u32 = memoryview(self._mem).cast("I")
 
     def rd32(self, reg_offset: int) -> int:
-        pos = self._offset + reg_offset
-        return struct.unpack_from("<I", self._mem, pos)[0]
+        return self._u32[(self._offset + reg_offset) >> 2]
 
     def wr32(self, reg_offset: int, value: int) -> None:
-        pos = self._offset + reg_offset
-        struct.pack_into("<I", self._mem, pos, int(value) & 0xFFFFFFFF)
+        self._u32[(self._offset + reg_offset) >> 2] = int(value) & 0xFFFFFFFF
 
     def close(self) -> None:
         try:
+            self._u32.release()
             self._mem.close()
         finally:
             os.close(self._fd)
@@ -73,6 +80,18 @@ class DevMemRegFile:
 
 class EventPoller:
     """Pollt ein Hardware-Ereignis-Log, entpackt 32-Bit-Zeitstempel und drosselt Fehler-Logs."""
+
+    def reset_time(self) -> None:
+        """Neue Zeitbasis, wenn der HW-Zeitzaehler neu startet (evt_log haengt an soft_reset).
+
+        Ohne diesen Aufruf haelt note_now() den Neustart fuer einen 32-Bit-Ueberlauf
+        und alle folgenden t_us liegen ~42,9 s zu hoch.
+        """
+        with self._lock:
+            self._ts_high = 0
+            self._now_ext = None
+            self._last_raw_ts = None
+            self._last_t_us = None
 
     def reset_delta(self) -> None:
         """Setzt die Delta-Zeitbasis für nachfolgende Ereignisse zurück."""
