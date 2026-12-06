@@ -1,5 +1,7 @@
 # 19_ttl_7474 — Build-, Deploy- & Test-Workflow
 
+*English version: [en/04_workflow.md](en/04_workflow.md)*
+
 Bearbeitet wird nur in der WSL-Arbeitskopie `~/FPGA/myd_c7z020_v2/19_ttl_7474`. Das Repo unter `~/git/MYD-C7Z020` ist reine Durchgangsstation. Das Projekt wurde mit `common/scripts/new_project.sh 19 ttl_7474` aus 18 erzeugt.
 
 ## 1. Tests

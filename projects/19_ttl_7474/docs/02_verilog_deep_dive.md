@@ -1,5 +1,7 @@
 # 19_ttl_7474 — Verilog Deep Dive & AXI4-Lite Register-Map
 
+*English version: [en/02_verilog_deep_dive.md](en/02_verilog_deep_dive.md)*
+
 ## Modul-Hierarchie
 
 ~~~

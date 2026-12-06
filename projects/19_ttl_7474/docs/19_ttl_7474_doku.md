@@ -1,5 +1,7 @@
 # Projekt 19_ttl_7474 – Bildtafeln (MYD-C7Z020-V2 / Zynq-7020)
 
+*English version: [en/19_ttl_7474_illustrations.md](en/19_ttl_7474_illustrations.md)*
+
 Erklärgrafiken, eingespielt mit `scripts/import_images.sh`. Die eigentliche Doku steht in `01`–`04`.
 
 ## 1. Übersicht (74xx74, 100-MHz-Kern, t_pd & AXI4-Lite)

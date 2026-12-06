@@ -1,0 +1,77 @@
+<!-- source: ../03_web_dashboard.md sha256:74cb368b3d4aa12d -->
+# 19_ttl_7474 — Web dashboard & REST API
+
+*Deutsche Fassung: [../03_web_dashboard.md](../03_web_dashboard.md)*
+
+## Architecture
+
+- **Backend `sw/ttl_7474_web.py`:** register access via `common/py/fpga_common.DevMemRegFile` (`0x43C00000`, always 32 bit), HTTP via `common/py/web_base.py`. An `EventPoller` drains the hardware event log every 25 ms; after `soft_reset` its time base restarts (`reset_time()`), because the log's time counter is tied to the soft reset.
+- **Mock `sw/ttl7474_sim.py`:** not a rough imitation as in 18, but a **cycle-accurate Python model** of the same register map (gates, behavioral model, synchronizer, xorshift64 with the same seed, stimulus, `evt_detect`, `evt_log`). Every register access lets 300 clocks pass. `test_sw.sh` runs the unchanged `hw_smoke.py` against this model; setup/hold table and metastability statistics match the board (at p = 1/16: τ = 8.08 in the model, 8.09 on the board, 2 unresolved cases in both).
+- **Frontend `sw/web_ui/index.html`:** a single page, polling every 400 ms.
+
+The dashboard itself is in German; the screenshots below show the original UI.
+
+## Page layout
+
+| Area | Content |
+| :--- | :--- |
+| top left | 6-NAND schematic for FF1 or FF2: inputs with level, net name and value at every gate input (`G4=0`), outputs Q/Q̄. **Gates outlined in orange switch in the next step** (computed from the same equations as `ttl7474_nand.v`). Below: Q of the behavioral model and the state settled / restless / oscillating. "Gatter eingefroren" (gates frozen) plus "1 Schritt" / "3 Schritte" (1 / 3 steps) shows the propagation step by step |
+| top right | 8 pin switches, CP1 pulse, "Rennen: D1 + CP1 zugleich" (race: D1 + CP1 at once), "PRE + CLR los" (release PRE + CLR), chain, jitter with p, policy, setup/hold window, soft_reset. Function table of the 74x74 with the active row highlighted, 8 key figures |
+| bottom left | Stimulus sweep: per offset new / old / oscillates (with ×8/×32 share "new" in %), second row behavioral model. Metastability: 200/1000/3000 races, histogram of restless steps with logarithmic axis and dashed τ fit line |
+| bottom right | Event log: Q1/Q2 per gate and behavior, flags B (restless), O (oscillates), M (mismatch), S (setup/hold), status word |
+
+## Screenshots (live, HW `0x19010000`, SW `v0.1.0`)
+
+### 01 — Idle state
+
+![Idle state](../images/01_19_ttl_7474.png)
+
+After soft_reset: G1…G6 = 0 1 1 1 0 1, Q = 0 in both models, no gate active.
+
+### 02 — D1, then CP1
+
+![Edge with D=1](../images/02_19_ttl_7474.png)
+
+D1 and CP1 in two accesses: G2 has fallen and holds G5 = Q at 1. Last restlessness = 3 steps.
+
+### 03 — Single step after the edge
+
+![Single step](../images/03_19_ttl_7474.png)
+
+Gates frozen, D1 = 1, CP1 = 1, one step: G2 is already 0, Q still 0. Orange: G5 switches in the next step.
+
+### 04 — Race
+
+![Race](../images/04_19_ttl_7474.png)
+
+D1 and CP1 in one write access: the output latch oscillates, `osc_flag` = 1. The function table nevertheless shows "edge takes D = 1"; the table knows no time.
+
+### 05 — Stimulus sweep
+
+![Sweep](../images/05_19_ttl_7474.png)
+
+D → 1, offset −4…+3: `NNNNXAAA`. Setup 1 step, hold 0, at offset 0 the gate oscillates. The behavioral model (window 0/0) already takes the new value at offset 0.
+
+### 06 — Metastability
+
+![Metastability](../images/06_19_ttl_7474.png)
+
+Jitter p = 1/4, 1000 races: P(Q = 1) ≈ 0.67, τ ≈ 2 steps. From k = 5 on, the bars lie on a straight line on the logarithmic axis: exponential decay.
+
+### 07 — Chain FF1 → FF2
+
+![Chain](../images/07_19_ttl_7474.png)
+
+Two CP1 pulses with D1 = 1: Q1 = Q2 = 1, view FF2 with D = Q1 at the input.
+
+## REST endpoints (`http://192.168.50.2:8080`)
+
+| Method | Path | Content |
+| :---: | :--- | :--- |
+| GET | `/api/status` | version, CTRL fields, `pins`, window, `status` (decoded), `g1`/`g2`, `stable1/2`, `eff`, counters, `settle_last/max` |
+| GET | `/api/events?since_id=N&limit=M` | events with `t_us`, `dt_us`, decoded status word, `overflow`, `dropped` |
+| POST | `/api/ctrl` | `viol_policy`, `chain`, `jit_en`, `jit_p`, `gate_run`; `soft_reset`, `clear_cnt`, `step_clk`, `gate_steps` (1–64), `clear_events` |
+| POST | `/api/pins` | `d1` … `clr2_n`, `setup_win`, `hold_win`. Several pins one at a time in the order PRE/CLR → D → CP; `together: 1` writes them in one access |
+| POST | `/api/stim` | `offset`, `d`, `prep` (default 1: Q1 = 1 − d beforehand) → `gate` (`new`/`old`/`osc`), `beh`, `setup`, `hold`, `settle` |
+| POST | `/api/sweep` | `from`, `to` (−64…64), `d`, `repeat` (1–64, at most 4096 runs) → per offset `new`, `old`, `osc`, `beh_new`, `setup_n`, `hold_n`, `settle_mean/max` |
+| POST | `/api/meta` | `runs` (10–5000), `d`, `offset` → `p_q1`, `unresolved`, `hist`, `fit` (`tau_steps`, `tau_ns`) |

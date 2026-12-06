@@ -1,5 +1,7 @@
 # 19_ttl_7474 — Web-Dashboard & REST-API
 
+*English version: [en/03_web_dashboard.md](en/03_web_dashboard.md)*
+
 ## Architektur
 
 - **Backend `sw/ttl_7474_web.py`:** Registerzugriff über `common/py/fpga_common.DevMemRegFile` (`0x43C00000`, immer 32 Bit), HTTP über `common/py/web_base.py`. Ein `EventPoller` leert alle 25 ms das Hardware-Event-Log; nach `soft_reset` startet seine Zeitbasis neu (`reset_time()`), weil der Zeitzähler des Logs am Soft-Reset hängt.

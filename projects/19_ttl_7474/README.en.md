@@ -40,10 +40,10 @@ Two findings outside the FPGA as well: D and CP in **one** AXI write are a race 
 ## Documentation
 
 - [01 — General description](docs/en/01_general_description.md) (6-NAND structure, measurements, metastability)
-- [02 — Verilog deep dive & AXI4-Lite register map](docs/02_verilog_deep_dive.md) (German)
-- [03 — Web dashboard & REST API](docs/03_web_dashboard.md) (German, with screenshots)
-- [04 — Build, deploy & test workflow](docs/04_workflow.md) (German)
-- [Illustration plates](docs/19_ttl_7474_doku.md) (German, imported via `scripts/import_images.sh`, not yet added)
+- [02 — Verilog deep dive & AXI4-Lite register map](docs/en/02_verilog_deep_dive.md)
+- [03 — Web dashboard & REST API](docs/en/03_web_dashboard.md) (with screenshots)
+- [04 — Build, deploy & test workflow](docs/en/04_workflow.md)
+- [Illustration plates](docs/en/19_ttl_7474_illustrations.md) (imported via `scripts/import_images.sh`, not yet added)
 - [Image list](docs/images/README.md) · [RTL schematics](docs/schematics/)
 
 ## Known limitations
