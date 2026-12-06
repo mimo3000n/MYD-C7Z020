@@ -1,0 +1,84 @@
+<!-- source: ../01_allgemeine_beschreibung.md sha256:479e9538217e22cd -->
+# 19_ttl_7474 — General description
+
+*Deutsche Fassung: [../01_allgemeine_beschreibung.md](../01_allgemeine_beschreibung.md)*
+
+The 74x74 contains two edge-triggered D flip-flops with asynchronous preset and clear (both active low). Project 19 models each half twice: as a **6-NAND gate model** with gate delay and as a **behavioral model** with a setup/hold window. Both run in parallel on the same inputs; wherever they disagree, `MISM_CNT` counts it.
+
+Project 18 built the D flip-flop as master-slave from two D latches. The 7474 is built differently: three cross-coupled SR latches made of six NAND3 gates. Setup, hold, propagation delay and metastability follow from this structure instead of being given as parameters.
+
+## The 6-NAND structure (SN7474 logic diagram)
+
+| Gate | Inputs | Role |
+| :---: | :--- | :--- |
+| G1 | PRE_n, G4, G2 | input latch, upper |
+| G2 | G1, CLR_n, CP | /S for the output latch |
+| G3 | G2, CP, G4 | /R for the output latch |
+| G4 | G3, CLR_n, D | input latch, lower, reads D |
+| G5 = Q | PRE_n, G2, G6 | output latch |
+| G6 = /Q | G5, G3, CLR_n | output latch |
+
+With CP = 0, G2 = G3 = 1, the output latch holds, and G4/G1 follow D (G4 = /D, G1 = D). When CP rises, exactly one of G2 or G3 falls to 0 and sets the output latch. The fallen gate then blocks its neighbor: D may change freely while CP = 1, Q stays.
+
+In the FPGA, each gate is a register that takes the NAND of its inputs from the previous clock in every clock. One gate step therefore takes 10 ns (`rtl/ttl7474_nand.v`).
+
+## Function table (datasheet)
+
+| PRE_n | CLR_n | CP | D | Q | /Q |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| L | H | X | X | H | L |
+| H | L | X | X | L | H |
+| L | L | X | X | H* | H* |
+| H | H | ↑ | H | H | L |
+| H | H | ↑ | L | L | H |
+| H | H | L | X | Q0 | /Q0 |
+
+H*: Q and /Q are both 1. This state does not persist once PRE_n and CLR_n return to 1.
+
+## What the gate model shows (simulation and board agree)
+
+| Quantity | Value (gate steps of 10 ns) | Cause |
+| :--- | :---: | :--- |
+| CP→Q rising (t_PLH) | 2 | G2 falls, then G5 |
+| CP→Q falling (t_PHL) | 3 | G3 falls, then G6, then G5 |
+| Setup for D = 1 | 1 | D must have passed G4 |
+| Setup for D = 0 | 2 | D must have passed G4 **and** G1 |
+| Hold | 0 | the fallen gate blocks immediately |
+
+The SN74LS74 datasheet shows the same asymmetry: t_PHL is larger than t_PLH, and D = 0 needs more setup time than D = 1.
+
+The third input of G3 (G4) looks redundant in the settled state. It prevents a glitch on /Q, however, when D = 1 is clocked again while Q = 1. The testbench checks this (A6), and a counter-test without this connection fails exactly there.
+
+## Races and metastability
+
+If the change of D falls exactly into the critical gate step (D = 1 in the clock of the edge, D = 0 one step earlier), the output latch ends up with Q = /Q and **oscillates forever in the ideal model**, with a period of 20 ns. The same happens when PRE_n and CLR_n are released at the same time. A gate with perfect symmetry never leaves the unstable equilibrium; only noise decides.
+
+With `jit_en`, every gate skips a step with probability p in each step (xorshift64). Every race then resolves, after a random time. Measured on the board, 3000 races each (`hw_smoke.sh --runs 3000 --jit-p N`):
+
+| p per gate | P(Q = 1) | τ (steps) | τ (ns) | unresolved after 64 steps |
+| :---: | :---: | :---: | :---: | :---: |
+| 1/2 | 0.572 | 2.74 | 27.4 | 0 |
+| 1/4 | 0.671 | 2.11 | 21.1 | 0 |
+| 1/8 | 0.802 | 4.30 | 43.0 | 0 |
+| 1/16 | 0.889 | 8.09 – 8.60 | 81 – 86 | 2 (expected 1.1 – 1.8) |
+
+- **Exponential decay:** the probability of still being undecided after t follows e^(−t/τ). This is where the well-known MTBF formula for synchronizers comes from, MTBF = e^(t_r/τ) / (T₀ · f_clk · f_data). The two unresolved cases at p = 1/16 are not a fault but exactly this statistic.
+- **τ has a minimum:** more noise breaks the symmetry faster (τ falls), but more skipped steps slow every gate down (τ rises again). At p = 1/2 a gate switches only every second step on average.
+- **P(Q = 1) is not 0.5:** the 6-NAND structure is not symmetric. The weaker the noise, the more the structure decides.
+
+## Behavioral model
+
+`rtl/ttl7474_beh.v` takes over the model from the old core of project 19: Q loads D on the edge, PRE_n/CLR_n act combinationally. Setup and hold windows are adjustable in clocks (`setup_win`, `hold_win`); on a violation, the policy determines the result (hold, 0, 1, random). If PRE_n and CLR_n are released together, CLR wins deterministically.
+
+With window 0/0, the behavioral model takes a change of D in the clock of the edge immediately, while the gate model keeps the old value for D = 1→0. With setup window 2 and policy "hold", both agree. `MISM_CNT` counts mismatches, once per event, even if the gate is briefly restless afterwards.
+
+## Chain FF1 → FF2
+
+`chain = 1` connects FF2.D to Q1 and FF2.CP to CP1. Q2 follows Q1 one edge later: the classic 2-FF synchronizer built from two halves of the same chip.
+
+## Lessons from running on the board
+
+- **Races via AXI:** if D1 and CP1 are set in **one** write, they reach the gate in the same clock, and the gate oscillates. The backend therefore writes several pins one at a time (PRE/CLR, then D, CP last); the "Rennen" (race) button in the dashboard does it in one write on purpose.
+- **`struct.pack_into` writes zeros first:** when packing, CPython first fills the target area with 0 and then writes byte by byte. Via `/dev/mem`, PINS was therefore 0 for ~2 µs, i.e. PRE_n = CLR_n = 0 on both flip-flops. The event log showed it with a timestamp (207 clocks). Since then, `common/py/fpga_common.DevMemRegFile` accesses registers through a 32-bit `memoryview`.
+- **soft_reset as CLR:** a hard reset of the gate registers while CP = 1 is applied would itself be a race. `soft_reset` therefore pulls CLR_n low on both flip-flops for 8 clocks; the gates settle cleanly to Q = 0.
+- **No asynchronous flip-flops:** PRE_n and CLR_n are asynchronous to the *modeled* clock CP, but in the FPGA they are ordinary synchronous logic. The design has 0 FDCE/FDPE and 0 latches; otherwise `build.tcl` aborts.

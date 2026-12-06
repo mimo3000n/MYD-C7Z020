@@ -118,6 +118,9 @@ done
 if [[ -n "$HITS" ]]; then echo "$HITS"; echo "ABBRUCH: verdaechtige Treffer" >&2; exit 1; fi
 echo "sauber"
 
+step "Uebersetzungen"
+BASE="$BASE" "$SCRIPT_DIR/check_translations.sh" "${PROJS[@]}" || true
+
 if [[ $DRY -eq 1 ]]; then step "Vorschau beendet (-n), nichts committet"; exit 0; fi
 
 step "Commit-Nachricht"

@@ -1,5 +1,7 @@
 # 19_ttl_7474 — 74x74 als 6-NAND-Gattermodell vs. Verhaltensmodell (MYD-C7Z020-V2)
 
+*English version: [README.en.md](README.en.md)*
+
 Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 MHz `FCLK_CLK0`, AXI4-Lite an `0x43C00000`): beide Hälften eines 74x74 je als **6-NAND-Gattermodell** (1 Gatterschritt = 10 ns) und als **Verhaltensmodell** mit Setup-/Hold-Fenster, nebeneinander auf denselben Eingängen. Setup, Hold, Laufzeit, Rennen und Metastabilität ergeben sich im Gattermodell aus der Struktur; mit zuschaltbarem Gatter-Jitter wird die Auflösezeit der Metastabilität messbar. Hardware-Event-Log aus `common/rtl/evt_log.v`, Web-Dashboard unter `http://192.168.50.2:8080`.
 
 ![Dashboard: Metastabilitäts-Statistik](docs/images/06_19_ttl_7474.png)

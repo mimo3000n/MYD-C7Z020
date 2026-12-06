@@ -1,5 +1,7 @@
 # 19_ttl_7474 — Allgemeine Beschreibung
 
+*English version: [en/01_general_description.md](en/01_general_description.md)*
+
 Der 74x74 enthält zwei flankengesteuerte D-Flipflops mit asynchronem Preset und Clear (beide aktiv low). Projekt 19 bildet jede Hälfte zweimal nach: als **6-NAND-Gattermodell** mit Gatterlaufzeit und als **Verhaltensmodell** mit Setup-/Hold-Fenster. Beide laufen parallel auf denselben Eingängen; wo sie sich unterscheiden, zählt `MISM_CNT`.
 
 Projekt 18 baute das D-Flipflop als Master-Slave aus zwei D-Latches. Der 7474 ist anders aufgebaut: drei verkoppelte SR-Latches aus sechs NAND3. Setup, Hold, Laufzeit und Metastabilität ergeben sich hier aus der Struktur, statt als Parameter vorgegeben zu werden.
