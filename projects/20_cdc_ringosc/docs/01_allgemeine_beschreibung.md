@@ -1,5 +1,7 @@
 # 20_cdc_ringosc — Allgemeine Beschreibung und Messergebnisse
 
+*English version: [en/01_general_description.md](en/01_general_description.md)*
+
 ## 1. Warum ein Ringoszillator
 
 Ein Synchronisierer schützt vor Signalen, deren Flanken in keiner festen Beziehung zum Takt stehen. Auf dem MYD-C7Z020 ist so ein Signal schwer zu bekommen: `FCLK0–3`, die ARM-Takte und damit auch jedes GPIO, das Linux toggelt, stammen aus demselben PS-Referenzquarz. Ein AXI-Schreibzugriff (wie der „Taster“ im Dashboard) läuft ohnehin synchron zu `clk_fpga_0`.

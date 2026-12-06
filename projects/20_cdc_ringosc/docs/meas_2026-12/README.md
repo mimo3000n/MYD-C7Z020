@@ -1,5 +1,7 @@
 # Messdaten Projekt 20, Dezember 2026
 
+*English version: [README.en.md](README.en.md)*
+
 DSLogic U3Pro16 an J13: CH0 = J13-7 DUT/1024, CH1 = J13-2 REF/1024, CH2 = J13-6 Heizphase
 (CDC-Messung: CH0 = J13-1 async_q, CH1 = J13-3 sync_lvl, CH2 = J13-5 clk).
 Rohdaten (DSView-CSV, compressed) liegen nicht im Repo, sondern im Archiv
@@ -15,4 +17,4 @@ D:\fpga_meas\20_cdc_ringosc\ (gzip).
 | lockin_g0_n6_fold.tsv / _n10_fold.tsv | Lock-in G0, Periode 0,67 s / 10,7 s | 0x20040000 |
 
 Auswertung: scripts/la_heatstep.py, la_heatgroups.py, la_lockin.py, la_fold2tau.py.
-Ergebnisse und Deutung: Wissensbasis, Kapitel "CDC und Ringoszillator".
+Ergebnisse und Deutung: [docs/01, Abschnitte 5 und 6](../01_allgemeine_beschreibung.md).

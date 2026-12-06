@@ -1,5 +1,7 @@
 # 20_cdc_ringosc — Ringoszillator, CDC-Abtastfenster, Jitter-RNG & Heizer-Versuch (MYD-C7Z020-V2)
 
+*English version: [README.en.md](README.en.md)*
+
 Ein Ringoszillator aus 15 LUTs ist auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, AXI4-Lite an `0x43C00000`) die erste wirklich asynchrone Signalquelle: Alle PS-Takte stammen aus demselben Quarz, der Ring nur aus Laufzeiten in LUTs und Leitungen. Das Projekt misst damit, was Synchronisierer in der Praxis tun: Ringfrequenz und ihre Drift mit Chiptemperatur und VCCINT (XADC), Flanken hinter einem 2-FF-Synchronisierer inklusive Aliasing über 100 MHz, das **Abtastfenster zwischen zwei parallelen Synchronisierern** (Δt ≈ 92 ps) und einen Zufallsgenerator aus dem Jitter samt Statistik, die seine Grenzen zeigt. Web-Dashboard unter `http://192.168.50.2:8080`.
 
 Seit HW 0x2003/0x2004 kommen ein zweiter, baugleicher Ring **REF** als Vergleich, ein **Heizer** aus 4 × 4096 Flipflops in vier Abständen zu den Ringen (dauernd oder periodisch) und **8 Logikanalysator-Ausgänge an PMOD J13** dazu. Damit zeigt das Projekt, wie stark ein Verbraucher die Logik in seiner Nähe über die Versorgung verlangsamt, und trennt per Lock-in Spannung und Wärme.

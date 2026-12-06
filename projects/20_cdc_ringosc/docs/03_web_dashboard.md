@@ -1,5 +1,7 @@
 # 20_cdc_ringosc — Web-Dashboard
 
+*English version: [en/03_web_dashboard.md](en/03_web_dashboard.md)*
+
 ## 1. Architektur
 
 | Teil | Datei | Aufgabe |

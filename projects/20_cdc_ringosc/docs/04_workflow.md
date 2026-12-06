@@ -1,5 +1,7 @@
 # 20_cdc_ringosc — Workflow
 
+*English version: [en/04_workflow.md](en/04_workflow.md)*
+
 Es gilt `common/docs/projekt_workflow.md`. Abweichungen und Ergänzungen:
 
 ## 1. Entstehung

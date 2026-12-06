@@ -1,5 +1,7 @@
 # 20_cdc_ringosc — Verilog Deep Dive
 
+*English version: [en/02_verilog_deep_dive.md](en/02_verilog_deep_dive.md)*
+
 ## 1. Module
 
 | Datei | Inhalt |
