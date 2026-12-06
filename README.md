@@ -11,6 +11,12 @@ This guide documents the setup and build process for the MYIR XC7Z020  V2 Develo
 
 ---
 
+## 🔬 FPGA learning projects (Verilog, AXI4-Lite, web dashboards)
+
+Projects 15–20 build up digital logic on this board, from the JK flip-flop to clock-domain crossing with a ring oscillator, each with RTL, testbenches, Vivado build, Python backend and web dashboard: **[overview and reading order](projects/README.md)**.
+
+---
+
 ## MYD-C7Z010/20-V2 Dev. Board - Overview
 
 <img width="1278" height="761" alt="image" src="https://github.com/user-attachments/assets/9509363e-7fda-48af-a7ff-b3abf423a6fd" />
