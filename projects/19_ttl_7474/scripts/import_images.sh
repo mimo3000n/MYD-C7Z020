@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJ_DIR="${1:-$HOME/FPGA/19_ttl_7474}"
+PROJ_DIR="${1:-$HOME/FPGA/myd_c7z020_v2/19_ttl_7474}"
 PROJ_DIR="${PROJ_DIR%/}"
 SRC_DIR="${2:-/mnt/c/Users/mimo3/Downloads}"
 

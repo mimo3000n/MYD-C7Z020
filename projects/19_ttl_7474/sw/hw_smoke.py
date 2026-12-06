@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""hw_smoke.py - Board-Kurztest 19_ttl_7474 ohne Dashboard (laeuft am Board).
+
+Prueft Version, Grundfunktion und das AXI-Rennen, misst das Setup/Hold-Fenster
+des 6-NAND-Modells per Stimulus und die Aufloesezeit der Metastabilitaet mit Jitter.
+Aufruf: python3 hw_smoke.py [--runs N] [--jit-p 0..3]
+"""
+import argparse
+import math
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "common_py"))
+from fpga_common import DevMemRegFile, decode_usr_access_ts  # noqa: E402
+
+CTRL, PINS, STATUS, GATES, VIOL, MISM, VER, TS = 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C
+STIM, STIM_RES, SETTLE = 0x34, 0x38, 0x3C
+RUN, W1P_RST, W1P_CLR = 0x40, 0x100, 0x200
+ok_all = True
+
+
+def chk(cond, msg):
+    global ok_all
+    ok_all &= bool(cond)
+    print(("OK   " if cond else "FAIL ") + msg)
+
+
+def expected_version(path):
+    v = dict(line.strip().split("=", 1) for line in open(path) if "=" in line)
+    return (int(v["HW_PROJ"], 16) << 24) | (int(v["HW_MAJOR"]) << 16) | int(v["HW_PATCH"])
+
+
+def reset(r, ctrl=RUN):
+    r.wr32(PINS, 0xCC)
+    r.wr32(CTRL, ctrl | W1P_RST | W1P_CLR)
+    time.sleep(0.001)
+
+
+def stim(r, off, d):
+    r.wr32(STIM, (off & 0xFF) | ((d & 1) << 8) | 0x200)
+    time.sleep(0.0001)          # Stimulus dauert hoechstens 2,3 us
+    for _ in range(2000):
+        v = r.rd32(STIM_RES)
+        if v & 1 and not (v >> 1) & 1:
+            return {"qb": (v >> 4) & 1, "qg": (v >> 5) & 1, "osc": (v >> 6) & 1,
+                    "su": (v >> 2) & 1, "settle": v >> 16}
+    raise RuntimeError("Stimulus haengt (busy bleibt 1)")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", type=int, default=1000)
+    ap.add_argument("--jit-p", type=int, default=1, choices=range(4))
+    a = ap.parse_args()
+    r = DevMemRegFile(0x43C00000)
+
+    ver, exp = r.rd32(VER), expected_version(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION"))
+    print(f"HW 0x{ver:08X}  erwartet 0x{exp:08X}  Build {decode_usr_access_ts(r.rd32(TS))}")
+    chk(ver == exp, "1 Version passt zu VERSION")
+
+    reset(r)
+    r.wr32(PINS, 0xCD)
+    r.wr32(PINS, 0xCF)
+    time.sleep(0.001)
+    st, g = r.rd32(STATUS), r.rd32(GATES)
+    chk(st & 1 and (st >> 4) & 1 and (g >> 16) & 1, "2 D1, dann CP1 (zwei Zugriffe): Q1=1 in beiden Modellen")
+    chk(r.rd32(SETTLE) & 0xFFFF == 3, "2 Einschwingen nach der Flanke: 3 Gatterschritte")
+
+    reset(r)
+    r.wr32(PINS, 0xCF)
+    time.sleep(0.001)
+    g = r.rd32(GATES)
+    chk(g >> 31 and not (g >> 16) & 1, "3 D1+CP1 in einem Zugriff: Gatter schwingt (osc_flag)")
+    reset(r)
+    chk(not r.rd32(GATES) >> 31, "3 soft_reset beruhigt das Gatter")
+
+    print("\n4 Setup/Hold-Fenster des Gattermodells (offset = t_D - t_CP in 10 ns)")
+    print("   D   off  Gatter        Verhalten  Schritte")
+    for d in (1, 0):
+        for off in range(-4, 4):
+            reset(r)
+            stim(r, -4, 1 - d)
+            s = stim(r, off, d)
+            res = "SCHWINGT" if s["osc"] else ("neu" if s["qg"] == d else "alt")
+            print(f"   {d}  {off:+3d}   {res:<12}  {'neu' if s['qb'] == d else 'alt':<9}  {s['settle']}")
+
+    print(f"\n5 Metastabilitaet mit Jitter p=1/{2 ** (a.jit_p + 1)}: {a.runs} x D=1 im Flankentakt")
+    reset(r, RUN | 0x08 | (a.jit_p << 4))
+    hist, ones, osc = {}, 0, 0
+    for _ in range(a.runs):
+        stim(r, -4, 0)
+        s = stim(r, 0, 1)
+        hist[s["settle"]] = hist.get(s["settle"], 0) + 1
+        ones += s["qg"]
+        osc += s["osc"]
+    n = float(a.runs)
+    print(f"   P(Q=1) = {ones / n:.3f}   ungeloest nach 64 Schritten: {osc}")
+    ks = sorted(hist)
+    for k in ks:
+        print(f"   {k:4d} Schritte: {hist[k]:5d}  {'#' * max(1, int(60 * hist[k] / n)) if hist[k] else ''}")
+    # Ausklingen: P(Unruhe > k) ~ exp(-k / tau), Fit ueber k >= 5 mit mind. 10 Faellen im Rest
+    pts = [(k, sum(v for kk, v in hist.items() if kk > k)) for k in range(5, max(hist) + 1)]
+    pts = [(k, math.log(c / n)) for k, c in pts if c >= 10]
+    tau = None
+    if len(pts) >= 3:
+        mk = sum(k for k, _ in pts) / len(pts)
+        ml = sum(l for _, l in pts) / len(pts)
+        slope = sum((k - mk) * (l - ml) for k, l in pts) / sum((k - mk) ** 2 for k, _ in pts)
+        if slope < 0:
+            tau = -1 / slope
+            print(f"   Ausklingkonstante tau = {-1 / slope:.2f} Schritte = {-10 / slope:.1f} ns"
+                  f" (Fit ueber k = {pts[0][0]}..{pts[-1][0]})")
+    # Rest nach 64 Schritten ist Statistik, kein Fehler: erwartet n * exp(-64 / tau) (MTBF-Prinzip)
+    exp_osc = n * math.exp(-64 / tau) if tau else 0.0
+    print(f"   ungeloest erwartet: {exp_osc:.2f} (n * exp(-64/tau)), gemessen: {osc}")
+    chk(osc <= 3 + 3 * exp_osc, "5 ungeloeste Faelle im Rahmen der Statistik")
+
+    reset(r)
+    print("\nALL_OK" if ok_all else "\nFEHLER")
+    r.close()
+    return 0 if ok_all else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

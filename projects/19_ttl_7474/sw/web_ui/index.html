@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>19_ttl_7474 — Zynq-7020 Dashboard (__ASSET_VER__)</title>
+  <style>
+    :root { --bg:#0a101a; --panel:#111a29; --panel2:#0d1522; --line:#22324a; --txt:#e2e8f0; --muted:#94a3b8;
+            --cyan:#38bdf8; --green:#22c55e; --amber:#f59e0b; --red:#ef4444; --violet:#a78bfa; --lo:#475569; }
+    * { box-sizing:border-box; }
+    html, body { height:100dvh; margin:0; overflow:hidden; background:var(--bg); color:var(--txt); font:13px/1.35 "Segoe UI",system-ui,sans-serif; }
+    body { display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:#0e1726; border-bottom:1px solid var(--line); }
+    .hdr-left { display:flex; align-items:center; gap:10px; }
+    .hdr-title { font-size:15px; font-weight:700; }
+    .pill { padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:#102a43; color:var(--cyan); border:1px solid #1d4f7a; }
+    .pill.osc { background:#3b1818; color:#fca5a5; border-color:#991b1b; }
+    .badges { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+    .badge { padding:3px 9px; border-radius:6px; background:#162235; border:1px solid var(--line); font:11px/1.2 Consolas,monospace; color:#cbd5e1; }
+    .badge.live { border-color:#1e5631; color:#4ade80; background:#0d2318; }
+    .badge.mock { border-color:#7c4a03; color:#fbbf24; background:#291b06; }
+    main { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1.12fr 1fr; grid-template-rows:1.1fr 1fr; gap:10px; padding:10px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+    .card-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .card-hdr h2 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--cyan); }
+    .sub { font-size:11px; color:var(--muted); font-family:Consolas,monospace; }
+    .svg-wrap { flex:1 1 auto; min-height:0; background:var(--panel2); border:1px solid #1b2a40; border-radius:8px; padding:4px; display:flex; }
+    .svg-wrap svg { width:100%; height:100%; }
+    svg text { font-family:Consolas,"DejaVu Sans Mono",monospace; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:7px; }
+    select, input[type=number] { background:#0c1421; color:var(--txt); border:1px solid #304563; border-radius:6px; padding:4px 7px; font-size:12px; }
+    input[type=number] { width:56px; font-family:Consolas,monospace; }
+    button { background:#18263b; color:var(--txt); border:1px solid #314766; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+    button:hover { border-color:var(--cyan); }
+    button.accent { border-color:#1e6091; background:#12304a; color:#bae6fd; }
+    button.warn { border-color:#854d0e; background:#2c1d07; color:#fde68a; }
+    button.danger { border-color:#7f1d1d; background:#2c1014; color:#fecaca; }
+    button.on { border-color:var(--green); background:#0f2e1f; color:#86efac; }
+    .tab.active { border-color:var(--cyan); background:#11314d; color:#e0f2fe; }
+    .pins { display:grid; grid-template-columns:auto repeat(4, 1fr); gap:4px 6px; align-items:center; margin-bottom:6px; }
+    .pins .lbl { font:700 11px Consolas,monospace; color:var(--muted); }
+    .sw-btn { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 8px; font-family:Consolas,monospace; }
+    .led { width:9px; height:9px; border-radius:50%; background:#334155; }
+    .sw-btn.on .led { background:var(--green); box-shadow:0 0 7px var(--green); }
+    .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:auto; }
+    .kpi { background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; padding:4px 8px; }
+    .kpi .k { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); }
+    .kpi .v { font:700 14px/1.25 Consolas,monospace; color:var(--green); }
+    .kpi .v.amber { color:var(--amber); } .kpi .v.red { color:var(--red); } .kpi .v.cyan { color:var(--cyan); }
+    .note { font-size:11.5px; color:#cbd5e1; background:var(--panel2); border:1px solid #1d2c42; border-radius:6px; padding:5px 9px; margin-bottom:7px; }
+    .strip { display:grid; gap:2px; min-height:44px; margin-bottom:4px; }
+    .cell { border-radius:3px; font:10px Consolas,monospace; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.15; background:#0f1d30; color:var(--muted); }
+    .cell b { font-size:12px; }
+    .c-new { background:rgba(34,197,94,.25); color:#86efac; } .c-old { background:rgba(148,163,184,.18); color:#cbd5e1; }
+    .c-osc { background:rgba(239,68,68,.45); color:#fee2e2; } .c-mix { background:rgba(245,158,11,.40); color:#fef3c7; }
+    .c-zero { box-shadow:inset 0 0 0 2px var(--cyan); }
+    .strip-lbl { display:flex; justify-content:space-between; font:10px Consolas,monospace; color:var(--muted); }
+    .q3-body { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+    .hist-wrap { flex:1 1 auto; min-height:80px; background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; display:flex; }
+    .hist-wrap svg { width:100%; height:100%; }
+    .tt-wrap { border:1px solid #1d2c42; border-radius:7px; background:var(--panel2); margin-bottom:6px; flex:0 0 auto; }
+    .tt-wrap th, .tt-wrap td { padding:2px 7px; font-size:11px; }
+    tr.tt-row.active { background:#0f2e2b; color:#6ee7b7; font-weight:700; }
+    tr.tt-row.active td:first-child { box-shadow:inset 3px 0 0 var(--green); }
+    .tbl-wrap { flex:1 1 auto; min-height:0; overflow:auto; border:1px solid #1d2c42; border-radius:7px; background:var(--panel2); }
+    table { width:100%; border-collapse:collapse; font:11.5px/1.3 Consolas,monospace; }
+    th { position:sticky; top:0; background:#142033; color:var(--muted); text-align:left; padding:5px 7px; border-bottom:1px solid var(--line); }
+    td { padding:3px 7px; border-bottom:1px solid #172438; }
+    .flg { display:inline-block; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:700; margin-right:3px; }
+    .flg.b { background:#2c1d07; color:#fde68a; border:1px solid #854d0e; }
+    .flg.o { background:#3b1818; color:#fca5a5; border:1px solid #991b1b; }
+    .flg.m { background:#2a1a3d; color:#d8b4fe; border:1px solid #6d28d9; }
+    .flg.v { background:#102a43; color:#7dd3fc; border:1px solid #0369a1; }
+  </style>
+</head>
+<body data-asset-ver="__ASSET_VER__">
+  <header>
+    <div class="hdr-left">
+      <div class="hdr-title">19_ttl_7474 — 74x74 als 6-NAND-Gattermodell vs. Verhaltensmodell</div>
+      <span id="hdr-pill" class="pill">RUHIG</span>
+    </div>
+    <div class="badges">
+      <span id="mock-badge" class="badge live">LIVE 100 MHz</span>
+      <span id="hw-badge" class="badge">HW: --</span>
+      <span id="sw-badge" class="badge">SW: --</span>
+      <span id="ts-badge" class="badge">Build: --</span>
+    </div>
+  </header>
+  <main>
+    <section class="card">
+      <div class="card-hdr">
+        <h2>6-NAND-Schaltbild (1 Gatterschritt = 10 ns)</h2>
+        <div class="row" style="margin:0">
+          <button id="btn-ff1" class="tab active">FF1</button>
+          <button id="btn-ff2" class="tab">FF2</button>
+          <button id="btn-gate-run" class="on">Gatter laufen</button>
+          <button id="btn-gstep1">1 Schritt</button>
+          <button id="btn-gstep3">3 Schritte</button>
+        </div>
+      </div>
+      <div class="svg-wrap"><svg id="schem-svg" viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    </section>
+
+    <section class="card">
+      <div class="card-hdr"><h2>Pins &amp; Steuerung</h2><span id="pins-sub" class="sub">PINS 0x04</span></div>
+      <div class="pins">
+        <span></span><span class="lbl">D</span><span class="lbl">CP</span><span class="lbl">PRE_n</span><span class="lbl">CLR_n</span>
+        <span class="lbl">FF1</span>
+        <button id="pin-d1" class="sw-btn"><span>D1</span><span class="led"></span></button>
+        <button id="pin-cp1" class="sw-btn"><span>CP1</span><span class="led"></span></button>
+        <button id="pin-pre1_n" class="sw-btn"><span>PRE1_n</span><span class="led"></span></button>
+        <button id="pin-clr1_n" class="sw-btn"><span>CLR1_n</span><span class="led"></span></button>
+        <span class="lbl">FF2</span>
+        <button id="pin-d2" class="sw-btn"><span>D2</span><span class="led"></span></button>
+        <button id="pin-cp2" class="sw-btn"><span>CP2</span><span class="led"></span></button>
+        <button id="pin-pre2_n" class="sw-btn"><span>PRE2_n</span><span class="led"></span></button>
+        <button id="pin-clr2_n" class="sw-btn"><span>CLR2_n</span><span class="led"></span></button>
+      </div>
+      <div class="row">
+        <button id="btn-cp-pulse" class="accent">CP1-Puls</button>
+        <button id="btn-race" class="warn" title="D1 und CP1 in einem 32-Bit-Zugriff">Rennen: D1+CP1 zugleich</button>
+        <button id="btn-preclr" class="warn" title="PRE1_n und CLR1_n gleichzeitig loslassen">PRE+CLR los</button>
+        <button id="btn-chain">Kette FF1→FF2</button>
+      </div>
+      <div class="row">
+        <button id="btn-jit">Jitter</button>
+        <select id="jit-p"><option value="0">p=1/2</option><option value="1" selected>p=1/4</option><option value="2">p=1/8</option><option value="3">p=1/16</option></select>
+        <span class="sub">Policy</span>
+        <select id="viol-sel"><option value="0">halten</option><option value="1">0</option><option value="2">1</option><option value="3">Zufall</option></select>
+        <span class="sub">Setup</span><input id="setup-num" type="number" min="0" max="15" value="0" />
+        <span class="sub">Hold</span><input id="hold-num" type="number" min="0" max="15" value="0" />
+        <button id="btn-apply-win">Fenster</button>
+        <button id="btn-soft-rst" class="danger">soft_reset</button>
+        <button id="btn-clr-cnt">Zähler 0</button>
+      </div>
+      <div id="ctrl-note" class="note">--</div>
+      <div class="tt-wrap"><table>
+        <thead><tr><th>PRE_n</th><th>CLR_n</th><th>CP</th><th>D</th><th>Q</th><th>/Q</th><th>Funktionstabelle 74x74 (Datenblatt) – aktive Zeile für <span id="tt-ff">FF1</span></th></tr></thead>
+        <tbody id="tt-body"></tbody>
+      </table></div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Q1 Gatter / Verh.</div><div id="kpi-q1" class="v">-</div></div>
+        <div class="kpi"><div class="k">Q2 Gatter / Verh.</div><div id="kpi-q2" class="v">-</div></div>
+        <div class="kpi"><div class="k">Gatter FF1 / FF2</div><div id="kpi-st" class="v">-</div></div>
+        <div class="kpi"><div class="k">Unruhe letzte / max</div><div id="kpi-settle" class="v cyan">-</div></div>
+        <div class="kpi"><div class="k">Setup/Hold-Verl.</div><div id="kpi-viol" class="v amber">0</div></div>
+        <div class="kpi"><div class="k">Abweichungen</div><div id="kpi-mism" class="v amber">0</div></div>
+        <div class="kpi"><div class="k">osc_flag</div><div id="kpi-osc" class="v">0</div></div>
+        <div class="kpi"><div class="k">Events / Seq</div><div id="kpi-evt" class="v cyan">0</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-hdr"><h2>Stimulus-Sweep &amp; Metastabilität (FF1)</h2><span id="meta-sub" class="sub">--</span></div>
+      <div class="q3-body">
+        <div class="row">
+          <span class="sub">D→</span><select id="stim-d"><option value="1">1</option><option value="0">0</option></select>
+          <span class="sub">Offset</span><input id="sw-from" type="number" min="-64" max="64" value="-6" />
+          <span class="sub">bis</span><input id="sw-to" type="number" min="-64" max="64" value="4" />
+          <select id="sweep-rep"><option value="1">×1</option><option value="8">×8</option><option value="32">×32</option></select>
+          <button id="btn-sweep" class="accent">Sweep</button>
+          <span id="stim-res" class="sub">offset = t_D − t_CP (negativ: D vor der Flanke)</span>
+        </div>
+        <div id="sweep-strip" class="strip"></div>
+        <div class="strip-lbl"><span id="sw-lbl-lo">-</span><span>grün = neu · grau = alt · rot = schwingt · orange = gemischt · Zeile 2: Verhalten</span><span id="sw-lbl-hi">-</span></div>
+        <div class="row" style="margin-top:7px">
+          <span class="sub">Rennen (D im Flankentakt)</span>
+          <select id="meta-runs"><option value="200">200</option><option value="1000" selected>1000</option><option value="3000">3000</option></select>
+          <button id="btn-meta" class="warn">Metastabilität messen</button>
+          <span id="meta-res" class="sub">Jitter einschalten, sonst schwingt jedes Rennen endlos</span>
+        </div>
+        <div class="hist-wrap"><svg id="hist-svg" viewBox="0 0 760 170" preserveAspectRatio="none"></svg></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-hdr">
+        <h2>Event-Log (Statuswort-Änderungen)</h2>
+        <div class="row" style="margin:0">
+          <span id="evt-ovf" class="flg o" style="display:none">FIFO voll</span>
+          <button id="btn-freeze">Freeze</button>
+          <button id="btn-clr-evt">Log löschen</button>
+        </div>
+      </div>
+      <div class="note">Verhalten (V) reagiert sofort, das Gatter (G) erst nach 1–3 Schritten · B = unruhig · O = schwingt · M = Abweichung · S = Setup/Hold</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>#</th><th>t [µs]</th><th>Δt [µs]</th><th>Q1 G/V</th><th>Q2 G/V</th><th>Flags</th><th>Status</th></tr></thead>
+        <tbody id="evt-tbody"></tbody>
+      </table></div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const NS = "http://www.w3.org/2000/svg";
+    const HI = "#22c55e", LO = "#475569";
+    const state = { st: null, frozen: false, pending: 0, lastId: 0, ff: 1, initSynced: false, lastStatus: null };
+    let histCount = 0;
+
+    // ---------- 6-NAND-Schaltbild ----------
+    // Eingaenge je Gatter wie im Logikbild des SN7474 (Index 0..5 = G1..G6)
+    const GATES = [
+      { n: "G1", x: 250, y: 22,  ins: ["PRE", "G4", "G2"] },
+      { n: "G2", x: 250, y: 98,  ins: ["G1", "CLR", "CP"] },
+      { n: "G3", x: 250, y: 174, ins: ["G2", "CP", "G4"] },
+      { n: "G4", x: 250, y: 250, ins: ["G3", "CLR", "D"] },
+      { n: "G5", x: 520, y: 70,  ins: ["PRE", "G2", "G6"] },
+      { n: "G6", x: 520, y: 200, ins: ["G5", "G3", "CLR"] },
+    ];
+    function el(tag, attrs, parent, text) {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      if (text !== undefined) e.textContent = text;
+      if (parent) parent.appendChild(e);
+      return e;
+    }
+    (function buildSchem() {
+      const s = $("schem-svg");
+      el("rect", { x: 160, y: 12, width: 210, height: 300, rx: 8, fill: "none", stroke: "#38bdf8", "stroke-dasharray": "4 4", opacity: ".4" }, s);
+      el("text", { x: 265, y: 327, "text-anchor": "middle", fill: "#7dd3fc", "font-size": 10, "font-family": "Consolas" }, s, "G1–G4: zwei verkoppelte Eingangs-Latches");
+      el("rect", { x: 430, y: 58, width: 210, height: 206, rx: 8, fill: "none", stroke: "#34d399", "stroke-dasharray": "4 4", opacity: ".4" }, s);
+      el("text", { x: 535, y: 280, "text-anchor": "middle", fill: "#6ee7b7", "font-size": 10, "font-family": "Consolas" }, s, "G5/G6: Ausgangs-Latch");
+      ["D", "CP", "PRE", "CLR"].forEach((nm, i) => {
+        const y = 40 + i * 72;
+        el("rect", { id: "in-box-" + nm, x: 12, y, width: 70, height: 40, rx: 6, fill: "#132033", stroke: "#334155", "stroke-width": 1.5 }, s);
+        el("text", { x: 47, y: y + 15, "text-anchor": "middle", fill: "#94a3b8", "font-size": 10, "font-family": "Consolas" }, s, nm === "PRE" || nm === "CLR" ? nm + "_n" : nm);
+        el("text", { id: "in-" + nm, x: 47, y: y + 33, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 15, "font-weight": 700, "font-family": "Consolas" }, s, "0");
+      });
+      GATES.forEach((g, gi) => {
+        const grp = el("g", { id: "gate-" + gi, "font-family": "Consolas" }, s);
+        g.ins.forEach((src, k) => {
+          const y = g.y + 10 + k * 15;
+          el("line", { id: `gin-${gi}-${k}`, x1: g.x - 46, y1: y, x2: g.x, y2: y, stroke: LO, "stroke-width": 2.2 }, grp);
+          el("text", { id: `gtx-${gi}-${k}`, x: g.x - 48, y: y + 4, "text-anchor": "end", fill: "#94a3b8", "font-size": 10.5 }, grp, src);
+        });
+        el("path", { id: "gbody-" + gi, d: `M${g.x} ${g.y} H${g.x + 34} A26 26 0 0 1 ${g.x + 34} ${g.y + 50} H${g.x} Z`,
+                     fill: "#152338", stroke: "#64748b", "stroke-width": 1.8 }, grp);
+        el("circle", { id: "gbub-" + gi, cx: g.x + 65, cy: g.y + 25, r: 5, fill: "#152338", stroke: "#64748b", "stroke-width": 1.8 }, grp);
+        el("text", { x: g.x + 22, y: g.y + 21, "text-anchor": "middle", fill: "#94a3b8", "font-size": 10 }, grp, g.n);
+        el("text", { id: "gval-" + gi, x: g.x + 22, y: g.y + 39, "text-anchor": "middle", fill: "#e2e8f0", "font-size": 15, "font-weight": 700 }, grp, "0");
+        el("line", { id: "gout-" + gi, x1: g.x + 70, y1: g.y + 25, x2: g.x + 104, y2: g.y + 25, stroke: LO, "stroke-width": 2.6 }, grp);
+        el("text", { x: g.x + 107, y: g.y + 29, fill: "#94a3b8", "font-size": 10.5 }, grp, g.n);
+      });
+      [["Q", "Q = G5", 4, 75], ["QN", "/Q = G6", 5, 205]].forEach(([id, lbl, gi, y]) => {
+        el("rect", { id: "out-box-" + id, x: 660, y, width: 90, height: 46, rx: 8, fill: "#122032", stroke: "#334155", "stroke-width": 1.8 }, s);
+        el("text", { x: 670, y: y + 15, fill: "#94a3b8", "font-size": 10, "font-family": "Consolas" }, s, lbl);
+        el("text", { id: "out-" + id, x: 670, y: y + 37, fill: "#e2e8f0", "font-size": 18, "font-weight": 700, "font-family": "Consolas" }, s, "0");
+      });
+      el("text", { id: "beh-txt", x: 750, y: 294, "text-anchor": "end", fill: "#a78bfa", "font-size": 11, "font-family": "Consolas" }, s, "Verhaltensmodell: Q = -");
+      el("text", { id: "nd-foot", x: 750, y: 311, "text-anchor": "end", fill: "#94a3b8", "font-size": 11, "font-family": "Consolas" }, s, "-");
+    })();
+
+    // gleiche Gleichungen wie rtl/ttl7474_nand.v
+    function nandNext(g, d, cp, pre, clr) {
+      return [1 - (pre & g[3] & g[1]), 1 - (g[0] & clr & cp), 1 - (g[1] & cp & g[3]),
+              1 - (g[2] & clr & d), 1 - (pre & g[1] & g[5]), 1 - (g[4] & g[2] & clr)];
+    }
+    function ffInputs(st, ff) {
+      const p = st.pins || {}, e = st.eff || {};
+      return ff === 1 ? { D: e.d1 ?? 0, CP: e.cp1 ?? 0, PRE: p.pre1_n ?? 1, CLR: p.clr1_n ?? 1 }
+                      : { D: e.d2 ?? 0, CP: e.cp2 ?? 0, PRE: p.pre2_n ?? 1, CLR: p.clr2_n ?? 1 };
+    }
+    function renderSchem(st) {
+      const ff = state.ff, g = (ff === 1 ? st.g1 : st.g2) || [0, 1, 1, 1, 0, 1];
+      const inp = ffInputs(st, ff);
+      const val = { ...inp, G1: g[0], G2: g[1], G3: g[2], G4: g[3], G5: g[4], G6: g[5] };
+      const nxt = nandNext(g, inp.D, inp.CP, inp.PRE, inp.CLR);
+      for (const nm of ["D", "CP", "PRE", "CLR"]) {
+        $("in-" + nm).textContent = String(inp[nm]);
+        $("in-box-" + nm).setAttribute("stroke", inp[nm] ? HI : "#334155");
+      }
+      let active = 0;
+      GATES.forEach((gd, gi) => {
+        gd.ins.forEach((src, k) => {
+          const v = val[src];
+          $(`gin-${gi}-${k}`).setAttribute("stroke", v ? HI : LO);
+          $(`gtx-${gi}-${k}`).textContent = `${src}=${v}`;
+          $(`gtx-${gi}-${k}`).setAttribute("fill", v ? "#86efac" : "#94a3b8");
+        });
+        const chg = nxt[gi] !== g[gi];
+        active += chg ? 1 : 0;
+        $("gval-" + gi).textContent = String(g[gi]);
+        $("gout-" + gi).setAttribute("stroke", g[gi] ? HI : LO);
+        $("gbody-" + gi).setAttribute("stroke", chg ? "#f59e0b" : "#64748b");
+        $("gbody-" + gi).setAttribute("stroke-width", chg ? 3.2 : 1.8);
+        $("gbub-" + gi).setAttribute("stroke", chg ? "#f59e0b" : "#64748b");
+      });
+      $("out-Q").textContent = String(g[4]); $("out-QN").textContent = String(g[5]);
+      $("out-box-Q").setAttribute("stroke", g[4] ? HI : "#334155");
+      $("out-box-QN").setAttribute("stroke", g[5] ? HI : "#334155");
+      const sw = st.status || {}, qb = ff === 1 ? sw.q1b : sw.q2b;
+      const osc = ff === 1 ? sw.osc1 : sw.osc2, stable = ff === 1 ? st.stable1 : st.stable2;
+      $("beh-txt").textContent = `Verhaltensmodell: Q = ${qb ?? "-"}` + (stable && qb !== g[4] ? "  ≠ Gatter!" : "");
+      $("nd-foot").textContent = osc ? "SCHWINGT: Ausgangs-Latch kippt jeden Schritt (Q = /Q im Wechsel)"
+        : stable ? "ruhig: kein Gatter schaltet im nächsten Schritt"
+        : `unruhig: ${active} Gatter (orange) schalten im nächsten Schritt`;
+      $("nd-foot").setAttribute("fill", osc ? "#fca5a5" : stable ? "#94a3b8" : "#fbbf24");
+    }
+
+    // ---------- Status ----------
+    function setBtn(id, on, txt) {
+      const b = $(id); if (!b) return;
+      b.classList.toggle("on", Boolean(on));
+      if (txt !== undefined) b.textContent = txt;
+    }
+    const TT = [
+      { p: "L", c: "H", cp: "X", d: "X", q: "H", qn: "L", t: "Preset: Q sofort 1 (asynchron)", m: (i) => !i.PRE && i.CLR },
+      { p: "H", c: "L", cp: "X", d: "X", q: "L", qn: "H", t: "Clear: Q sofort 0 (asynchron)", m: (i) => i.PRE && !i.CLR },
+      { p: "L", c: "L", cp: "X", d: "X", q: "H*", qn: "H*", t: "verboten: Q = /Q = 1, Loslassen entscheidet", m: (i) => !i.PRE && !i.CLR },
+      { p: "H", c: "H", cp: "↑", d: "H", q: "H", qn: "L", t: "steigende Flanke übernimmt D = 1", m: (i) => i.PRE && i.CLR && i.CP && i.D },
+      { p: "H", c: "H", cp: "↑", d: "L", q: "L", qn: "H", t: "steigende Flanke übernimmt D = 0", m: (i) => i.PRE && i.CLR && i.CP && !i.D },
+      { p: "H", c: "H", cp: "L", d: "X", q: "Q0", qn: "/Q0", t: "speichern (CP = 0 oder fallende Flanke)", m: (i) => i.PRE && i.CLR && !i.CP },
+    ];
+    (function buildTT() {
+      $("tt-body").innerHTML = TT.map((r, i) => `<tr id="tt-${i}" class="tt-row"><td>${r.p}</td><td>${r.c}</td><td>${r.cp}</td><td>${r.d}</td><td>${r.q}</td><td>${r.qn}</td><td>${r.t}</td></tr>`).join("");
+    })();
+    function renderTT(st) {
+      const inp = ffInputs(st, state.ff);
+      $("tt-ff").textContent = "FF" + state.ff;
+      TT.forEach((r, i) => $("tt-" + i).classList.toggle("active", Boolean(r.m(inp))));
+    }
+    function applyStatus(st, fromWrite = false) {
+      state.st = st;
+      $("hw-badge").textContent = `HW: ${st.version || "--"}`;
+      $("sw-badge").textContent = `SW: ${st.sw_version || "--"}`;
+      $("ts-badge").textContent = `Build: ${st.build_ts || "--"}`;
+      const mb = $("mock-badge");
+      mb.textContent = st.mock ? "MOCK (taktgenaues Modell)" : "LIVE 100 MHz";
+      mb.className = "badge " + (st.mock ? "mock" : "live");
+      const sw = st.status || {};
+      const osc = sw.osc1 || sw.osc2, busy = sw.busy1 || sw.busy2;
+      $("hdr-pill").textContent = osc ? "SCHWINGT" : busy ? "UNRUHIG" : "RUHIG";
+      $("hdr-pill").className = "pill" + (osc ? " osc" : "");
+      const pins = st.pins || {};
+      for (const [k, v] of Object.entries(pins)) setBtn("pin-" + k, v);
+      setBtn("btn-chain", st.chain);
+      setBtn("btn-jit", st.jit_en);
+      setBtn("btn-gate-run", st.gate_run, st.gate_run ? "Gatter laufen" : "Gatter eingefroren");
+      $("btn-gstep1").disabled = $("btn-gstep3").disabled = Boolean(st.gate_run);
+      if (fromWrite || !state.initSynced) {
+        $("jit-p").value = String(st.jit_p ?? 1);
+        $("viol-sel").value = String(st.viol_policy ?? 0);
+        $("setup-num").value = String(st.setup_win ?? 0);
+        $("hold-num").value = String(st.hold_win ?? 0);
+      }
+      state.initSynced = true;
+      const pw = Object.values(pins).reduce((a, v, i) => a | (v << i), 0) | ((st.setup_win ?? 0) << 8) | ((st.hold_win ?? 0) << 12);
+      $("pins-sub").textContent = `PINS 0x${pw.toString(16).toUpperCase().padStart(4, "0")}`;
+      const qtxt = (gs, gns, b, stab, o) => o ? "schwingt / " + b : `${gs}${stab ? "" : "*"} / ${b}`;
+      $("kpi-q1").textContent = qtxt(st.g1?.[4], st.g1?.[5], sw.q1b, st.stable1, sw.osc1);
+      $("kpi-q2").textContent = qtxt(st.g2?.[4], st.g2?.[5], sw.q2b, st.stable2, sw.osc2);
+      const stTxt = (s, o) => o ? "osc" : s ? "ruhig" : "unruhig";
+      $("kpi-st").textContent = `${stTxt(st.stable1, sw.osc1)} / ${stTxt(st.stable2, sw.osc2)}`;
+      $("kpi-st").className = "v" + (osc ? " red" : busy ? " amber" : "");
+      $("kpi-settle").textContent = `${st.settle_last ?? 0} / ${st.settle_max ?? 0}`;
+      $("kpi-viol").textContent = String(st.viol_cnt ?? 0);
+      $("kpi-mism").textContent = String(st.mism_cnt ?? 0);
+      $("kpi-osc").textContent = String(st.osc_flag ?? 0);
+      $("kpi-osc").className = "v" + (st.osc_flag ? " red" : "");
+      $("kpi-evt").textContent = `${st.event_count ?? 0} / ${st.event_seq ?? 0}`;
+      $("ctrl-note").textContent = st.chain
+        ? "Kette: FF2.D = Q1, FF2.CP = CP1 – Q2 folgt Q1 eine Flanke später (2-FF-Synchronisierer)."
+        : !st.gate_run ? "Gatter eingefroren: Pins ändern nur die Eingänge, jeder Schritt schaltet alle Gatter einmal."
+        : st.jit_en ? `Jitter an: jedes Gatter setzt mit p=1/${2 ** ((st.jit_p ?? 1) + 1)} einen Schritt aus – Rennen lösen sich zufällig auf.`
+        : "Pins werden einzeln geschrieben (erst PRE/CLR, dann D, zuletzt CP). „Rennen“ schreibt D1 und CP1 in einem Zugriff.";
+      renderSchem(st);
+      renderTT(st);
+    }
+    async function postJson(url, body) {
+      state.pending += 1;
+      try {
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const js = await res.json();
+        if (!res.ok) throw new Error(js.error || res.statusText);
+        if (js.version !== undefined) { histCount += 1; applyStatus(js, true); }
+        return js;
+      } finally { state.pending = Math.max(0, state.pending - 1); }
+    }
+    function flags(ev) {
+      return (ev.busy1 || ev.busy2 ? '<span class="flg b">B</span>' : "")
+        + (ev.osc1 || ev.osc2 ? '<span class="flg o">O</span>' : "")
+        + (ev.mism_flag ? '<span class="flg m">M</span>' : "")
+        + (ev.viol_flag ? '<span class="flg v">S</span>' : "");
+    }
+    async function poll() {
+      if (state.frozen || state.pending > 0) return;
+      try {
+        const st = await (await fetch("/api/status")).json();
+        if (!state.frozen && state.pending === 0) { applyStatus(st, false); histCount += 1; }
+        const evRes = await (await fetch(`/api/events?since_id=${state.lastId}&limit=80`)).json();
+        $("evt-ovf").style.display = evRes.overflow ? "" : "none";
+        $("evt-ovf").textContent = `FIFO voll: ${Number(evRes.dropped || 0)} verworfen`;
+        if (!state.frozen) {
+          const tb = $("evt-tbody");
+          (evRes.events || []).forEach((ev) => {
+            state.lastId = Math.max(state.lastId, ev.id || 0);
+            const tr = document.createElement("tr");
+            tr.innerHTML = `<td>${ev.id}</td><td>${Number(ev.t_us).toFixed(2)}</td><td>${Number(ev.dt_us || 0).toFixed(2)}</td>`
+              + `<td>${ev.q1s}/${ev.q1b}</td><td>${ev.q2s}/${ev.q2b}</td><td>${flags(ev) || "-"}</td>`
+              + `<td>0x${Number(ev.status_16).toString(16).toUpperCase().padStart(4, "0")}</td>`;
+            tb.insertBefore(tr, tb.firstChild);
+            while (tb.children.length > 120) tb.removeChild(tb.lastChild);
+          });
+        }
+      } catch (_e) {}
+    }
+
+    // ---------- Bedienung ----------
+    function setFF(ff) {
+      state.ff = ff;
+      $("btn-ff1").classList.toggle("active", ff === 1);
+      $("btn-ff2").classList.toggle("active", ff === 2);
+      if (state.st) { renderSchem(state.st); renderTT(state.st); }
+    }
+    $("btn-ff1").addEventListener("click", () => setFF(1));
+    $("btn-ff2").addEventListener("click", () => setFF(2));
+    $("btn-gate-run").addEventListener("click", () => postJson("/api/ctrl", { gate_run: state.st?.gate_run ? 0 : 1 }));
+    $("btn-gstep1").addEventListener("click", () => postJson("/api/ctrl", { gate_steps: 1 }));
+    $("btn-gstep3").addEventListener("click", () => postJson("/api/ctrl", { gate_steps: 3 }));
+    ["d1", "cp1", "pre1_n", "clr1_n", "d2", "cp2", "pre2_n", "clr2_n"].forEach((k) =>
+      $("pin-" + k).addEventListener("click", () => postJson("/api/pins", { [k]: state.st?.pins?.[k] ? 0 : 1 })));
+    $("btn-cp-pulse").addEventListener("click", () => postJson("/api/ctrl", { step_clk: 1 }));
+    $("btn-race").addEventListener("click", async () => {
+      await postJson("/api/pins", { d1: 0, cp1: 0 });
+      await postJson("/api/pins", { d1: 1, cp1: 1, together: 1 });
+    });
+    $("btn-preclr").addEventListener("click", async () => {
+      await postJson("/api/pins", { pre1_n: 0, clr1_n: 0 });
+      await postJson("/api/pins", { pre1_n: 1, clr1_n: 1, together: 1 });
+    });
+    $("btn-chain").addEventListener("click", () => postJson("/api/ctrl", { chain: state.st?.chain ? 0 : 1 }));
+    $("btn-jit").addEventListener("click", () => postJson("/api/ctrl", { jit_en: state.st?.jit_en ? 0 : 1, jit_p: Number($("jit-p").value) }));
+    $("jit-p").addEventListener("change", (e) => postJson("/api/ctrl", { jit_p: Number(e.target.value) }));
+    $("viol-sel").addEventListener("change", (e) => postJson("/api/ctrl", { viol_policy: Number(e.target.value) }));
+    $("btn-apply-win").addEventListener("click", () => postJson("/api/pins", { setup_win: Number($("setup-num").value || 0), hold_win: Number($("hold-num").value || 0) }));
+    $("btn-soft-rst").addEventListener("click", () => postJson("/api/ctrl", { soft_reset: 1 }));
+    $("btn-clr-cnt").addEventListener("click", () => postJson("/api/ctrl", { clear_cnt: 1 }));
+    $("btn-clr-evt").addEventListener("click", () => { $("evt-tbody").innerHTML = ""; state.lastId = 0; postJson("/api/ctrl", { clear_events: 1 }); });
+    $("btn-freeze").addEventListener("click", () => {
+      state.frozen = !state.frozen;
+      $("btn-freeze").classList.toggle("on", state.frozen);
+      $("btn-freeze").textContent = state.frozen ? "Frozen" : "Freeze";
+    });
+
+    // ---------- Sweep ----------
+    function renderSweep(sw) {
+      const res = sw.results || [], strip = $("sweep-strip");
+      strip.innerHTML = "";
+      strip.style.gridTemplateColumns = `repeat(${res.length}, 1fr)`;
+      strip.style.gridTemplateRows = "1fr 18px";
+      res.forEach((r) => {
+        const c = document.createElement("div");
+        const kind = r.osc === r.n ? "c-osc" : r.new === r.n ? "c-new" : r.old === r.n ? "c-old" : "c-mix";
+        c.className = `cell ${kind}` + (r.offset === 0 ? " c-zero" : "");
+        const big = r.n === 1 ? (kind === "c-osc" ? "X" : kind === "c-new" ? "N" : "A") : `${Math.round(100 * r.new / r.n)}%`;
+        c.innerHTML = `<b>${big}</b>${r.offset > 0 ? "+" : ""}${r.offset}`;
+        c.title = `offset ${r.offset}: neu ${r.new}, alt ${r.old}, schwingt ${r.osc}, Unruhe Ø ${r.settle_mean.toFixed(1)}`;
+        strip.appendChild(c);
+      });
+      res.forEach((r) => {
+        const c = document.createElement("div");
+        c.className = "cell beh " + (r.beh_new === r.n ? "c-new" : r.beh_new === 0 ? "c-old" : "c-mix");
+        c.textContent = r.setup_n || r.hold_n ? "V!" : "V";
+        strip.appendChild(c);
+      });
+      $("sw-lbl-lo").textContent = `${res[0]?.offset ?? "-"} (D früh)`;
+      $("sw-lbl-hi").textContent = `(D spät) ${res[res.length - 1]?.offset ?? "-"}`;
+      const pat = res.map((r) => r.osc === r.n ? "X" : r.new === r.n ? "N" : r.old === r.n ? "A" : "?").join("");
+      $("stim-res").textContent = `D→${sw.d}: Gatter ${pat} · ${sw.repeat} Läufe/Offset · Fenster ${sw.setup_win}/${sw.hold_win}`;
+      $("stim-res").dataset.pattern = pat;
+    }
+    $("btn-sweep").addEventListener("click", async () => {
+      $("stim-res").textContent = "Sweep läuft …";
+      try {
+        renderSweep(await postJson("/api/sweep", { d: Number($("stim-d").value), from: Number($("sw-from").value),
+          to: Number($("sw-to").value), repeat: Number($("sweep-rep").value) }));
+      } catch (e) { $("stim-res").textContent = "Fehler: " + e.message; }
+    });
+
+    // ---------- Metastabilitaet ----------
+    function renderHist(m) {
+      const s = $("hist-svg");
+      s.innerHTML = "";
+      const W = 760, H = 170, L = 40, R = 10, T = 14, B = 22;
+      const hist = m.hist || [];
+      const kmax = Math.max(16, ...hist.map((h) => h.k)) + 1;
+      const nmax = Math.max(1, ...hist.map((h) => h.n));
+      const ly = (v) => T + (H - T - B) * (1 - Math.log10(Math.max(v, 0.5) / 0.5) / Math.log10(nmax / 0.5));
+      const xk = (k) => L + (W - L - R) * (k / kmax);
+      const bw = Math.max(2, (W - L - R) / kmax - 2);
+      for (let p = 1; p <= nmax; p *= 10) {
+        el("line", { x1: L, x2: W - R, y1: ly(p), y2: ly(p), stroke: "#1e2d44", "stroke-width": 1 }, s);
+        el("text", { x: L - 4, y: ly(p) + 3, "text-anchor": "end", fill: "#64748b", "font-size": 9, "font-family": "Consolas" }, s, String(p));
+      }
+      for (let k = 0; k <= kmax; k += Math.max(1, Math.ceil(kmax / 16))) {
+        el("text", { x: xk(k) + bw / 2, y: H - 6, "text-anchor": "middle", fill: "#64748b", "font-size": 9, "font-family": "Consolas" }, s, String(k));
+      }
+      hist.forEach((h) => {
+        el("rect", { class: "hbar", x: xk(h.k), y: ly(h.n), width: bw, height: H - B - ly(h.n),
+                     fill: h.k >= 5 ? "#38bdf8" : "#334155", opacity: .85 }, s).appendChild(
+          (() => { const t = document.createElementNS(NS, "title"); t.textContent = `${h.k} Schritte: ${h.n}`; return t; })());
+      });
+      const f = m.fit;
+      if (f && f.points && f.points.length >= 2) {
+        const mk = f.points.reduce((a, p) => a + p.k, 0) / f.points.length;
+        const ml = f.points.reduce((a, p) => a + p.ln_p, 0) / f.points.length;
+        const b = -1 / f.tau_steps, a = ml - b * mk, n = m.runs;
+        const cnt = (k) => n * Math.exp(a + b * k) * (Math.exp(-b) - 1);   // n * (P(>k-1) - P(>k))
+        const pts = [];
+        for (let k = f.k_from; k <= Math.min(kmax, f.k_to + 6); k += 0.5) {
+          const y = ly(cnt(k));
+          if (y >= T && y <= H - B) pts.push(`${xk(k) + bw / 2},${y}`);
+        }
+        el("polyline", { id: "fit-line", points: pts.join(" "), fill: "none", stroke: "#f59e0b", "stroke-width": 2.2, "stroke-dasharray": "6 4" }, s);
+        el("text", { x: W - R - 4, y: T + 10, "text-anchor": "end", fill: "#fbbf24", "font-size": 12, "font-family": "Consolas" }, s,
+           `τ = ${f.tau_steps.toFixed(2)} Schritte = ${f.tau_ns.toFixed(1)} ns`);
+      }
+      el("text", { x: L + 4, y: T + 10, fill: "#94a3b8", "font-size": 10, "font-family": "Consolas" }, s,
+         "Häufigkeit (log) über unruhige Schritte bis zur Ruhe · Gerade = exp. Ausklingen");
+    }
+    $("btn-meta").addEventListener("click", async () => {
+      $("meta-res").textContent = "Messung läuft …";
+      try {
+        const m = await postJson("/api/meta", { runs: Number($("meta-runs").value), d: 1 });
+        renderHist(m);
+        $("meta-res").textContent = `${m.runs} Läufe · P(Q=1) = ${m.p_q1.toFixed(3)} · ungelöst: ${m.unresolved}`
+          + (m.fit ? ` · τ = ${m.fit.tau_steps.toFixed(2)} Schritte` : " · kein Fit (Jitter aus?)");
+        $("meta-res").dataset.tau = m.fit ? m.fit.tau_steps : "";
+        $("meta-sub").textContent = `Jitter ${m.jit_en ? "p=1/" + 2 ** (m.jit_p + 1) : "aus"}`;
+      } catch (e) { $("meta-res").textContent = "Fehler: " + e.message; }
+    });
+
+    renderHist({ hist: [], runs: 0 });
+    poll();
+    setInterval(poll, 400);
+  </script>
+</body>
+</html>

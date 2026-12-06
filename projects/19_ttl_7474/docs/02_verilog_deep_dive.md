@@ -1,0 +1,81 @@
+# 19_ttl_7474 — Verilog Deep Dive & AXI4-Lite Register-Map
+
+## Modul-Hierarchie
+
+~~~
+axi_ttl_7474            AXI4-Lite-Slave, Register, W1P-Impulse, USR_ACCESSE2
+├── ttl_7474_core       Synchronisierer, Stimulus, Jitter, Vergleich, Statuswort
+│   ├── ttl7474_nand ×2 6 NAND3 als Register (FF1, FF2)
+│   └── ttl7474_beh  ×2 Verhaltensmodell mit Setup/Hold-Fenster (FF1, FF2)
+├── evt_detect          schreibt bei jeder Änderung des Statusworts ein Ereignis
+└── evt_log             common/rtl: 64 Einträge, Zeitstempel, Überlauf
+~~~
+
+## ttl7474_nand — Gatter als Register
+
+~~~verilog
+assign g_nxt[0] = ~(pre_n & g[3] & g[1]);   // G1
+assign g_nxt[1] = ~(g[0]  & clr_n & cp);    // G2
+assign g_nxt[2] = ~(g[1]  & cp & g[3]);     // G3
+assign g_nxt[3] = ~(g[2]  & clr_n & d);     // G4
+assign g_nxt[4] = ~(pre_n & g[1] & g[5]);   // G5 = Q
+assign g_nxt[5] = ~(g[4]  & g[2] & clr_n);  // G6 = /Q
+assign stable   = (g_nxt == g);
+~~~
+
+Pro Takt übernimmt jedes Gatter `g_nxt`, außer `hold[i]` ist gesetzt (Jitter) oder `step = 0` (eingefroren). Es gibt keine kombinatorische Schleife: Die Rückkopplungen laufen alle über die Register `g`. `stable` heißt: Kein Gatter würde sich im nächsten Schritt ändern. Der Ruhezustand nach Reset ist `G_INIT = 6'b10_1110` (Q = 0 bei CP = 0, D = 0).
+
+## ttl_7474_core
+
+| Teil | Funktion |
+| :--- | :--- |
+| `pin_s1/pin_s2` | 2-FF-Synchronisierer (`ASYNC_REG`) für alle 8 Pins. Alle Pins haben dieselbe Latenz, gleichzeitige Änderungen bleiben gleichzeitig |
+| `rng` | xorshift64, 64 neue Bits je Takt. 4 × 12 Bits ergeben je Gatter einen Aussetzer mit p = 2^−(jit_p+1); Bit 63/62 ist der Zufallswert für Policy 3 |
+| `step_cnt` | `step_clk` erzeugt einen CP1-Puls von 8 Takten |
+| `sr_cnt` | `soft_reset` zieht 8 Takte lang CLR_n an beiden FFs (statt die Gatter hart zu setzen) |
+| Stimulus | wie in 18: 32 Takte Vorlauf mit D = /Ziel, dann D-Wechsel und CP-Flanke im Abstand `offset`, 64 Takte Nachlauf. Ergebnis: Q beider Modelle, `osc` (Gatter am Ende nicht in Ruhe), Zahl der unruhigen Schritte |
+| `unst1/2` | zählt Gatterschritte ohne Ruhe. Beim Erreichen der Ruhe → `settle_last`/`settle_max`; ab 256 → `osc1/2` |
+| `m1_s/m2_s` | letzter Vergleich Gatter ↔ Verhalten in Ruhe. Während Unruhe gilt er weiter, eine Abweichung zählt also einmal |
+| `q1s … q2ns` | Q und /Q des Gatters, nur in Ruhe übernommen. Sonst würde das Schwingen mit 50 MHz das Event-FIFO fluten |
+
+### Statuswort (`STATUS[15:0]`, Quelle des Event-Logs)
+
+| Bit | Name | Bit | Name |
+| :---: | :--- | :---: | :--- |
+| 0 | Q1 Gatter (in Ruhe) | 8 | osc1 |
+| 1 | /Q1 Gatter (in Ruhe) | 9 | osc2 |
+| 2 | Q2 Gatter (in Ruhe) | 10 | viol_flag |
+| 3 | /Q2 Gatter (in Ruhe) | 11 | mism_flag |
+| 4 | Q1 Verhalten | 12 | viol_tgl |
+| 5 | Q2 Verhalten | 13 | mism_tgl |
+| 6 | FF1 unruhig | 14 | chain |
+| 7 | FF2 unruhig | 15 | stim_busy |
+
+## Register-Map (`0x43C00000`)
+
+| Offset | Name | Zugriff | Inhalt |
+| :---: | :--- | :---: | :--- |
+| `0x00` | CTRL | R/W | `[1:0]` Policy, `[2]` chain, `[3]` jit_en, `[5:4]` jit_p, `[6]` gate_run (Reset 1); W1P `[8]` soft_reset, `[9]` clear_cnt, `[10]` step_clk, `[11]` gate_step |
+| `0x04` | PINS | R/W | `[7:0]` D1 CP1 PRE1_n CLR1_n D2 CP2 PRE2_n CLR2_n (Reset `0xCC`), `[11:8]` setup_win, `[15:12]` hold_win |
+| `0x08` | STATUS | R | `[15:0]` Statuswort, `[31:16]` event_seq |
+| `0x0C` | GATES | R | `[5:0]` G1–G6 FF1, `[13:8]` FF2, `[16]`/`[17]` Ruhe, `[27:24]` wirksam D1 CP1 D2 CP2, `[31]` osc_flag |
+| `0x10` | VIOL_CNT | R | Setup/Hold-Verletzungen des Verhaltensmodells |
+| `0x14` | MISM_CNT | R | Abweichungen Gatter ↔ Verhalten |
+| `0x18` | VERSION | R | `0x19MMPPPP` aus `VERSION` |
+| `0x1C` | BUILD_TS | R | `USR_ACCESSE2` |
+| `0x20`–`0x30` | Event-Log | | Standard aus `common`: EVT_STATUS, TS, DATA, CTRL (W1P pop/clr), TIME_NOW |
+| `0x34` | STIM | R/W | `[7:0]` offset (signed), `[8]` D-Ziel, W1P `[9]` arm |
+| `0x38` | STIM_RES | R | `[0]` done `[1]` busy `[2]` setup `[3]` hold `[4]` Q Verhalten `[5]` Q Gatter `[6]` osc, `[15:8]` offset, `[31:16]` unruhige Schritte |
+| `0x3C` | SETTLE | R | `[15:0]` letzte, `[31:16]` längste Unruhe FF1 (Gatterschritte) |
+
+Alle Zugriffe als ein 32-Bit-Wort. Wer PINS byteweise oder über `struct.pack_into` schreibt, erzeugt Zwischenwerte, und das Gattermodell reagiert darauf wie ein echter Chip.
+
+## Tests
+
+`scripts/sim.sh` führt drei Testbenches aus und verlangt jeweils `Summary: N/N passed (failed=0)`.
+
+- `tb/tb_ttl7474_nand.v` (29 Prüfungen, nur das Gattermodell): Ruhezustand; t_PLH = 2, t_PHL = 3; Sperre gegen D-Wechsel bei CP = 1; kein /Q-Glitch (A6); PRE/CLR einzeln, beide, „wer zuletzt losgelassen wird, gewinnt“, gleichzeitiges Loslassen schwingt; Setup/Hold-Grenzen für 0→1 und 1→0; Jitter löst Rennen auf (50 Versuche); Einfrieren mit `step = 0`.
+- `tb/tb_ttl_7474.v` (31 Prüfungen, Kern): beide Modelle gegeneinander, PRE/CLR, Flanke während CLR, Schwingen ohne Abweichung, Kette, Stimulus (Rennen, Abweichung einmal gezählt, Setup-Fenster mit Policy, Hold), Jitter, Einzelschritt, `clear_cnt`, `soft_reset` ohne Phantomflanke.
+- `tb/tb_axi_ttl_7474.v` (24 Prüfungen, über AXI4-Lite): Version, Reset-Werte, D/CP einzeln vs. in einem Zugriff, `soft_reset`, Kette mit `step_clk`, Einfrieren und Einzelschritte, STIM/STIM_RES, Byte-Strobes, Zähler, Event-Log mit POP, Überlauf und `clr_log`.
+
+Gegenproben: Wird im Gattermodell eine Leitung entfernt (G2 an G1, G4 an G3) oder `G_INIT` vertauscht, fallen gezielt die passenden Prüfungen. Die alte Abweichungszählung fällt in C3 und X9.

@@ -1,0 +1,70 @@
+# 19_ttl_7474 — Build-, Deploy- & Test-Workflow
+
+Bearbeitet wird nur in der WSL-Arbeitskopie `~/FPGA/myd_c7z020_v2/19_ttl_7474`. Das Repo unter `~/git/MYD-C7Z020` ist reine Durchgangsstation. Das Projekt wurde mit `common/scripts/new_project.sh 19 ttl_7474` aus 18 erzeugt.
+
+## 1. Tests
+
+~~~bash
+cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
+./scripts/sim.sh        # tb_ttl7474_nand 29/29, tb_ttl_7474 31/31, tb_axi_ttl_7474 24/24
+./scripts/test_sw.sh    # SW_TEST_OK (35 Checks), HW_SMOKE_MOCK_OK
+~~~
+
+`test_sw.sh` startet das Backend mit dem taktgenauen Mock, prüft die REST-API und die Seite und lässt danach `sw/hw_smoke.py` gegen das Mock laufen.
+
+## 2. Version erhöhen
+
+~~~bash
+./scripts/bump_version.sh hw patch   # nach RTL-Änderung, danach Build
+./scripts/bump_version.sh sw patch   # nach SW/UI-Änderung
+./scripts/bump_version.sh show
+~~~
+
+## 3. Vivado 2026.2 + Bootgen
+
+~~~bash
+./scripts/build.sh 2>&1 | grep -E 'CHECK:|ERROR:|Build script completed'
+~~~
+
+`vivado/build.tcl` bricht ab bei negativem Slack, einem Latch oder **einem einzigen FDCE/FDPE**: Das Design braucht keine asynchronen Flipflops, PRE_n und CLR_n sind synchrone Logik zum 100-MHz-Takt. Log unter `/mnt/d/vivado_builds/19_ttl_7474/vivado.log`.
+
+## 4. Board-Kurztest ohne Dashboard
+
+~~~bash
+./scripts/hw_smoke.sh                          # lädt den Bitstream, Prüfungen 1–5
+./scripts/hw_smoke.sh --runs 3000 --jit-p 3    # Metastabilität mit schwachem Rauschen
+~~~
+
+Gibt Version, Grundfunktion, das Rennen über AXI, die Setup/Hold-Tabelle des Gattermodells und die Metastabilitäts-Statistik (Histogramm, τ, erwartete und gemessene ungelöste Fälle) aus. Die Ausgabe landet auch in `build/hw_smoke_<Zeit>.txt`. Das Skript beendet ein laufendes Web-Backend; danach `deploy.sh --no-fpga`.
+
+## 5. Deploy
+
+~~~bash
+./scripts/deploy.sh             # Bitstream + Software
+./scripts/deploy.sh --no-fpga   # nur Software und VERSION
+~~~
+
+Kopiert werden `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` und `common/py`. Das Mock-Modell `ttl7474_sim.py` braucht das Board nicht.
+
+## 6. Screenshots
+
+~~~bash
+./scripts/make_screenshots.sh --live   # vom Board, für docs/images
+./scripts/make_screenshots.sh --mock   # ohne Board
+~~~
+
+Der Hook `scripts/screenshot_hook.py` prüft jedes Bild: Gatterwerte im Schaltbild gegen die API und gegen die NAND-Gleichungen, Sweep-Muster `NNNNXAAA`, τ zwischen 1,5 und 4, Kette Q1 = Q2 = 1. Mock und Board bestehen dieselben Prüfungen.
+
+## 7. Bildtafeln (optional)
+
+`scripts/import_images.sh` übernimmt generierte Erklärgrafiken aus dem Windows-Download-Ordner nach `docs/images/` und trägt sie in `docs/19_ttl_7474_doku.md` ein (Auswahl per Nummer, Vorschau mit `feh`).
+
+## 8. Commit & Push
+
+~~~bash
+cd ~/FPGA/myd_c7z020_v2
+common/scripts/push_project.sh -n common 19_ttl_7474            # Vorschau
+common/scripts/push_project.sh -m "Titel" -b "Text" common 19_ttl_7474
+~~~
+
+`common` gehört dazu, weil `fpga_common.py` geändert wurde (32-Bit-Zugriff, `EventPoller.reset_time()`). Vorher `*.bak_*` aus `common/py` entfernen.

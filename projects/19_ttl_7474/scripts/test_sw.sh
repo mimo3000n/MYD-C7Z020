@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# test_sw.sh - Backend 19_ttl_7474 gegen das taktgenaue Mock-Modell (ohne Board)
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WEB_PY="$ROOT/sw/ttl_7474_web.py"
+
+head -n 1 "$WEB_PY" | grep -q '^#!/usr/bin/env python3'
+test -x "$WEB_PY"
+"$WEB_PY" --help >/dev/null
+python3 -m py_compile "$WEB_PY" "$ROOT/sw/ttl7474_sim.py" "$ROOT/sw/hw_smoke.py"
+
+python3 - "$ROOT" <<'PYEOF'
+import json, sys, threading, time, urllib.error, urllib.request
+from pathlib import Path
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "sw"))
+import ttl_7474_web as mod  # noqa: E402
+from web_base import ReusableThreadingHTTPServer, make_handler  # noqa: E402
+
+n_ok = 0
+def ok(cond, msg):
+    global n_ok
+    assert cond, msg
+    n_ok += 1
+
+b = mod.Ttl7474Backend(mock=True)
+h = make_handler(root / "sw" / "web_ui", root / "VERSION", b.get_status,
+                 events_fn=lambda s, l: b.events_payload(since_id=s, limit=l),
+                 post_handlers={"/api/ctrl": b.set_ctrl, "/api/pins": b.set_pins, "/api/stim": b.stim,
+                                "/api/sweep": b.sweep, "/api/meta": b.meta})
+srv = ReusableThreadingHTTPServer(("127.0.0.1", 0), h)
+port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+def get(p): return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{p}", timeout=30).read())
+def post(p, body):
+    rq = urllib.request.Request(f"http://127.0.0.1:{port}{p}", data=json.dumps(body).encode(),
+                                headers={"Content-Type": "application/json"}, method="POST")
+    return json.loads(urllib.request.urlopen(rq, timeout=60).read())
+def post_err(p, body):
+    try:
+        post(p, body)
+    except urllib.error.HTTPError as e:
+        return e.code
+    return 200
+
+try:
+    st = get("/api/status")
+    ok(st["version"] == st["hw_version_expected"] and st["hw_ok"] and st["mock"], "Version/Mock")
+    ok(st["pins"] == {"d1": 0, "cp1": 0, "pre1_n": 1, "clr1_n": 1, "d2": 0, "cp2": 0, "pre2_n": 1, "clr2_n": 1}, st["pins"])
+    ok(st["g1"] == [0, 1, 1, 1, 0, 1] and st["stable1"] and st["gate_run"] == 1, "Ruhezustand")
+    html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read().decode()
+    ok("__ASSET_VER__" not in html, "Cache-Buster ersetzt")
+    for nid in ("schem-svg", "btn-freeze", "hw-badge", "pin-d1", "pin-clr2_n", "btn-race", "btn-gstep1",
+                "sweep-strip", "hist-svg", "tt-body", "evt-tbody", "renderSchem(st)", "nandNext("):
+        ok(nid in html, ("UI-Element fehlt", nid))
+    st = post("/api/pins", {"d1": 1, "cp1": 1})
+    ok(st["status"]["q1s"] == 1 and st["status"]["q1b"] == 1 and st["settle_last"] == 3, "Pins einzeln: Q1=1, 3 Schritte")
+    post("/api/ctrl", {"soft_reset": 1, "clear_cnt": 1})
+    post("/api/pins", {"d1": 0, "cp1": 0})
+    post("/api/pins", {"d1": 1, "cp1": 1, "together": 1})
+    st = get("/api/status")
+    ok(st["osc_flag"] == 1 and st["stable1"] == 0, "together=1: Rennen, Gatter schwingt")
+    st = post("/api/ctrl", {"soft_reset": 1, "clear_cnt": 1})
+    ok(st["osc_flag"] == 0 and st["stable1"] == 1, "soft_reset beruhigt")
+    post("/api/pins", {"d1": 0, "cp1": 0})
+    st = post("/api/ctrl", {"gate_run": 0})
+    st = post("/api/pins", {"d1": 1})
+    ok(st["g1"] == [0, 1, 1, 1, 0, 1] and st["stable1"] == 0, "gate_run=0 friert ein")
+    st = post("/api/ctrl", {"gate_steps": 2})
+    ok(st["g1"] == [1, 1, 1, 0, 0, 1] and st["stable1"] == 1, ("2 Einzelschritte", st["g1"]))
+    post("/api/ctrl", {"gate_run": 1})
+    pat = lambda sw: "".join("N" if r["new"] else "O" if r["old"] else "X" for r in sw["results"])  # noqa: E731
+    sw = post("/api/sweep", {"from": -4, "to": 3, "d": 1})
+    ok(pat(sw) == "NNNNXOOO", pat(sw))
+    sw = post("/api/sweep", {"from": -4, "to": 3, "d": 0})
+    ok(pat(sw) == "NNNXOOOO", pat(sw))
+    ok([r["beh_new"] for r in sw["results"]] == [1, 1, 1, 1, 1, 0, 0, 0], "Verhalten d=0 (setup_win 0)")
+    r = post("/api/stim", {"offset": 0, "d": 0})
+    ok((r["gate"], r["beh"]) == ("old", "new"), r)
+    post("/api/pins", {"setup_win": 2})
+    r = post("/api/stim", {"offset": 0, "d": 0})
+    ok((r["gate"], r["beh"], r["setup"]) == ("old", "old", 1), ("Setup-Fenster 2 + Policy halten", r))
+    st = get("/api/status")
+    ok(st["setup_win"] == 2 and st["pins"]["d1"] == 1, "Fenster-Byte aendert Pins nicht")
+    post("/api/pins", {"setup_win": 0})
+    post("/api/ctrl", {"jit_en": 1, "jit_p": 1, "clear_cnt": 1})
+    mt = post("/api/meta", {"runs": 400})
+    ok(mt["unresolved"] == 0 and 0.5 < mt["p_q1"] < 0.85, ("Meta p_q1", mt["p_q1"]))
+    ok(mt["fit"] and 1.5 < mt["fit"]["tau_steps"] < 3.5, ("tau", mt["fit"]))
+    post("/api/ctrl", {"jit_en": 0})
+    ok(post_err("/api/sweep", {"from": 3, "to": -3}) == 400, "sweep from > to -> 400")
+    ok(post_err("/api/sweep", {"from": -64, "to": 64, "repeat": 64}) == 400, "zu grosser Sweep -> 400")
+    post("/api/ctrl", {"soft_reset": 1, "clear_events": 1})
+    post("/api/pins", {"d1": 0, "cp1": 0, "pre1_n": 0})
+    post("/api/pins", {"pre1_n": 1})
+    ev = get("/api/events?limit=50")
+    evs = ev["events"]
+    i = next(k for k, e in enumerate(evs) if e["q1b"] == 1)
+    ok(evs[i]["q1s"] == 0 and evs[i]["busy1"] == 1, ("PRE: Verhalten zuerst, Gatter noch unruhig", evs[i]))
+    ok(any(e["q1s"] == 1 and e["busy1"] == 0 for e in evs[i:]), "PRE: Gatter folgt in Ruhe")
+    ok(all(e["t_us"] < 1000.0 for e in evs), ("Zeitbasis nach soft_reset", [e["t_us"] for e in evs[:3]]))
+finally:
+    srv.shutdown()
+    b.close()
+print(f"SW_TEST_OK ({n_ok} Checks)")
+PYEOF
+
+# hw_smoke.py unveraendert gegen das Mock-Modell (gleiche Registerkarte wie das Board)
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/common_py"
+cp "$ROOT/sw/hw_smoke.py" "$ROOT/VERSION" "$TMP/"
+cat > "$TMP/common_py/fpga_common.py" <<PYEOF
+import sys
+sys.path.insert(0, "$ROOT/sw")
+from ttl7474_sim import Ttl7474Sim
+def decode_usr_access_ts(raw): return "mock"
+def _ver():
+    kv = dict(l.strip().split("=", 1) for l in open("$ROOT/VERSION") if "=" in l)
+    return int(f'{int(kv["HW_PROJ"]):02d}{int(kv["HW_MAJOR"]):02d}{int(kv["HW_PATCH"]):04d}', 16)
+class DevMemRegFile(Ttl7474Sim):
+    def __init__(self, base_addr, span=0x10000):
+        super().__init__(hw_version=_ver())
+PYEOF
+SMOKE="$(python3 "$TMP/hw_smoke.py" --runs 200)"
+echo "$SMOKE" | grep -q '^ALL_OK$' || { echo "$SMOKE"; echo "HW_SMOKE_MOCK_FEHLER"; exit 1; }
+echo "HW_SMOKE_MOCK_OK"
