@@ -1,4 +1,4 @@
-<!-- source: ../04_workflow.md sha256:e28e43f7a034d642 -->
+<!-- source: ../04_workflow.md sha256:0cbae359b4b95f59 -->
 # 19_ttl_7474 — Build, deploy & test workflow
 
 *Deutsche Fassung: [../04_workflow.md](../04_workflow.md)*
@@ -57,7 +57,7 @@ Copied are `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` and `common/p
 ./scripts/make_screenshots.sh --mock   # without the board
 ~~~
 
-The hook `scripts/screenshot_hook.py` checks every image: gate values in the schematic against the API and against the NAND equations, sweep pattern `NNNNXAAA`, τ between 1.5 and 4, chain Q1 = Q2 = 1, for image 08 (delay 4, inertial) the pattern `N×16 X A×12` and 0 unresolved cases, for image 09 (G4 1/4) `N×5 X A×11` and the measurement at offset −3, for image 10 (G5 3/3) the profile line with more changes in G3/G4 than in G5/G6 and an output more than 3 clocks after the input. Before each image the hook resets delay, inertial mode and per-gate delay. Mock and board pass the same checks.
+The hook `scripts/screenshot_hook.py` checks every image: gate values in the schematic against the API and against the NAND equations, sweep pattern `NNNNXAAA`, τ between 1.5 and 4, chain Q1 = Q2 = 1, for image 08 (delay 4, inertial) the pattern `N×16 X A×12` and 0 unresolved cases, for image 09 (G4 1/4) `N×5 X A×11` and the measurement at offset −3, for image 10 (G5 3/3) the profile line with more changes in G3/G4 than in G5/G6 and an output more than 3 clocks after the input. Before each image the hook resets delay, inertial mode and per-gate delay (off, all gates 1/1). Image 01 checks that the selects then show 1/1 and are dimmed, image 09 that they show the board's values. Mock and board pass the same checks.
 
 ## 7. Illustration plates (optional)
 

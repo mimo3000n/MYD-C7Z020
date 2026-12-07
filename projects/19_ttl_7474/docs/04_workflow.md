@@ -56,7 +56,7 @@ Kopiert werden `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` und `comm
 ./scripts/make_screenshots.sh --mock   # ohne Board
 ~~~
 
-Der Hook `scripts/screenshot_hook.py` prüft jedes Bild: Gatterwerte im Schaltbild gegen die API und gegen die NAND-Gleichungen, Sweep-Muster `NNNNXAAA`, τ zwischen 1,5 und 4, Kette Q1 = Q2 = 1, bei Bild 08 (Laufzeit 4, Trägheit) das Muster `N×16 X A×12` und 0 ungelöste Fälle, bei Bild 09 (G4 1/4) `N×5 X A×11` und die Messung bei Offset −3, bei Bild 10 (G5 3/3) die Profilzeile mit mehr Wechseln in G3/G4 als in G5/G6 und einem Ausgang mehr als 3 Takte nach dem Eingang. Vor jedem Bild setzt der Hook Laufzeit, Trägheit und „je Gatter“ zurück. Mock und Board bestehen dieselben Prüfungen.
+Der Hook `scripts/screenshot_hook.py` prüft jedes Bild: Gatterwerte im Schaltbild gegen die API und gegen die NAND-Gleichungen, Sweep-Muster `NNNNXAAA`, τ zwischen 1,5 und 4, Kette Q1 = Q2 = 1, bei Bild 08 (Laufzeit 4, Trägheit) das Muster `N×16 X A×12` und 0 ungelöste Fälle, bei Bild 09 (G4 1/4) `N×5 X A×11` und die Messung bei Offset −3, bei Bild 10 (G5 3/3) die Profilzeile mit mehr Wechseln in G3/G4 als in G5/G6 und einem Ausgang mehr als 3 Takte nach dem Eingang. Vor jedem Bild setzt der Hook Laufzeit, Trägheit und „je Gatter“ zurück (aus, alle Gatter 1/1). Bild 01 prüft, dass die Auswahlen dann 1/1 zeigen und abgeblendet sind, Bild 09, dass sie die Werte des Boards zeigen. Mock und Board bestehen dieselben Prüfungen.
 
 ## 7. Bildtafeln (optional)
 

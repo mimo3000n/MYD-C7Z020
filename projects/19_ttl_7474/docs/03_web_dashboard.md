@@ -13,11 +13,11 @@
 | Bereich | Inhalt |
 | :--- | :--- |
 | oben links | 6-NAND-Schaltbild für FF1 oder FF2: Eingänge mit Pegel, an jedem Gattereingang Netzname und Wert (`G4=0`), Ausgänge Q/Q̄. **Orange umrandet sind die Gatter, die im nächsten Schritt schalten** (berechnet aus denselben Gleichungen wie `ttl7474_nand.v`). Darunter Q des Verhaltensmodells und der Zustand ruhig / unruhig / schwingt. „Gatter eingefroren“ plus „1 Schritt“ / „3 Schritte“ zeigt die Ausbreitung Schritt für Schritt |
-| oben rechts | 8 Pin-Schalter, CP1-Puls, „Rennen: D1 + CP1 zugleich“, „PRE + CLR los“, Kette, Jitter mit p, Laufzeit (1 … 15 Schritte) und „Trägheit“ (beide lösen soft_reset aus, die Laufzeit stellt den Sweep auf −4n … +3n), Policy, Setup/Hold-Fenster, soft_reset. Darunter ab HW `0x1903` „je Gatter“ mit ↑/↓ für G1 … G6 (je 1 … 4 Schritte; jede Änderung schaltet die Laufzeit je Gatter ein und löst soft_reset aus, Sweep −16 … +12). Funktionstabelle des 74x74 mit markierter aktiver Zeile, 8 Kennzahlen |
+| oben rechts | 8 Pin-Schalter, CP1-Puls, „Rennen: D1 + CP1 zugleich“, „PRE + CLR los“, Kette, Jitter mit p, Laufzeit (1 … 15 Schritte) und „Trägheit“ (beide lösen soft_reset aus, die Laufzeit stellt den Sweep auf −4n … +3n), Policy, Setup/Hold-Fenster, soft_reset. Darunter ab HW `0x1903` „je Gatter“ mit ↑/↓ für G1 … G6 (je 1 … 4 Schritte; jede Änderung schaltet die Laufzeit je Gatter ein und löst soft_reset aus, Sweep −16 … +12). Ist „je Gatter“ aus, sind die Auswahlen abgeblendet: Sie zeigen die gespeicherten Werte, die erst beim Einschalten wirken. „alle 1/1“ setzt alle Gatter zurück, ohne „je Gatter“ umzuschalten. Funktionstabelle des 74x74 mit markierter aktiver Zeile, 8 Kennzahlen |
 | unten links | Stimulus-Sweep: je Offset neu / alt / schwingt (bei ×8/×32 Anteil „neu“ in %), zweite Zeile Verhaltensmodell. Metastabilität: 200/1000/3000 Rennen, Histogramm der unruhigen Schritte mit logarithmischer Achse und gestrichelter τ-Fit-Geraden (Fit ab k = 5n, ab Laufzeit 2 auch τ in Laufzeiten). Die Messung läuft in der Mitte des Rennfensters aus dem letzten Sweep D → 1; ohne schwingenden Offset beim Standard-Offset. Ab HW `0x1904` steht darunter das Unruhe-Profil: mittlere Wechsel je Gatter, wann Eingangs- und Ausgangslatch ruhig werden, und P(Q = 1), wenn G2 während der Unruhe meist 0 war |
 | unten rechts | Event-Log: Q1/Q2 je Gatter und Verhalten, Flags B (unruhig), O (schwingt), M (Abweichung), S (Setup/Hold), Statuswort |
 
-## Screenshots (live, HW `0x19040000`, SW `v0.4.0`)
+## Screenshots (live, HW `0x19040000`, SW `v0.4.1`)
 
 ### 01 — Ruhezustand
 

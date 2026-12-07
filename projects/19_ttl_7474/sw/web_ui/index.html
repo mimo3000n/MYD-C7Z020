@@ -25,6 +25,8 @@
     .card-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
     .card-hdr h2 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--cyan); }
     .sub { font-size:11px; color:var(--muted); font-family:Consolas,monospace; }
+    #gd-grid select { padding:3px 2px; }
+    #gd-grid.dim select, #gd-grid.dim .sub { opacity:.4; }
     .svg-wrap { flex:1 1 auto; min-height:0; background:var(--panel2); border:1px solid #1b2a40; border-radius:8px; padding:4px; display:flex; }
     .svg-wrap svg { width:100%; height:100%; }
     svg text { font-family:Consolas,"DejaVu Sans Mono",monospace; }
@@ -140,6 +142,7 @@
       <div class="row" id="gd-row">
         <button id="btn-gd" title="Eigene Laufzeit je Gatter: steigende (↑) und fallende (↓) Flanke je 1 … 4 Schritte, für FF1 und FF2 gleich (ab HW 0x1903). Ersetzt dann die gemeinsame Laufzeit.">je Gatter</button>
         <span id="gd-grid"></span>
+        <button id="btn-gd-11" title="Alle Gatter auf ↑1 ↓1 setzen, ohne „je Gatter“ ein- oder auszuschalten">alle 1/1</button>
       </div>
       <div id="ctrl-note" class="note">--</div>
       <div class="tt-wrap"><table>
@@ -346,6 +349,8 @@
       setBtn("btn-inert", st.gate_inert);
       setBtn("btn-gd", st.gate_gd_en);
       $("gate-dly").disabled = Boolean(st.gate_gd_en);
+      $("gd-grid").classList.toggle("dim", !st.gate_gd_en);
+      $("gd-grid").title = st.gate_gd_en ? "" : "„je Gatter“ ist aus: die Werte sind gespeichert, wirken aber nicht. Eine Änderung schaltet „je Gatter“ ein.";
       $("gd-row").style.display = st.version && parseInt(st.version, 16) >= 0x19030000 ? "" : "none";
       setBtn("btn-gate-run", st.gate_run, st.gate_run ? "Gatter laufen" : "Gatter eingefroren");
       $("btn-gstep1").disabled = $("btn-gstep3").disabled = Boolean(st.gate_run);
@@ -463,6 +468,10 @@
     gdGrid.addEventListener("change", () => {
       $("sw-from").value = "-16"; $("sw-to").value = "12";
       postJson("/api/ctrl", { gate_gd: gdPairs(), gate_gd_en: 1, soft_reset: 1 });
+    });
+    $("btn-gd-11").addEventListener("click", () => {
+      for (let k = 0; k < 6; k++) { $(`gd-${k}-r`).value = "1"; $(`gd-${k}-f`).value = "1"; }
+      postJson("/api/ctrl", { gate_gd: gdPairs(), soft_reset: 1 });
     });
     $("btn-gd").addEventListener("click", () => {
       const on = state.st?.gate_gd_en ? 0 : 1;

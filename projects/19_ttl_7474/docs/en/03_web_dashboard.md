@@ -1,4 +1,4 @@
-<!-- source: ../03_web_dashboard.md sha256:a5371342599dea00 -->
+<!-- source: ../03_web_dashboard.md sha256:595918714c8ff65b -->
 # 19_ttl_7474 — Web dashboard & REST API
 
 *Deutsche Fassung: [../03_web_dashboard.md](../03_web_dashboard.md)*
@@ -16,11 +16,11 @@ The dashboard itself is in German; the screenshots below show the original UI.
 | Area | Content |
 | :--- | :--- |
 | top left | 6-NAND schematic for FF1 or FF2: inputs with level, net name and value at every gate input (`G4=0`), outputs Q/Q̄. **Gates outlined in orange switch in the next step** (computed from the same equations as `ttl7474_nand.v`). Below: Q of the behavioral model and the state settled / restless / oscillating. "Gatter eingefroren" (gates frozen) plus "1 Schritt" / "3 Schritte" (1 / 3 steps) shows the propagation step by step |
-| top right | 8 pin switches, CP1 pulse, "Rennen: D1 + CP1 zugleich" (race: D1 + CP1 at once), "PRE + CLR los" (release PRE + CLR), chain, jitter with p, delay (1 … 15 steps) and "Trägheit" (inertial; both trigger soft_reset, the delay sets the sweep to −4n … +3n), policy, setup/hold window, soft_reset. Below it, from HW `0x1903`, "je Gatter" (per gate) with ↑/↓ for G1 … G6 (1 … 4 steps each; every change switches the per-gate delay on and triggers soft_reset, sweep −16 … +12). Function table of the 74x74 with the active row highlighted, 8 key figures |
+| top right | 8 pin switches, CP1 pulse, "Rennen: D1 + CP1 zugleich" (race: D1 + CP1 at once), "PRE + CLR los" (release PRE + CLR), chain, jitter with p, delay (1 … 15 steps) and "Trägheit" (inertial; both trigger soft_reset, the delay sets the sweep to −4n … +3n), policy, setup/hold window, soft_reset. Below it, from HW `0x1903`, "je Gatter" (per gate) with ↑/↓ for G1 … G6 (1 … 4 steps each; every change switches the per-gate delay on and triggers soft_reset, sweep −16 … +12). While "je Gatter" is off, the selects are dimmed: they show the stored values, which only take effect when it is switched on. "alle 1/1" (all 1/1) resets all gates without switching "je Gatter" on or off. Function table of the 74x74 with the active row highlighted, 8 key figures |
 | bottom left | Stimulus sweep: per offset new / old / oscillates (with ×8/×32 share "new" in %), second row behavioral model. Metastability: 200/1000/3000 races, histogram of restless steps with logarithmic axis and dashed τ fit line (fit from k = 5n, from delay 2 on also τ in gate delays). The measurement runs in the middle of the race window from the last sweep D → 1; without an oscillating offset at the default offset. From HW `0x1904` the unrest profile follows below: mean changes per gate, when the input and output latches settle, and P(Q = 1) if G2 was mostly 0 during the unrest |
 | bottom right | Event log: Q1/Q2 per gate and behavior, flags B (restless), O (oscillates), M (mismatch), S (setup/hold), status word |
 
-## Screenshots (live, HW `0x19040000`, SW `v0.4.0`)
+## Screenshots (live, HW `0x19040000`, SW `v0.4.1`)
 
 ### 01 — Idle state
 

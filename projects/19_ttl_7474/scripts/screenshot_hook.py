@@ -19,6 +19,8 @@ READ_UI_JS = """() => ({
   tau: Number(document.getElementById('meta-res')?.dataset.tau || 0),
   metaText: document.getElementById('meta-res')?.textContent || '',
   profText: document.getElementById('meta-prof')?.textContent || '',
+  gdDim: document.getElementById('gd-grid')?.classList.contains('dim') ?? null,
+  gdSel: [0, 1, 2, 3, 4, 5].map(k => [Number(document.getElementById(`gd-${k}-r`)?.value), Number(document.getElementById(`gd-${k}-f`)?.value)]),
   bars: document.querySelectorAll('#hist-svg .hbar').length
 })"""
 
@@ -42,7 +44,8 @@ def _gates(snap: dict[str, Any]) -> tuple[list[int], list[int]]:
 def _v_rest(snap, _st):
     g, nxt = _gates(snap)
     assert g == nxt and g == [0, 1, 1, 1, 0, 1], f"Ruhezustand erwartet, G={g}"
-    return "Ruhezustand FF1: G1..G6=011101, Q=0, beide Modelle gleich"
+    assert snap["gdDim"] is True and snap["gdSel"] == [[1, 1]] * 6, ("je Gatter aus: Auswahl 1/1 und abgeblendet", snap["gdDim"], snap["gdSel"])
+    return "Ruhezustand FF1: G1..G6=011101, Q=0, beide Modelle gleich; je Gatter aus (1/1, abgeblendet)"
 
 
 def _v_capture(snap, _st):
@@ -95,6 +98,7 @@ def _v_gd(snap, _st):
     s = snap["st"]
     want = "N" * 5 + "X" + "A" * 11
     assert s["gate_gd_en"] == 1 and s["gate_gd"][3] == [1, 4], f"G4 1/4 erwartet: {s['gate_gd']}"
+    assert snap["gdDim"] is False and snap["gdSel"] == s["gate_gd"], ("Auswahl = Board, nicht abgeblendet", snap["gdDim"], snap["gdSel"])
     assert snap["pattern"] == want, f"Sweep-Muster {snap['pattern']!r} != {want!r}"
     assert "bei Offset -3" in snap["metaText"] and "ungelöst: 0" in snap["metaText"], snap["metaText"]
     assert snap["bars"] >= 3 and snap["tau"] > 0, snap["metaText"]
@@ -137,7 +141,7 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
         _unfreeze(page)
         _post(page, "/api/ctrl", {"soft_reset": 1, "clear_cnt": 1, "chain": 0, "jit_en": 0, "jit_p": 1,
                                   "gate_run": 1, "viol_policy": 0, "gate_dly": 0, "gate_inert": 0,
-                                  "gate_gd_en": 0})
+                                  "gate_gd_en": 0, "gate_gd": [[1, 1]] * 6})
         _post(page, "/api/pins", {"pre1_n": 1, "clr1_n": 1, "pre2_n": 1, "clr2_n": 1, "d1": 0, "cp1": 0,
                                   "d2": 0, "cp2": 0, "setup_win": 0, "hold_win": 0})
         page.click("#btn-ff1")
