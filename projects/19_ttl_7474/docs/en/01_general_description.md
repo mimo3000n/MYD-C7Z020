@@ -1,4 +1,4 @@
-<!-- source: ../01_allgemeine_beschreibung.md sha256:3239b5e546e96244 -->
+<!-- source: ../01_allgemeine_beschreibung.md sha256:c8f0edb414fdd8ea -->
 # 19_ttl_7474 — General description
 
 *Deutsche Fassung: [../01_allgemeine_beschreibung.md](../01_allgemeine_beschreibung.md)*
@@ -107,6 +107,33 @@ With transport delay, partial pulses run through the latches at offsets close to
 - **P(Q = 1):** with transport, the asymmetric 6-NAND structure decides the outcome almost completely (0.99 at n = 8). With inertial delay, P(Q = 1) approaches 0.5 and the noise decides.
 - **MTBF:** the run-out grows linearly with n, but τ with transport grows like n^1.5. That is why 98 of 1000 races remain unresolved at n = 8. The same applies to synchronizers: slower gates need a disproportionately longer resolution time.
 - **Histogram:** at n = 4 with inertial delay the distribution has two peaks. Some races resolve after a few steps, the rest only from about 5n; the fit starts at k = 5n (screenshot 08 in [03](03_web_dashboard.md)).
+
+## Delay per gate and edge (from HW 0x1903)
+
+With GDLY (0x40, bit 31) every gate G1 … G6 gets its own delay for the rising and the falling edge, 1 … 4 steps each; FF1 and FF2 share the values. The common delay from CTRL no longer applies.
+
+- **Transport with two edges:** the output is `tap(↑) OR tap(↓)` if the rising delay is not longer than the falling one, otherwise `tap(↑) AND tap(↓)`. A rising edge appears after ↑ steps, a falling edge after ↓ steps; a pulse shorter than the difference is swallowed. VHDL and Verilog simulators with separate rise and fall delays behave the same way.
+- **Inertial:** the new value must be present for ↑ steps (towards 1) or ↓ steps (towards 0) without interruption.
+- Stimulus and oscillation limit then use a fixed n = 4; the τ fit starts at 5 × the mean configured delay.
+
+**Board measurement** (sweep D → 1, −8 … +8, no jitter; then 1000 races with p = 1/4 in the middle of the window; "↑/↓" for the one changed gate, all others 1/1):
+
+| Setting | Race window | P(Q = 1) | τ (steps) |
+| :--- | :---: | :---: | :---: |
+| all 1/1 | 0 | 0.68 | 2.4 |
+| G1 3/3 · G2 3/3 · G4 3/3 | 0 | 0.70 · 0.70 · 0.67 | 3.9 · 3.9 · 4.2 |
+| G3 3/3 | **+2** | 0.78 | 3.3 |
+| G1 4/1 · G2 1/4 | 0 | **0.52 · 0.52** | 2.7 · 2.7 |
+| G3 4/1 | 0 | 0.64 | 2.3 |
+| G4 1/4 | **−3** | **0.35** | 3.0 |
+| G1 1/4 · G2 4/1 · G3 1/4 · G4 4/1 | **none** | – | – |
+| G5, G6 (3/3, 4/1, 1/4) | 0 | 0.66 … 0.69 | 2.3 … 3.0 |
+
+- **Only the input latches decide.** G5/G6 merely take over the result. Cross-check with 3000 races: all 1/1 0.677 and 0.683, G5 3/3 0.664, G6 3/3 0.685 (±0.009 each) – no difference beyond the noise. In the mock, with the same random stream, the values are exactly equal.
+- **G1/G2 mirror each other:** a slow rise of G1 acts like a slow fall of G2 (both 0.52), and G1 1/4 removes the window just like G2 4/1. G1 and G2 together form the latch on the CP side. In the G3/G4 pair, G3 1/4 and G4 4/1 remove the window; the other two directions are not mirror images (G3 4/1 stays at 0, G4 1/4 jumps to −3).
+- **Moving the window or tilting the probability:** for G3/G4 the delays mainly shift setup and hold. Only for G1/G2 does the window stay in place while P(Q = 1) still moves towards 0.5 – a preference in the proper sense. Anyone who measures a preference at a fixed offset must therefore first check whether the window has simply moved.
+- **When the window disappears,** no offset oscillates at step resolution (10 ns). A real chip would still have a window, just narrower than one step.
+- **τ** grows when a slow gate sits in the feedback loop of an input latch (3/3 in G1 … G4: 3.3 … 4.2). A single slow edge away from the race hardly changes τ.
 
 ## Behavioral model
 

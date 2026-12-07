@@ -4,12 +4,14 @@ module tb_ttl7474_nand;
     reg clk = 0, rst_n = 0, step = 1, d = 0, cp = 0, pre_n = 1, clr_n = 1;
     reg jit_en = 0, inert = 0;
     reg [3:0] dly = 0;
+    reg gd_en = 0;
+    reg [23:0] gd = 0;
     reg [5:0] hold = 0;
     wire [5:0] g;
     wire q, q_n, stable;
     integer pass_cnt = 0, fail_cnt = 0, i, k, n, res_max, res_sum, ok;
 
-    ttl7474_nand dut (.clk(clk), .rst_n(rst_n), .step(step), .hold(hold), .dly(dly), .inert(inert),
+    ttl7474_nand dut (.clk(clk), .rst_n(rst_n), .step(step), .hold(hold), .dly(dly), .inert(inert), .gd_en(gd_en), .gd(gd),
         .d(d), .cp(cp), .pre_n(pre_n), .clr_n(clr_n),
         .g(g), .q(q), .q_n(q_n), .stable(stable));
 
@@ -159,6 +161,47 @@ module tb_ttl7474_nand;
         inert = 0; start_n(0, 1); cp = 1; t(80);
         dly = 1; t(3); chk(q && stable, "F8: Wechsel der Laufzeit in Ruhe aendert nichts");
         dly = 0; inert = 0;
+
+        // H: Laufzeit je Gatter und Flanke (gd_en, ab 0x1903), Transport und Traegheit
+        gd_en = 1;
+        for (k = 0; k < 2; k = k + 1) begin
+            inert = k;
+            gd = 24'h000000;                       // alle 1/1 = altes Modell
+            start(0, 1); cp = 1;
+            t(1); chk(!q, "H1: alle 1/1: Q nach 1 Schritt noch 0");
+            t(1); chk(q, "H1: alle 1/1: t_PLH = 2");
+            start(1, 0); cp = 1;
+            t(2); chk(q, "H1: alle 1/1: Q nach 2 Schritten noch 1");
+            t(1); chk(!q, "H1: alle 1/1: t_PHL = 3");
+            gd = 24'h555555;                       // alle 2/2 = gemeinsame Laufzeit 2
+            start_n(0, 1); cp = 1;
+            t(3); chk(!q, "H2: alle 2/2: Q nach 3 Schritten noch 0");
+            t(1); chk(q, "H2: alle 2/2: t_PLH = 4");
+            start_n(1, 0); cp = 1;
+            t(5); chk(q, "H2: alle 2/2: Q nach 5 Schritten noch 1");
+            t(1); chk(!q, "H2: alle 2/2: t_PHL = 6");
+            gd = 24'h020000;                       // G5 (Q) steigt in 3, faellt in 1 Schritt
+            start_n(0, 1); cp = 1;
+            t(3); chk(!q, "H3: G5 steigend 3: Q nach 3 Schritten noch 0");
+            t(1); chk(q, "H3: G5 steigend 3: t_PLH = 1 + 3");
+            start_n(1, 0); cp = 1;
+            t(2); chk(q, "H3: G5 steigend 3: Q nach 2 Schritten noch 1");
+            t(1); chk(!q, "H3: t_PHL bleibt 3");
+            gd = 24'h080000;                       // G5 faellt in 3 Schritten
+            start_n(0, 1); cp = 1;
+            t(1); chk(!q, "H4: G5 fallend 3: Q nach 1 Schritt noch 0");
+            t(1); chk(q, "H4: t_PLH bleibt 2");
+            start_n(1, 0); cp = 1;
+            t(4); chk(q, "H4: G5 fallend 3: Q nach 4 Schritten noch 1");
+            t(1); chk(!q, "H4: G5 fallend 3: t_PHL = 2 + 3");
+        end
+        // Transport, G2 steigt in 1, faellt in 4: ein 2-Schritt-Puls 1 -> 0 am G2-Eingang
+        // (CP-Puls) wird verschluckt, G2 bleibt 1, Q bleibt 0
+        inert = 0; gd = 24'h0000C0; start_n(0, 1); cp = 1; t(2); cp = 0; t(60);
+        chk(!q && stable, "H5: Transport, G2 fallend 4: 2-Schritt-CP-Puls verschluckt");
+        gd = 24'h000000; start_n(0, 1); cp = 1; t(2); cp = 0; t(60);
+        chk(q && stable, "H5: Gegenprobe alle 1/1: 2-Schritt-CP-Puls schaltet Q");
+        gd_en = 0; gd = 0; inert = 0;
 
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) $fatal(1, "Simulation failed");

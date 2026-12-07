@@ -1,4 +1,4 @@
-<!-- source: ../03_web_dashboard.md sha256:9981ef6ad853b290 -->
+<!-- source: ../03_web_dashboard.md sha256:7a897f0e89408f10 -->
 # 19_ttl_7474 — Web dashboard & REST API
 
 *Deutsche Fassung: [../03_web_dashboard.md](../03_web_dashboard.md)*
@@ -16,11 +16,11 @@ The dashboard itself is in German; the screenshots below show the original UI.
 | Area | Content |
 | :--- | :--- |
 | top left | 6-NAND schematic for FF1 or FF2: inputs with level, net name and value at every gate input (`G4=0`), outputs Q/Q̄. **Gates outlined in orange switch in the next step** (computed from the same equations as `ttl7474_nand.v`). Below: Q of the behavioral model and the state settled / restless / oscillating. "Gatter eingefroren" (gates frozen) plus "1 Schritt" / "3 Schritte" (1 / 3 steps) shows the propagation step by step |
-| top right | 8 pin switches, CP1 pulse, "Rennen: D1 + CP1 zugleich" (race: D1 + CP1 at once), "PRE + CLR los" (release PRE + CLR), chain, jitter with p, delay (1 … 15 steps) and "Trägheit" (inertial; both trigger soft_reset, the delay sets the sweep to −4n … +3n), policy, setup/hold window, soft_reset. Function table of the 74x74 with the active row highlighted, 8 key figures |
-| bottom left | Stimulus sweep: per offset new / old / oscillates (with ×8/×32 share "new" in %), second row behavioral model. Metastability: 200/1000/3000 races, histogram of restless steps with logarithmic axis and dashed τ fit line (fit from k = 5n, from delay 2 on also τ in gate delays) |
+| top right | 8 pin switches, CP1 pulse, "Rennen: D1 + CP1 zugleich" (race: D1 + CP1 at once), "PRE + CLR los" (release PRE + CLR), chain, jitter with p, delay (1 … 15 steps) and "Trägheit" (inertial; both trigger soft_reset, the delay sets the sweep to −4n … +3n), policy, setup/hold window, soft_reset. Below it, from HW `0x1903`, "je Gatter" (per gate) with ↑/↓ for G1 … G6 (1 … 4 steps each; every change switches the per-gate delay on and triggers soft_reset, sweep −16 … +12). Function table of the 74x74 with the active row highlighted, 8 key figures |
+| bottom left | Stimulus sweep: per offset new / old / oscillates (with ×8/×32 share "new" in %), second row behavioral model. Metastability: 200/1000/3000 races, histogram of restless steps with logarithmic axis and dashed τ fit line (fit from k = 5n, from delay 2 on also τ in gate delays). The measurement runs in the middle of the race window from the last sweep D → 1; without an oscillating offset at the default offset |
 | bottom right | Event log: Q1/Q2 per gate and behavior, flags B (restless), O (oscillates), M (mismatch), S (setup/hold), status word |
 
-## Screenshots (live, HW `0x19020000`, SW `v0.2.0`)
+## Screenshots (live, HW `0x19030000`, SW `v0.3.0`)
 
 ### 01 — Idle state
 
@@ -70,14 +70,20 @@ Two CP1 pulses with D1 = 1: Q1 = Q2 = 1, view FF2 with D = Q1 at the input.
 
 Delay 4 steps, inertial delay on. Sweep D → 1 from −16 to +12: `N×16 X A×12`, only offset 0 oscillates (with transport it would be −3 … +3). Below, 1000 races with jitter p = 1/4: the histogram has two peaks; some races resolve after a few steps, the rest from about 20 steps on; τ is about one gate delay.
 
+### 09 — G4 rising 1, falling 4: the race window moves
+
+![G4 1/4](../images/09_19_ttl_7474.png)
+
+Per-gate delay, only G4 falls in 4 steps instead of 1. Sweep D → 1 from −8 to +8: `N×5 X A×11`, the race window is now at −3 instead of 0 – the setup time has grown by 3 steps. The measurement below runs automatically at offset −3; P(Q = 1) is about 0.33 instead of 0.68.
+
 ## REST endpoints (`http://192.168.50.2:8080`)
 
 | Method | Path | Content |
 | :---: | :--- | :--- |
-| GET | `/api/status` | version, CTRL fields, `pins`, window, `status` (decoded), `g1`/`g2`, `stable1/2`, `eff`, counters, `settle_last/max`, `gate_dly`, `gate_inert`, `gate_n` (effective delay) |
+| GET | `/api/status` | version, CTRL fields, `pins`, window, `status` (decoded), `g1`/`g2`, `stable1/2`, `eff`, counters, `settle_last/max`, `gate_dly`, `gate_inert`, `gate_n` (time base: delay, with per-gate delay 4), from `0x1903` `gate_gd_en` and `gate_gd` (6 pairs [↑, ↓]) |
 | GET | `/api/events?since_id=N&limit=M` | events with `t_us`, `dt_us`, decoded status word, `overflow`, `dropped` |
-| POST | `/api/ctrl` | `viol_policy`, `chain`, `jit_en`, `jit_p`, `gate_run`, `gate_dly` (0–15), `gate_inert`; `soft_reset`, `clear_cnt`, `step_clk`, `gate_steps` (1–64), `clear_events` |
+| POST | `/api/ctrl` | `viol_policy`, `chain`, `jit_en`, `jit_p`, `gate_run`, `gate_dly` (0–15), `gate_inert`, from `0x1903` `gate_gd_en` and `gate_gd` (6 pairs [↑, ↓], 1–4 each; otherwise 400); `soft_reset`, `clear_cnt`, `step_clk`, `gate_steps` (1–64), `clear_events` |
 | POST | `/api/pins` | `d1` … `clr2_n`, `setup_win`, `hold_win`. Several pins one at a time in the order PRE/CLR → D → CP; `together: 1` writes them in one access |
 | POST | `/api/stim` | `offset`, `d`, `prep` (default 1: Q1 = 1 − d beforehand) → `gate` (`new`/`old`/`osc`), `beh`, `setup`, `hold`, `settle` |
 | POST | `/api/sweep` | `from`, `to` (−64…64), `d`, `repeat` (1–64, at most 4096 runs) → per offset `new`, `old`, `osc`, `beh_new`, `setup_n`, `hold_n`, `settle_mean/max` |
-| POST | `/api/meta` | `runs` (10–5000), `d`, `offset` → `p_q1`, `unresolved`, `hist`, `gate_n`, `gate_inert`, `window_steps`, `fit` (`tau_steps`, `tau_ns`, `tau_gates` = τ / n). The stimulus first sets Q1 at offset −4n |
+| POST | `/api/meta` | `runs` (10–5000), `d`, `offset` → `p_q1`, `unresolved`, `hist`, `gate_n`, `gate_inert`, `window_steps`, `fit` (`tau_steps`, `tau_ns`, `tau_gates` = τ / n, `null` with per-gate delay), `gate_gd_en`, `gate_gd`. Fit from k = 5n or 5 × mean per-gate delay. The stimulus first sets Q1 at offset −4n |

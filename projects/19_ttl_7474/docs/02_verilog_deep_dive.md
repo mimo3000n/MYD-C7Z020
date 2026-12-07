@@ -44,6 +44,23 @@ assign pend[gi] = !inert && |((dl ^ {14{g[gi]}}) & mask);
 - **`stable`** heißt jetzt `g_nxt == g` **und** nichts unterwegs: Mit Transport darf in den n − 1 jüngsten Stufen von `dl` kein Wert stehen, der vom Ausgang abweicht (`pend`). Ohne diese Maske meldete das Modell Ruhe, während ein Puls noch in der Leitung steckt.
 - **`cfg_chg`:** Ändert sich n oder das Modell, werden `dl` und `cnt` auf den aktuellen Ausgang gesetzt. Sonst kämen alte Werte aus der Leitung als Phantompuls heraus.
 
+### Laufzeit je Gatter und Flanke (ab `0x1903`)
+
+~~~verilog
+// je Gatter gi, registriert (wirkt einen Takt nach dem Schreiben):
+wire [3:0] nr_in = gd_en ? {2'd0, gd[4*gi +: 2]} + 4'd1     : n_in;   // steigend
+wire [3:0] nf_in = gd_en ? {2'd0, gd[4*gi + 2 +: 2]} + 4'd1 : n_in;   // fallend
+wire       tap_r = (nr == 4'd1) ? g_nxt[gi] : dl[nr - 4'd2];
+wire       tap_f = (nf == 4'd1) ? g_nxt[gi] : dl[nf - 4'd2];
+// Transport:  g <= r_le_f ? (tap_r | tap_f) : (tap_r & tap_f);
+// Traegheit:  Umschalten nach (g_nxt ? nr : nf) Schritten in Folge
+~~~
+
+- Ohne `gd_en` ist `nr = nf = n`, und beide Abgriffe sind gleich: Das Modell von `0x1902` bleibt Bit für Bit erhalten.
+- **ODER bzw. UND:** Ist ↑ ≤ ↓, wird der Ausgang 1, sobald der Abgriff nach ↑ eine 1 sieht, und erst 0, wenn auch der Abgriff nach ↓ eine 0 sieht. Eine 0-Lücke, die kürzer ist als ↓ − ↑, kommt nicht durch. Für ↑ > ↓ gilt dasselbe mit UND für 1-Pulse.
+- `mask` deckt die max(↑, ↓) − 1 jüngsten Stufen ab, `cfg_q` hält alle 48 Bit {nf, nr} des vorigen Takts für `cfg_chg`.
+- `r_le_f`, `nr`, `nf` und `mask` sind Register. Seit `0x19020001` gilt das auch für die gemeinsame Laufzeit und für `osc_lim` im Kern; das Mock bildet den einen Takt Verzögerung nach.
+
 ## ttl_7474_core
 
 | Teil | Funktion |
@@ -87,6 +104,9 @@ assign pend[gi] = !inert && |((dl ^ {14{g[gi]}}) & mask);
 | `0x34` | STIM | R/W | `[7:0]` offset (signed), `[8]` D-Ziel, W1P `[9]` arm |
 | `0x38` | STIM_RES | R | `[0]` done `[1]` busy `[2]` setup `[3]` hold `[4]` Q Verhalten `[5]` Q Gatter `[6]` osc, `[15:8]` offset, `[31:16]` unruhige Schritte |
 | `0x3C` | SETTLE | R | `[15:0]` letzte, `[31:16]` längste Unruhe FF1 (Gatterschritte) |
+| `0x40` | GDLY | R/W | ab `0x1903`: `[31]` Laufzeit je Gatter an; je Gatter k = 0 … 5 (G1 … G6) `[4k+1:4k]` steigend − 1, `[4k+3:4k+2]` fallend − 1; gilt für FF1 und FF2, Byte-Strobes je Byte |
+
+Ab `0x1903` ist der Adressbus 7 Bit breit (`C_S_AXI_ADDR_WIDTH = 7`). Ältere HW sieht nur 6 Bit, dort landet ein Zugriff auf `0x40` auf CTRL; das Backend greift deshalb erst ab `0x19030000` auf GDLY zu.
 
 Alle Zugriffe als ein 32-Bit-Wort. Wer PINS byteweise oder über `struct.pack_into` schreibt, erzeugt Zwischenwerte, und das Gattermodell reagiert darauf wie ein echter Chip.
 
@@ -94,12 +114,14 @@ Alle Zugriffe als ein 32-Bit-Wort. Wer PINS byteweise oder über `struct.pack_in
 
 `scripts/sim.sh` führt drei Testbenches aus und verlangt jeweils `Summary: N/N passed (failed=0)`.
 
-- `tb/tb_ttl7474_nand.v` (47 Prüfungen, nur das Gattermodell): Ruhezustand; t_PLH = 2, t_PHL = 3; Sperre gegen D-Wechsel bei CP = 1; kein /Q-Glitch (A6); PRE/CLR einzeln, beide, „wer zuletzt losgelassen wird, gewinnt“, gleichzeitiges Loslassen schwingt; Setup/Hold-Grenzen für 0→1 und 1→0; Jitter löst Rennen auf (50 Versuche); Einfrieren mit `step = 0`. Gruppe F (Laufzeit 4): t_PLH = 2 × 4, t_PHL = 3 × 4 Schritte; ein CP-Puls von 2 Schritten fängt mit Transport den Latch (schwingt) und wird mit Trägheit verschluckt; PRE + CLR gleichzeitig los schwingt auch mit Trägheit; Rennfenster −3 … +3 (Transport) bzw. nur 0 (Trägheit); Wechsel der Laufzeit in Ruhe ändert nichts.
+- `tb/tb_ttl7474_nand.v` (81 Prüfungen, nur das Gattermodell): Ruhezustand; t_PLH = 2, t_PHL = 3; Sperre gegen D-Wechsel bei CP = 1; kein /Q-Glitch (A6); PRE/CLR einzeln, beide, „wer zuletzt losgelassen wird, gewinnt“, gleichzeitiges Loslassen schwingt; Setup/Hold-Grenzen für 0→1 und 1→0; Jitter löst Rennen auf (50 Versuche); Einfrieren mit `step = 0`. Gruppe F (Laufzeit 4): t_PLH = 2 × 4, t_PHL = 3 × 4 Schritte; ein CP-Puls von 2 Schritten fängt mit Transport den Latch (schwingt) und wird mit Trägheit verschluckt; PRE + CLR gleichzeitig los schwingt auch mit Trägheit; Rennfenster −3 … +3 (Transport) bzw. nur 0 (Trägheit); Wechsel der Laufzeit in Ruhe ändert nichts. Gruppe H (je Gatter, Transport und Trägheit): alle 1/1 = altes Modell (t_PLH 2, t_PHL 3), alle 2/2 = gemeinsame Laufzeit 2 (4 / 6), G5 ↑3: t_PLH = 1 + 3, t_PHL bleibt 3, G5 ↓3: t_PHL = 2 + 3; mit G2 ↓4 wird ein CP-Puls von 2 Schritten verschluckt, mit 1/1 schaltet er Q.
 - `tb/tb_ttl_7474.v` (42 Prüfungen, Kern): beide Modelle gegeneinander, PRE/CLR, Flanke während CLR, Schwingen ohne Abweichung, Kette, Stimulus (Rennen, Abweichung einmal gezählt, Setup-Fenster mit Policy, Hold), Jitter, Einzelschritt, `clear_cnt`, `soft_reset` ohne Phantomflanke. Gruppe G (Laufzeit 4): `soft_reset` bringt Q1 = 0 in Ruhe, Einschwingen nach CP1 3 × 4 = 12 Schritte, Ränder des Rennfensters über den Stimulus (Transport −4/−3/+3/+4, Trägheit −1/0/+1), `osc` erst nach der Grenze 1024 (nicht nach 600, aber nach 1100 Schritten).
-- `tb/tb_axi_ttl_7474.v` (30 Prüfungen, über AXI4-Lite): Version, Reset-Werte, D/CP einzeln vs. in einem Zugriff, `soft_reset`, Kette mit `step_clk`, Einfrieren und Einzelschritte, STIM/STIM_RES, Byte-Strobes, Zähler, Event-Log mit POP, Überlauf und `clr_log`. X14: CTRL `[7]` und `[15:12]` zurücklesen, ein Schreibzugriff nur auf Byte 0 lässt `gate_dly` stehen. X15: Stimulus über AXI bei Laufzeit 4 mit Transport und Trägheit, danach zurück auf Laufzeit 0 (= 1).
+- `tb/tb_axi_ttl_7474.v` (35 Prüfungen, über AXI4-Lite): Version, Reset-Werte, D/CP einzeln vs. in einem Zugriff, `soft_reset`, Kette mit `step_clk`, Einfrieren und Einzelschritte, STIM/STIM_RES, Byte-Strobes, Zähler, Event-Log mit POP, Überlauf und `clr_log`. X14: CTRL `[7]` und `[15:12]` zurücklesen, ein Schreibzugriff nur auf Byte 0 lässt `gate_dly` stehen. X15: Stimulus über AXI bei Laufzeit 4 mit Transport und Trägheit, danach zurück auf Laufzeit 0 (= 1). X16: GDLY nach Reset 0, Rücklesen, Byte 3 schreibt nur das Freigabebit, `0x44` liest 0. X17: Stimulus mit G5 ↑3.
+
+Zusätzlich lief für `0x1903` ein Abgleich RTL ↔ Mock: 5 × 4000 Takte mit zufälligen Eingängen, Jitter und wechselnder Konfiguration, Gatterwerte und `stable` Takt für Takt gleich.
 
 Gegenproben: Wird im Gattermodell eine Leitung entfernt (G2 an G1, G4 an G3) oder `G_INIT` vertauscht, fallen gezielt die passenden Prüfungen. Die alte Abweichungszählung fällt in C3 und X9.
 
 ## Timing
 
-Mit der einstellbaren Laufzeit sank der Setup-Slack von +2,467 ns auf **+0,412 ns**. Der kritische Pfad läuft über 11 Logikstufen von `gate_dly_r` über n, `mask` und `osc_lim` zu `pend`/`stable`, dem Vergleich in `unst`, dem Statuswort und dem CE von `wr_data` in `evt_detect`. Alle Werte am Anfang des Pfads ändern sich nur bei einem CTRL-Schreibzugriff. In Stufe 2 (eigene Laufzeiten je Gatter) werden `n`, `mask` und `osc_lim` deshalb registriert; das Mock muss den zusätzlichen Takt nachbilden.
+Mit der einstellbaren Laufzeit sank der Setup-Slack von +2,467 ns auf **+0,412 ns**. Der kritische Pfad läuft über 11 Logikstufen von `gate_dly_r` über n, `mask` und `osc_lim` zu `pend`/`stable`, dem Vergleich in `unst`, dem Statuswort und dem CE von `wr_data` in `evt_detect`. Alle Werte am Anfang des Pfads ändern sich nur bei einem CTRL-Schreibzugriff. Ab `0x19020001` sind `n`, `mask` und `osc_lim` deshalb Register: WNS **+1,364 ns**. Mit den Laufzeiten je Gatter (`0x1903`) liegt WNS bei **+1,676 ns**; die zusätzlichen Abgriffe liegen nicht auf dem kritischen Pfad.

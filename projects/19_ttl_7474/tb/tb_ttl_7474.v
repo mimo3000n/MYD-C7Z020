@@ -20,7 +20,7 @@ module tb_ttl_7474;
     ttl_7474_core dut (.clk(clk), .rst_n(rst_n), .soft_reset(soft_reset), .clear_cnt(clear_cnt),
         .pins_in(pins), .chain(chain), .viol_policy(policy), .setup_win(su_win), .hold_win(ho_win),
         .jit_en(jit_en), .jit_p(jit_p), .gate_run(gate_run), .gate_step(gate_step),
-        .gate_dly(gate_dly), .gate_inert(gate_inert),
+        .gate_dly(gate_dly), .gate_inert(gate_inert), .gate_gd_en(1'b0), .gate_gd(24'd0),
         .step_clk(step_clk), .stim_arm(stim_arm), .stim_offset(stim_off), .stim_d(stim_d),
         .g1(g1), .g2(g2), .stable1(st1), .stable2(st2), .pins_eff(peff), .q1b(q1b), .q2b(q2b),
         .viol_flag(viol_flag), .mism_flag(mism_flag), .osc_flag(osc_flag),

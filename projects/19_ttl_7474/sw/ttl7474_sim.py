@@ -14,24 +14,35 @@ M14 = 0x3FFF                          # Laufzeitkette je Gatter (ttl7474_nand.v,
 
 
 class Nand:
-    """Eine 7474-Haelfte (ttl7474_nand.v): Gatterwerte g, Transportkette dl, Traegheitszaehler cnt."""
+    """Eine 7474-Haelfte (ttl7474_nand.v): Gatterwerte g, Transportkette dl, Traegheitszaehler cnt.
+
+    Ab 0x1903 hat jedes Gatter eine eigene Laufzeit steigend (nr) und fallend (nf). Die
+    Konfiguration ist registriert und wirkt einen Takt nach dem Schreiben (wie im RTL)."""
 
     def __init__(self):
         self.g = list(G_INIT)
         self.dl = [M14 if v else 0 for v in G_INIT]
         self.cnt = [0] * 6
-        self.cfg_q = (0, 1)
+        self.inert, self.nr, self.nf = 0, (1,) * 6, (1,) * 6
+        self.cfg_q = (0, (1,) * 6, (1,) * 6)
 
-    def stable(self, nx, n, inert):
+    def stable(self, nx):
         if tuple(self.g) != nx:
             return 0
-        if inert or n == 1:
+        if self.inert:
             return 1
-        mask = (1 << (n - 1)) - 1
-        return int(all(((self.dl[k] ^ (M14 if self.g[k] else 0)) & mask) == 0 for k in range(6)))
+        for k in range(6):
+            m = (1 << (max(self.nr[k], self.nf[k]) - 1)) - 1
+            if (self.dl[k] ^ (M14 if self.g[k] else 0)) & m:
+                return 0
+        return 1
 
-    def clock(self, nx, n, inert, gstep, hold):
-        if (inert, n) != self.cfg_q:
+    def _tap(self, k, n, nx):
+        return nx[k] if n == 1 else (self.dl[k] >> (n - 2)) & 1
+
+    def clock(self, nx, cfg_in, gstep, hold):
+        cfg = (self.inert, self.nr, self.nf)
+        if cfg != self.cfg_q:
             self.dl = [M14 if v else 0 for v in self.g]
             self.cnt = [0] * 6
         elif gstep:
@@ -39,18 +50,21 @@ class Nand:
             for k in range(6):
                 if (hold >> k) & 1:
                     continue
-                if inert:
+                nr, nf = self.nr[k], self.nf[k]
+                if self.inert:
                     if nx[k] == self.g[k]:
                         self.cnt[k] = 0
-                    elif self.cnt[k] + 1 >= n:
+                    elif self.cnt[k] + 1 >= (nr if nx[k] else nf):
                         g[k], self.cnt[k] = nx[k], 0
                     else:
                         self.cnt[k] += 1
                 else:
-                    g[k] = nx[k] if n == 1 else (self.dl[k] >> (n - 2)) & 1
+                    tr, tf = self._tap(k, nr, nx), self._tap(k, nf, nx)
+                    g[k] = (tr | tf) if nr <= nf else (tr & tf)
                     self.dl[k] = ((self.dl[k] << 1) | nx[k]) & M14
             self.g = g
-        self.cfg_q = (inert, n)
+        self.cfg_q = cfg
+        self.inert, self.nr, self.nf = cfg_in
 
 
 def nand_next(g, d, cp, pre, clr):
@@ -124,7 +138,9 @@ class Ttl7474Sim:
         self.s1 = self.s2 = 0xCC
         self.rng = 0x9E3779B97F4A7C15
         self.dly = 0
+        self.gd_en, self.gd = 0, 0       # GDLY 0x40 (ab 0x1903)
         self.nand = [Nand(), Nand()]
+        self.osc_lim = OSC_LIM
         self.beh = [Beh(), Beh()]
         self.step_cnt = self.sr_cnt = 0
         self.viol_tgl = self.mism_tgl = 0
@@ -139,8 +155,17 @@ class Ttl7474Sim:
         return [self.nand[0].g, self.nand[1].g]
 
     def gn(self) -> int:
-        """Gatterlaufzeit in Schritten (CTRL[15:12], 0 = 1)."""
-        return self.dly or 1
+        """Zeitbasis in Schritten: CTRL[15:12] (0 = 1), mit Laufzeit je Gatter fest 4."""
+        return 4 if self.gd_en else (self.dly or 1)
+
+    def nand_cfg(self):
+        """(inert, nr, nf) je Gatter wie die Eingaenge von ttl7474_nand.v."""
+        inert = (self.ctrl >> 7) & 1
+        if self.gd_en:
+            nr = tuple(((self.gd >> (4 * k)) & 3) + 1 for k in range(6))
+            nf = tuple(((self.gd >> (4 * k + 2)) & 3) + 1 for k in range(6))
+            return inert, nr, nf
+        return inert, (self.dly or 1,) * 6, (self.dly or 1,) * 6
 
     def _soft_reset_core(self):
         self.qs = [0, 1, 0, 1]                      # q1s q1ns q2s q2ns
@@ -192,9 +217,8 @@ class Ttl7474Sim:
         hold = hold if jit_en else 0
         n1 = nand_next(g1, d1, cp1, bit(2), int(clr1))
         n2 = nand_next(g2, d2g, cp2, bit(6), int(clr2))
-        gn, inert = self.gn(), (ctrl >> 7) & 1
-        st = (self.nand[0].stable(n1, gn, inert), self.nand[1].stable(n2, gn, inert))
-        lim = OSC_LIM * gn
+        st = (self.nand[0].stable(n1), self.nand[1].stable(n2))
+        lim = self.osc_lim            # registriert wie in ttl_7474_core.v (ab 0x19020001)
         osc = (int(self.unst[0] >= lim), int(self.unst[1] >= lim))
         m1 = int((g1[4], g1[5]) != (q1b, q1nb)) if st[0] else self.m_s[0]
         m2 = int((g2[4], g2[5]) != (q2b, q2nb)) if st[1] else self.m_s[1]
@@ -240,10 +264,11 @@ class Ttl7474Sim:
             self.wr_pending = (self.event_seq << 16) | c["status"]
         # Gatter und Verhaltensmodell (nur rst_n)
         for i in (0, 1):
-            self.nand[i].clock(c["n"][i], self.gn(), (self.ctrl >> 7) & 1, c["gstep"],
+            self.nand[i].clock(c["n"][i], self.nand_cfg(), c["gstep"],
                                (c["hold"] >> (6 * i)) & 0x3F)
         self.beh[0].update()
         self.beh[1].update()
+        self.osc_lim = OSC_LIM * self.gn()
         mprev = self.mism_prev
         # Block mit rst_c
         if soft:
@@ -343,7 +368,7 @@ class Ttl7474Sim:
 
     def wr32(self, off: int, val: int) -> None:
         val &= 0xFFFFFFFF
-        a = off & 0x3C
+        a = off & 0x7C
         if a == 0x00:
             self.ctrl, self.dly = val & 0xFF, (val >> 12) & 0xF
             for b, k in ((8, "soft_reset"), (9, "clear_cnt"), (10, "step_clk"), (11, "gate_step")):
@@ -356,6 +381,8 @@ class Ttl7474Sim:
                 self.pulse["evt_pop"] = 1
             if val & 2:
                 self.pulse["evt_clr"] = 1
+        elif a == 0x40:
+            self.gd_en, self.gd = (val >> 31) & 1, val & 0xFFFFFF
         elif a == 0x34:
             self.stim_off, self.stim_d = val & 0xFF, (val >> 8) & 1
             if (val >> 9) & 1:
@@ -364,7 +391,7 @@ class Ttl7474Sim:
 
     def rd32(self, off: int) -> int:
         self.run(self.step_per_access)
-        a = off & 0x3C
+        a = off & 0x7C
         c = self._comb()
         g1, g2 = self.g
         if a == 0x00:
@@ -402,6 +429,8 @@ class Ttl7474Sim:
                     | self.stim_done)
         if a == 0x3C:
             return self.settle_max << 16 | self.settle_last
+        if a == 0x40:
+            return self.gd_en << 31 | self.gd
         return 0
 
     def close(self) -> None:

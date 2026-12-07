@@ -37,6 +37,9 @@ REG_CTRL, REG_PINS, REG_STATUS, REG_GATES = 0x00, 0x04, 0x08, 0x0C
 REG_VIOL_CNT, REG_MISM_CNT, REG_VERSION, REG_BUILD_TS = 0x10, 0x14, 0x18, 0x1C
 EVT_STATUS, EVT_TS, EVT_DATA, EVT_CTRL, TIME_NOW = 0x20, 0x24, 0x28, 0x2C, 0x30
 REG_STIM, REG_STIM_RES, REG_SETTLE = 0x34, 0x38, 0x3C
+REG_GDLY = 0x40                  # ab HW 0x1903: Laufzeit je Gatter und Flanke
+GDLY_MIN_HW = 0x19030000         # aeltere HW spiegelt 0x40 auf CTRL: dort nie zugreifen
+GATE_NAMES = ("G1", "G2", "G3", "G4", "G5", "G6")
 
 CTRL_FIELDS = (("viol_policy", 0, 3), ("chain", 2, 1), ("jit_en", 3, 1), ("jit_p", 4, 3), ("gate_run", 6, 1),
                ("gate_inert", 7, 1), ("gate_dly", 12, 15))   # gate_inert/gate_dly ab HW 0x1902
@@ -179,7 +182,10 @@ class Ttl7474Backend:
         self._poller.note_now(now)
         extra: dict[str, Any] = {"mock": self.mock, "hw_ok": hw_ver >= MIN_HW_VERSION}
         extra.update({k: (ctrl >> sh) & m for k, sh, m in CTRL_FIELDS})
-        extra["gate_n"] = extra["gate_dly"] or 1
+        gd = self._rd_gdly() if hw_ver >= GDLY_MIN_HW else 0
+        extra["gate_gd_en"] = gd >> 31
+        extra["gate_gd"] = [[((gd >> (4 * k)) & 3) + 1, ((gd >> (4 * k + 2)) & 3) + 1] for k in range(6)]
+        extra["gate_n"] = 4 if extra["gate_gd_en"] else (extra["gate_dly"] or 1)
         extra["pins"] = {n: (pins >> i) & 1 for i, n in enumerate(PIN_NAMES)}
         extra["setup_win"], extra["hold_win"] = (pins >> 8) & 0xF, (pins >> 12) & 0xF
         extra["status"] = decode_status(status & 0xFFFF)
@@ -201,6 +207,8 @@ class Ttl7474Backend:
                 raise ValueError("gate_dly ausserhalb 0..15")
             for k, sh, m in CTRL_FIELDS:
                 word |= (int(data.get(k, (cur >> sh) & m)) & m) << sh
+            if "gate_gd_en" in data or "gate_gd" in data:
+                self._wr_gdly(data)
             pulses = sum(1 << b for k, b in W1P_BITS if k != "gate_step" and data.get(k))
             if data.get("clear_events"):
                 self._wr(EVT_CTRL, 0x02)
@@ -254,9 +262,33 @@ class Ttl7474Backend:
         raise RuntimeError("Stimulus: Timeout")
 
     def _gate_n(self) -> int:
-        """Gatterlaufzeit in Schritten (CTRL[15:12], 0 = 1)."""
+        """Zeitbasis in Schritten: CTRL[15:12] (0 = 1), mit Laufzeit je Gatter fest 4 (wie der Kern)."""
         with self._io_lock:
+            if self._rd(REG_VERSION) >= GDLY_MIN_HW and self._rd(REG_GDLY) >> 31:
+                return 4
             return ((self._rd(REG_CTRL) >> 12) & 0xF) or 1
+
+    def _rd_gdly(self) -> int:
+        return self._rd(REG_GDLY)
+
+    def _wr_gdly(self, data: dict[str, Any]) -> None:
+        """GDLY schreiben (Lock gehalten). gate_gd: 6 Paare [steigend, fallend] je 1..4 fuer G1..G6."""
+        if self._rd(REG_VERSION) < GDLY_MIN_HW:
+            raise ValueError("Laufzeit je Gatter braucht HW >= 0x19030000")
+        cur = self._rd(REG_GDLY)
+        en = int(data.get("gate_gd_en", cur >> 31)) & 1
+        word = cur & 0xFFFFFF
+        if "gate_gd" in data:
+            pairs = data["gate_gd"]
+            if len(pairs) != 6:
+                raise ValueError("gate_gd braucht 6 Paare [steigend, fallend]")
+            word = 0
+            for k, pr in enumerate(pairs):
+                r, f = int(pr[0]), int(pr[1])
+                if not (1 <= r <= 4 and 1 <= f <= 4):
+                    raise ValueError(f"{GATE_NAMES[k]}: Laufzeit ausserhalb 1..4")
+                word |= ((r - 1) | (f - 1) << 2) << (4 * k)
+        self._wr(REG_GDLY, en << 31 | word)
 
     def stim(self, data: dict[str, Any]) -> dict[str, Any]:
         """Ein Stimulus an FF1: D wechselt offset Takte gegen die Flanke (negativ = vorher).
@@ -311,11 +343,20 @@ class Ttl7474Backend:
             q1 += r["qg"]
             osc += r["osc"]
         st = self.get_status()
-        fit = fit_tau(hist, n, k_min=5 * gn)
+        # Fit ab 5 Laufzeiten; je Gatter zaehlt die mittlere eingestellte Laufzeit (alle 1/1 -> k ab 5),
+        # nicht die Zeitbasis 4 und nicht die laengste: eine langsame Flanke abseits des Rennens
+        # verlaengert den Schwanz nicht
+        if st["gate_gd_en"]:
+            k_min = round(5 * sum(sum(p) for p in st["gate_gd"]) / 12)
+        else:
+            k_min = 5 * gn
+        fit = fit_tau(hist, n, k_min=k_min)
         if fit:
-            fit["tau_gates"] = fit["tau_steps"] / gn
+            # mit Laufzeit je Gatter gibt es keine gemeinsame Laufzeit, auf die sich tau beziehen liesse
+            fit["tau_gates"] = None if st["gate_gd_en"] else fit["tau_steps"] / gn
         return {"runs": n, "d": d, "offset": off, "jit_en": st["jit_en"], "jit_p": st["jit_p"],
                 "gate_n": gn, "gate_inert": st["gate_inert"], "window_steps": 48 + 16 * gn,
+                "gate_gd_en": st["gate_gd_en"], "gate_gd": st["gate_gd"],
                 "p_q1": q1 / n, "unresolved": osc,
                 "hist": [{"k": k, "n": hist[k]} for k in sorted(hist)], "fit": fit}
 

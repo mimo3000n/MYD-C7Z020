@@ -1,4 +1,4 @@
-<!-- source: ../02_verilog_deep_dive.md sha256:028439b300c0f4cc -->
+<!-- source: ../02_verilog_deep_dive.md sha256:f5fb20bc70917eae -->
 # 19_ttl_7474 — Verilog deep dive & AXI4-Lite register map
 
 *Deutsche Fassung: [../02_verilog_deep_dive.md](../02_verilog_deep_dive.md)*
@@ -45,6 +45,23 @@ assign pend[gi] = !inert && |((dl ^ {14{g[gi]}}) & mask);
 - **`stable`** now means `g_nxt == g` **and** nothing in flight: with transport, the n − 1 youngest stages of `dl` must not hold a value that differs from the output (`pend`). Without this mask the model would report rest while a pulse is still in the line.
 - **`cfg_chg`:** when n or the model changes, `dl` and `cnt` are set to the current output. Otherwise old values would come out of the line as a phantom pulse.
 
+### Delay per gate and edge (from `0x1903`)
+
+~~~verilog
+// je Gatter gi, registriert (wirkt einen Takt nach dem Schreiben):
+wire [3:0] nr_in = gd_en ? {2'd0, gd[4*gi +: 2]} + 4'd1     : n_in;   // steigend
+wire [3:0] nf_in = gd_en ? {2'd0, gd[4*gi + 2 +: 2]} + 4'd1 : n_in;   // fallend
+wire       tap_r = (nr == 4'd1) ? g_nxt[gi] : dl[nr - 4'd2];
+wire       tap_f = (nf == 4'd1) ? g_nxt[gi] : dl[nf - 4'd2];
+// Transport:  g <= r_le_f ? (tap_r | tap_f) : (tap_r & tap_f);
+// Traegheit:  Umschalten nach (g_nxt ? nr : nf) Schritten in Folge
+~~~
+
+- Without `gd_en`, `nr = nf = n` and both taps are equal: the `0x1902` model is kept bit for bit.
+- **OR or AND:** if ↑ ≤ ↓, the output becomes 1 as soon as the tap after ↑ sees a 1, and becomes 0 only when the tap after ↓ also sees a 0. A 0 gap shorter than ↓ − ↑ does not get through. For ↑ > ↓ the same applies with AND for 1 pulses.
+- `mask` covers the max(↑, ↓) − 1 youngest stages; `cfg_q` holds all 48 bits {nf, nr} of the previous clock for `cfg_chg`.
+- `r_le_f`, `nr`, `nf` and `mask` are registers. Since `0x19020001` this also applies to the common delay and to `osc_lim` in the core; the mock models the one-clock delay.
+
 ## ttl_7474_core
 
 | Part | Function |
@@ -88,6 +105,9 @@ assign pend[gi] = !inert && |((dl ^ {14{g[gi]}}) & mask);
 | `0x34` | STIM | R/W | `[7:0]` offset (signed), `[8]` D target, W1P `[9]` arm |
 | `0x38` | STIM_RES | R | `[0]` done `[1]` busy `[2]` setup `[3]` hold `[4]` Q behavior `[5]` Q gate `[6]` osc, `[15:8]` offset, `[31:16]` restless steps |
 | `0x3C` | SETTLE | R | `[15:0]` last, `[31:16]` longest restlessness FF1 (gate steps) |
+| `0x40` | GDLY | R/W | from `0x1903`: `[31]` per-gate delay on; per gate k = 0 … 5 (G1 … G6) `[4k+1:4k]` rising − 1, `[4k+3:4k+2]` falling − 1; applies to FF1 and FF2, byte strobes per byte |
+
+From `0x1903` the address bus is 7 bits wide (`C_S_AXI_ADDR_WIDTH = 7`). Older HW sees only 6 bits, so an access to `0x40` lands on CTRL there; the backend therefore accesses GDLY only from `0x19030000`.
 
 All accesses as one 32-bit word. Writing PINS byte by byte or via `struct.pack_into` creates intermediate values, and the gate model reacts to them like a real chip.
 
@@ -95,12 +115,14 @@ All accesses as one 32-bit word. Writing PINS byte by byte or via `struct.pack_i
 
 `scripts/sim.sh` runs three testbenches and requires `Summary: N/N passed (failed=0)` from each.
 
-- `tb/tb_ttl7474_nand.v` (47 checks, gate model only): idle state; t_PLH = 2, t_PHL = 3; lock-out of D changes while CP = 1; no /Q glitch (A6); PRE/CLR alone, both, "the last one released wins", simultaneous release oscillates; setup/hold limits for 0→1 and 1→0; jitter resolves races (50 attempts); freezing with `step = 0`. Group F (delay 4): t_PLH = 2 × 4, t_PHL = 3 × 4 steps; a 2-step CP pulse catches the latch with transport (oscillates) and is swallowed with inertial delay; releasing PRE + CLR together oscillates even with inertial delay; race window −3 … +3 (transport) or only 0 (inertial); changing the delay at rest changes nothing.
+- `tb/tb_ttl7474_nand.v` (81 checks, gate model only): idle state; t_PLH = 2, t_PHL = 3; lock-out of D changes while CP = 1; no /Q glitch (A6); PRE/CLR alone, both, "the last one released wins", simultaneous release oscillates; setup/hold limits for 0→1 and 1→0; jitter resolves races (50 attempts); freezing with `step = 0`. Group F (delay 4): t_PLH = 2 × 4, t_PHL = 3 × 4 steps; a 2-step CP pulse catches the latch with transport (oscillates) and is swallowed with inertial delay; releasing PRE + CLR together oscillates even with inertial delay; race window −3 … +3 (transport) or only 0 (inertial); changing the delay at rest changes nothing. Group H (per gate, transport and inertial): all 1/1 = old model (t_PLH 2, t_PHL 3), all 2/2 = common delay 2 (4 / 6), G5 ↑3: t_PLH = 1 + 3, t_PHL stays 3, G5 ↓3: t_PHL = 2 + 3; with G2 ↓4 a 2-step CP pulse is swallowed, with 1/1 it switches Q.
 - `tb/tb_ttl_7474.v` (42 checks, core): both models against each other, PRE/CLR, edge during CLR, oscillation without mismatch, chain, stimulus (race, mismatch counted once, setup window with policy, hold), jitter, single step, `clear_cnt`, `soft_reset` without a phantom edge. Group G (delay 4): `soft_reset` brings Q1 = 0 to rest, settling after CP1 takes 3 × 4 = 12 steps, edges of the race window via the stimulus (transport −4/−3/+3/+4, inertial −1/0/+1), `osc` only after the limit of 1024 (not after 600, but after 1100 steps).
-- `tb/tb_axi_ttl_7474.v` (30 checks, via AXI4-Lite): version, reset values, D/CP separately vs. in one access, `soft_reset`, chain with `step_clk`, freezing and single steps, STIM/STIM_RES, byte strobes, counters, event log with POP, overflow and `clr_log`. X14: read back CTRL `[7]` and `[15:12]`; a write to byte 0 only leaves `gate_dly` unchanged. X15: stimulus via AXI at delay 4 with transport and inertial delay, then back to delay 0 (= 1).
+- `tb/tb_axi_ttl_7474.v` (35 checks, via AXI4-Lite): version, reset values, D/CP separately vs. in one access, `soft_reset`, chain with `step_clk`, freezing and single steps, STIM/STIM_RES, byte strobes, counters, event log with POP, overflow and `clr_log`. X14: read back CTRL `[7]` and `[15:12]`; a write to byte 0 only leaves `gate_dly` unchanged. X15: stimulus via AXI at delay 4 with transport and inertial delay, then back to delay 0 (= 1). X16: GDLY 0 after reset, read-back, byte 3 writes only the enable bit, `0x44` reads 0. X17: stimulus with G5 ↑3.
+
+For `0x1903` an RTL ↔ mock comparison was also run: 5 × 4000 clocks with random inputs, jitter and changing configuration, gate values and `stable` equal clock by clock.
 
 Counter-tests: removing a connection in the gate model (G2 to G1, G4 to G3) or swapping `G_INIT` makes exactly the matching checks fail. The old mismatch counting fails in C3 and X9.
 
 ## Timing
 
-With the configurable delay, the setup slack dropped from +2.467 ns to **+0.412 ns**. The critical path runs through 11 logic levels from `gate_dly_r` via n, `mask` and `osc_lim` to `pend`/`stable`, the compare in `unst`, the status word and the CE of `wr_data` in `evt_detect`. All values at the start of the path change only on a CTRL write. In stage 2 (individual delays per gate), `n`, `mask` and `osc_lim` will therefore be registered; the mock has to model the extra clock.
+With the configurable delay, the setup slack dropped from +2.467 ns to **+0.412 ns**. The critical path runs through 11 logic levels from `gate_dly_r` via n, `mask` and `osc_lim` to `pend`/`stable`, the compare in `unst`, the status word and the CE of `wr_data` in `evt_detect`. All values at the start of the path change only on a CTRL write. From `0x19020001` on, `n`, `mask` and `osc_lim` are therefore registers: WNS **+1.364 ns**. With per-gate delays (`0x1903`) WNS is **+1.676 ns**; the additional taps are not on the critical path.

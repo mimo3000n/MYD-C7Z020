@@ -6,23 +6,23 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard: Metastabilitäts-Statistik](docs/images/06_19_ttl_7474.png)
 
-## Verifizierte Kennzahlen (`HW 0x19020000` / `SW v0.2.0`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x19030000` / `SW v0.3.0`, Vivado 2026.2)
 
-Build `2026-12-06 18:17:59` (`USR_ACCESSE2` = `0x3635247B`).
+Build `2026-12-07 11:54:07` (`USR_ACCESSE2` = `0x3E34BD87`).
 
 | Metrik | Wert | Details |
 | :--- | :---: | :--- |
 | **Takt (`clk_fpga_0`)** | `100.000 MHz` (`10.000 ns`) | 1 Gatterschritt = 1 Takt |
-| **Timing (Setup)** | `WNS = +0.412 ns`, `TNS = 0.000 ns` | `0 / 3867` failing endpoints; kritischer Pfad über die Laufzeit-Konfiguration, siehe [02](docs/02_verilog_deep_dive.md#timing) |
-| **Timing (Hold)** | `WHS = +0.031 ns`, `THS = 0.000 ns` | `0 / 3867` failing endpoints |
-| **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1401` failing endpoints |
-| **Slice LUTs** | `1416 / 53200` (`2.66 %`) | `1268` Logik, `148` LUT as Memory (Event-FIFO, `88` RAMD64E) |
-| **Slice Registers** | `1248 / 106400` (`1.17 %`) | `1026` FDRE, `222` FDSE, **`0` FDCE/FDPE** |
+| **Timing (Setup)** | `WNS = +1.676 ns`, `TNS = 0.000 ns` | `0 / 4434` failing endpoints; Laufzeit-Konfiguration registriert, siehe [02](docs/02_verilog_deep_dive.md#timing) |
+| **Timing (Hold)** | `WHS = +0.027 ns`, `THS = 0.000 ns` | `0 / 4434` failing endpoints |
+| **Pulse Width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1672` failing endpoints |
+| **Slice LUTs** | `1791 / 53200` (`3.37 %`) | `1643` Logik, `148` LUT as Memory (Event-FIFO, `88` RAMD64E) |
+| **Slice Registers** | `1519 / 106400` (`1.43 %`) | `1267` FDRE, `252` FDSE, **`0` FDCE/FDPE** |
 | **Latches** | keine | `build.tcl` bricht bei Latch oder FDCE/FDPE ab |
-| **Simulation** | `47/47` (`tb_ttl7474_nand`), `42/42` (`tb_ttl_7474`), `30/30` (`tb_axi_ttl_7474`) | `test_sw.sh`: 43 Prüfungen, dazu `hw_smoke.py` gegen das taktgenaue Mock |
-| **Board** | `hw_smoke.sh`: `ALL_OK` | Setup/Hold-Tabelle des Gattermodells wie in der Simulation (Sweep D→1: `NNNNXAAA`, bei Laufzeit 4 `N×13 X×7 A×9` bzw. `N×16 X A×12`), 8 Live-Screenshots mit denselben Prüfungen wie im Mock |
+| **Simulation** | `81/81` (`tb_ttl7474_nand`), `42/42` (`tb_ttl_7474`), `35/35` (`tb_axi_ttl_7474`) | `test_sw.sh`: 53 Prüfungen, dazu `hw_smoke.py` gegen das taktgenaue Mock |
+| **Board** | `hw_smoke.sh`: `ALL_OK` | Setup/Hold-Tabelle des Gattermodells wie in der Simulation (Sweep D→1: `NNNNXAAA`, bei Laufzeit 4 `N×13 X×7 A×9` bzw. `N×16 X A×12`, je Gatter G4 1/4 `N×5 X A×11`, G3 1/4 ohne Rennfenster), 9 Live-Screenshots mit denselben Prüfungen wie im Mock |
 
-Gegenüber Projekt 18 (`0x18050000`): +230 LUTs, +137 Register für 2 × 6 Gatterregister, 2 Verhaltensmodelle, xorshift64-Jitter, Einschwingzähler und Vergleich. Die einstellbare Laufzeit (`0x1902`) kostet weitere +427 LUTs und +230 Register: je Gatter ein 14-Bit-Schieberegister und ein 4-Bit-Zähler.
+Gegenüber Projekt 18 (`0x18050000`): +230 LUTs, +137 Register für 2 × 6 Gatterregister, 2 Verhaltensmodelle, xorshift64-Jitter, Einschwingzähler und Vergleich. Die einstellbare Laufzeit (`0x1902`) kostet weitere +427 LUTs und +230 Register: je Gatter ein 14-Bit-Schieberegister und ein 4-Bit-Zähler. Laufzeit je Gatter und Flanke (`0x1903`): +375 LUTs, +271 Register (`nr`, `nf`, `mask` je Gatter, 48-Bit-Vergleich `cfg_q`).
 
 ## Was das Projekt zeigt
 
@@ -34,12 +34,13 @@ Gegenüber Projekt 18 (`0x18050000`): +230 LUTs, +137 Register für 2 × 6 Gatte
 | Metastabilität | mit Jitter exponentielles Ausklingen, τ = 2,1 … 8,6 Schritte je nach Rauschstärke, Minimum bei p = 1/4 |
 | MTBF-Prinzip | bei p = 1/16 nach 64 Schritten 2 von 3000 ungelöst, erwartet n · e^(−64/τ) ≈ 1,1 … 1,8 |
 | Transport vs. Trägheit | Laufzeit 1 … 15 Schritte: bei n = 4 schwingen mit Transport 7 Offsets, mit Trägheit nur einer; τ wächst mit Transport wie n^1,5, mit Trägheit wie √n (n = 8: 6,6 bzw. 0,7 Laufzeiten) |
+| Laufzeit je Gatter | ↑/↓ je Gatter 1 … 4 Schritte: G5/G6 ändern nichts, G1 ↑4 kippt P(Q = 1) von 0,68 auf 0,52, G4 ↓4 schiebt das Rennfenster auf −3, G3 ↓4 lässt es verschwinden |
 
 Dazu zwei Erkenntnisse außerhalb des FPGA: D und CP in **einem** AXI-Schreibzugriff sind selbst ein Rennen, und `struct.pack_into` auf `/dev/mem` schreibt zuerst Nullen. Der zweite Punkt führte zur Korrektur von `common/py/fpga_common.DevMemRegFile` (32-Bit-`memoryview`).
 
 ## Dokumentation
 
-- [01 — Allgemeine Beschreibung](docs/01_allgemeine_beschreibung.md) (6-NAND-Struktur, Messwerte, Metastabilität, Transport vs. Trägheit)
+- [01 — Allgemeine Beschreibung](docs/01_allgemeine_beschreibung.md) (6-NAND-Struktur, Messwerte, Metastabilität, Transport vs. Trägheit, Laufzeit je Gatter)
 - [02 — Verilog Deep Dive & AXI4-Lite Register-Map](docs/02_verilog_deep_dive.md)
 - [03 — Web-Dashboard & REST-API](docs/03_web_dashboard.md) (mit Screenshots)
 - [04 — Build-, Deploy- & Test-Workflow](docs/04_workflow.md)
@@ -48,7 +49,7 @@ Dazu zwei Erkenntnisse außerhalb des FPGA: D und CP in **einem** AXI-Schreibzug
 
 ## Bekannte Grenzen
 
-- Alle Gatter haben **dieselbe** Laufzeit (1 … 15 Schritte), steigend und fallend gleich. Eigene Laufzeiten je Gatter und Flanke folgen in Stufe 2. Echte Gatter sind unterschiedlich schnell; die Ergebnisse sind qualitativ richtig, die Zahlen gelten in Gatterschritten, nicht in ns eines echten Chips.
+- Laufzeiten: entweder gemeinsam (1 … 15 Schritte) oder je Gatter und Flanke (1 … 4 Schritte), FF1 und FF2 immer gleich. Echte Gatter sind unterschiedlich schnell; die Ergebnisse sind qualitativ richtig, die Zahlen gelten in Gatterschritten, nicht in ns eines echten Chips.
 - Metastabilität ist hier logisch (Schwingen im Einheitsverzögerungsmodell), nicht analog. Der Jitter kommt aus einem deterministischen xorshift64: Läufe sind reproduzierbar, Mock und Board liefern dieselben Folgen.
 - Alle Eingänge kommen aus AXI-Registern im selben 100-MHz-Takt; der 2-FF-Synchronisierer am Eingang sorgt nur für gleiche Latenz. Echte asynchrone Eingänge kommen erst mit Phase 2.
 - Der Stimulus-Generator wirkt nur auf FF1.

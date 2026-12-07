@@ -137,6 +137,10 @@
         <button id="btn-soft-rst" class="danger">soft_reset</button>
         <button id="btn-clr-cnt">Zähler 0</button>
       </div>
+      <div class="row" id="gd-row">
+        <button id="btn-gd" title="Eigene Laufzeit je Gatter: steigende (↑) und fallende (↓) Flanke je 1 … 4 Schritte, für FF1 und FF2 gleich (ab HW 0x1903). Ersetzt dann die gemeinsame Laufzeit.">je Gatter</button>
+        <span id="gd-grid"></span>
+      </div>
       <div id="ctrl-note" class="note">--</div>
       <div class="tt-wrap"><table>
         <thead><tr><th>PRE_n</th><th>CLR_n</th><th>CP</th><th>D</th><th>Q</th><th>/Q</th><th>Funktionstabelle 74x74 (Datenblatt) – aktive Zeile für <span id="tt-ff">FF1</span></th></tr></thead>
@@ -339,11 +343,15 @@
       setBtn("btn-chain", st.chain);
       setBtn("btn-jit", st.jit_en);
       setBtn("btn-inert", st.gate_inert);
+      setBtn("btn-gd", st.gate_gd_en);
+      $("gate-dly").disabled = Boolean(st.gate_gd_en);
+      $("gd-row").style.display = st.version && parseInt(st.version, 16) >= 0x19030000 ? "" : "none";
       setBtn("btn-gate-run", st.gate_run, st.gate_run ? "Gatter laufen" : "Gatter eingefroren");
       $("btn-gstep1").disabled = $("btn-gstep3").disabled = Boolean(st.gate_run);
       if (fromWrite || !state.initSynced) {
         $("jit-p").value = String(st.jit_p ?? 1);
-        $("gate-dly").value = String(st.gate_n ?? 1);
+        $("gate-dly").value = String(st.gate_dly || 1);
+        (st.gate_gd || []).forEach(([r, f], k) => { $(`gd-${k}-r`).value = String(r); $(`gd-${k}-f`).value = String(f); });
         $("viol-sel").value = String(st.viol_policy ?? 0);
         $("setup-num").value = String(st.setup_win ?? 0);
         $("hold-num").value = String(st.hold_win ?? 0);
@@ -366,6 +374,7 @@
       $("ctrl-note").textContent = st.chain
         ? "Kette: FF2.D = Q1, FF2.CP = CP1 – Q2 folgt Q1 eine Flanke später (2-FF-Synchronisierer)."
         : !st.gate_run ? "Gatter eingefroren: Pins ändern nur die Eingänge, jeder Schritt schaltet alle Gatter einmal."
+        : st.gate_gd_en ? `Laufzeit je Gatter (↑/↓ Schritte): ${(st.gate_gd || []).map(([r, f], k) => `G${k + 1} ${r}/${f}`).join(", ")}; ${st.gate_inert ? "Trägheit" : "Transport"}${st.jit_en ? ", Jitter an" : ""}.`
         : (st.gate_n ?? 1) > 1 ? `Laufzeit ${st.gate_n} Schritte je Gatter, ${st.gate_inert ? "Trägheit: kürzere Pulse werden verschluckt" : "Transport: jeder Puls läuft durch"}${st.jit_en ? ", Jitter an" : ""}.`
         : st.jit_en ? `Jitter an: jedes Gatter setzt mit p=1/${2 ** ((st.jit_p ?? 1) + 1)} einen Schritt aus – Rennen lösen sich zufällig auf.`
         : "Pins werden einzeln geschrieben (erst PRE/CLR, dann D, zuletzt CP). „Rennen“ schreibt D1 und CP1 in einem Zugriff.";
@@ -442,6 +451,24 @@
       $("sw-from").value = String(-4 * n); $("sw-to").value = String(3 * n);
       postJson("/api/ctrl", { gate_dly: n, soft_reset: 1 });
     });
+    const gdGrid = $("gd-grid");
+    for (let k = 0; k < 6; k++) {
+      const opts = [1, 2, 3, 4].map((v) => `<option value="${v}">${v}</option>`).join("");
+      gdGrid.insertAdjacentHTML("beforeend",
+        `<span class="sub">G${k + 1}${k === 4 ? " (Q)" : k === 5 ? " (/Q)" : ""} ↑</span><select id="gd-${k}-r">${opts}</select>`
+        + `<span class="sub">↓</span><select id="gd-${k}-f">${opts}</select>`);
+    }
+    const gdPairs = () => [0, 1, 2, 3, 4, 5].map((k) => [Number($(`gd-${k}-r`).value), Number($(`gd-${k}-f`).value)]);
+    gdGrid.addEventListener("change", () => {
+      $("sw-from").value = "-16"; $("sw-to").value = "12";
+      postJson("/api/ctrl", { gate_gd: gdPairs(), gate_gd_en: 1, soft_reset: 1 });
+    });
+    $("btn-gd").addEventListener("click", () => {
+      const on = state.st?.gate_gd_en ? 0 : 1;
+      const n = on ? 4 : Number($("gate-dly").value);
+      $("sw-from").value = String(-4 * n); $("sw-to").value = String(3 * n);
+      postJson("/api/ctrl", { gate_gd: gdPairs(), gate_gd_en: on, soft_reset: 1 });
+    });
     $("btn-inert").addEventListener("click", () => postJson("/api/ctrl", { gate_inert: state.st?.gate_inert ? 0 : 1, soft_reset: 1 }));
     $("viol-sel").addEventListener("change", (e) => postJson("/api/ctrl", { viol_policy: Number(e.target.value) }));
     $("btn-apply-win").addEventListener("click", () => postJson("/api/pins", { setup_win: Number($("setup-num").value || 0), hold_win: Number($("hold-num").value || 0) }));
@@ -480,6 +507,9 @@
       const pat = res.map((r) => r.osc === r.n ? "X" : r.new === r.n ? "N" : r.old === r.n ? "A" : "?").join("");
       $("stim-res").textContent = `D→${sw.d}: Gatter ${pat} · ${sw.repeat} Läufe/Offset · Fenster ${sw.setup_win}/${sw.hold_win}`;
       $("stim-res").dataset.pattern = pat;
+      // Rennfenster fuer die Metastabilitaets-Messung merken (Mitte der schwingenden Offsets, nur D->1)
+      const xs = res.filter((r) => r.osc === r.n).map((r) => r.offset);
+      state.raceOff = sw.d === 1 && xs.length ? xs[Math.floor(xs.length / 2)] : null;
     }
     $("btn-sweep").addEventListener("click", async () => {
       $("stim-res").textContent = "Sweep läuft …";
@@ -525,7 +555,7 @@
         }
         el("polyline", { id: "fit-line", points: pts.join(" "), fill: "none", stroke: "#f59e0b", "stroke-width": 2.2, "stroke-dasharray": "6 4" }, s);
         el("text", { x: W - R - 4, y: T + 26, "text-anchor": "end", fill: "#fbbf24", "font-size": 12, "font-family": "Consolas" }, s,
-           `τ = ${f.tau_steps.toFixed(2)} Schritte = ${f.tau_ns.toFixed(1)} ns` + (m.gate_n > 1 ? ` = ${f.tau_gates.toFixed(2)} Laufzeiten` : ""));
+           `τ = ${f.tau_steps.toFixed(2)} Schritte = ${f.tau_ns.toFixed(1)} ns` + (m.gate_n > 1 && f.tau_gates != null ? ` = ${f.tau_gates.toFixed(2)} Laufzeiten` : ""));
       }
       el("text", { x: L + 4, y: T + 10, fill: "#94a3b8", "font-size": 10, "font-family": "Consolas" }, s,
          "Häufigkeit (log) über unruhige Schritte bis zur Ruhe · Gerade = exp. Ausklingen");
@@ -533,12 +563,15 @@
     $("btn-meta").addEventListener("click", async () => {
       $("meta-res").textContent = "Messung läuft …";
       try {
-        const m = await postJson("/api/meta", { runs: Number($("meta-runs").value), d: 1 });
+        const req = { runs: Number($("meta-runs").value), d: 1 };
+        if (state.raceOff != null) req.offset = state.raceOff;   // am Rennfenster des letzten Sweeps
+        const m = await postJson("/api/meta", req);
         renderHist(m);
-        $("meta-res").textContent = `${m.runs} Läufe · P(Q=1) = ${m.p_q1.toFixed(3)} · ungelöst: ${m.unresolved}`
+        $("meta-res").textContent = `${m.runs} Läufe bei Offset ${m.offset} · P(Q=1) = ${m.p_q1.toFixed(3)} · ungelöst: ${m.unresolved}`
           + (m.fit ? ` · τ = ${m.fit.tau_steps.toFixed(2)} Schritte` : " · kein Fit (Jitter aus?)");
         $("meta-res").dataset.tau = m.fit ? m.fit.tau_steps : "";
-        $("meta-sub").textContent = `Jitter ${m.jit_en ? "p=1/" + 2 ** (m.jit_p + 1) : "aus"} · Laufzeit ${m.gate_n ?? 1}`
+        $("meta-sub").textContent = `Jitter ${m.jit_en ? "p=1/" + 2 ** (m.jit_p + 1) : "aus"} · Laufzeit `
+          + (m.gate_gd_en ? "je Gatter " + m.gate_gd.map(([r, f]) => `${r}/${f}`).join(" ") : String(m.gate_n ?? 1))
           + ((m.gate_n ?? 1) > 1 ? (m.gate_inert ? " Trägheit" : " Transport") : "");
       } catch (e) { $("meta-res").textContent = "Fehler: " + e.message; }
     });

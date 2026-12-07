@@ -111,6 +111,33 @@ try:
           f" P(Q=1) {mi['p_q1']:.2f} / {mtr['p_q1']:.2f}")
     st = post("/api/ctrl", {"jit_en": 0, "gate_dly": 0, "gate_inert": 0, "soft_reset": 1})
     ok(st["gate_n"] == 1 and st["stable1"] == 1, "zurueck auf Laufzeit 1")
+    # Laufzeit je Gatter und Flanke (ab HW 0x1903)
+    for nid in ("btn-gd", "gd-grid"):
+        ok(nid in html, ("UI-Element fehlt", nid))
+    ok(st["gate_gd_en"] == 0 and st["gate_gd"] == [[1, 1]] * 6, ("GDLY nach Start", st["gate_gd"]))
+    ok(post_err("/api/ctrl", {"gate_gd": [[1, 5]] + [[1, 1]] * 5}) == 400, "gate_gd 5 -> 400")
+    ok(post_err("/api/ctrl", {"gate_gd": [[1, 1]] * 5}) == 400, "gate_gd mit 5 Paaren -> 400")
+    post("/api/ctrl", {"gate_dly": 2, "soft_reset": 1})
+    sw2 = pat(post("/api/sweep", {"from": -8, "to": 6, "d": 1}))
+    st = post("/api/ctrl", {"gate_dly": 0, "gate_gd": [[2, 2]] * 6, "gate_gd_en": 1, "soft_reset": 1})
+    ok((st["gate_gd_en"], st["gate_n"], st["gate_gd"][3]) == (1, 4, [2, 2]), "GDLY alle 2/2, Zeitbasis 4")
+    swg = pat(post("/api/sweep", {"from": -8, "to": 6, "d": 1}))
+    ok(swg == sw2, ("alle 2/2 = gemeinsame Laufzeit 2", swg, sw2))
+    base = [[1, 1]] * 6
+    st = post("/api/ctrl", {"gate_gd": base, "soft_reset": 1})
+    s11 = post("/api/stim", {"offset": -16, "d": 1})["settle"]
+    post("/api/ctrl", {"gate_gd": base[:4] + [[3, 1], [1, 1]], "soft_reset": 1})
+    s31 = post("/api/stim", {"offset": -16, "d": 1})["settle"]
+    ok(s31 == s11 + 2, ("G5 steigend 3: Einschwingen 2 Schritte laenger", s11, s31))
+    bias = {}
+    post("/api/ctrl", {"jit_en": 1, "jit_p": 1})
+    for name, g5, g6 in (("G5 langsam", [3, 3], [1, 1]), ("G6 langsam", [1, 1], [3, 3])):
+        post("/api/ctrl", {"gate_gd": base[:4] + [g5, g6], "soft_reset": 1})
+        bias[name] = post("/api/meta", {"runs": 300})
+    ok(all(m["fit"] is None or m["fit"]["tau_gates"] is None for m in bias.values()), "tau_gates je Gatter = None")
+    print("     je Gatter, p=1/4: " + ", ".join(f"{k}: P(Q=1) {m['p_q1']:.2f}" for k, m in bias.items()))
+    st = post("/api/ctrl", {"jit_en": 0, "gate_gd": base, "gate_gd_en": 0, "soft_reset": 1})
+    ok(st["gate_gd_en"] == 0 and st["gate_n"] == 1 and st["stable1"] == 1, "zurueck auf gemeinsame Laufzeit 1")
     post("/api/ctrl", {"soft_reset": 1, "clear_events": 1})
     post("/api/pins", {"d1": 0, "cp1": 0, "pre1_n": 0})
     post("/api/pins", {"pre1_n": 1})

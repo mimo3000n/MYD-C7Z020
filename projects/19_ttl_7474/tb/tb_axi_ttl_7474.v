@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 // tb_axi_ttl_7474.v - Registerkarte ueber AXI4-Lite
 module tb_axi_ttl_7474;
-    localparam integer AW = 6;
+    localparam integer AW = 7;
     reg aclk = 0, aresetn = 0;
     reg  [AW-1:0] awaddr = 0, araddr = 0;
     reg  [31:0]   wdata = 0;
@@ -136,6 +136,18 @@ module tb_axi_ttl_7474;
         stim(32'h3FD); chk(v[0] && v[5] && !v[6], "X15: Traegheit: STIM -3, D=1: neu, kein Schwingen");
         wr(6'h00, 32'h0140, 4'hF); t(40); rd(6'h00, v);
         chk(v == 32'h40, "X15: zurueck auf Laufzeit 0 (=1), Transport");
+
+        // X16/X17: Laufzeit je Gatter und Flanke, GDLY 0x40 (ab 0x1903)
+        rd(7'h40, v); chk(v == 32'd0, "X16: GDLY nach Reset 0");
+        wr(7'h40, 32'h80A5_0F3C, 4'hF); t(2); rd(7'h40, v);
+        chk(v == 32'h80A5_0F3C, "X16: GDLY [31] und [23:0] zurueckgelesen");
+        wr(7'h40, 32'h0000_0000, 4'h8); t(2); rd(7'h40, v);
+        chk(v == 32'h00A5_0F3C, "X16: nur Byte 3 schreibt nur das Freigabebit");
+        rd(7'h44, v); chk(v == 32'd0, "X16: unbelegte Adresse 0x44 liest 0");
+        wr(7'h40, 32'h8002_0000, 4'hF); wr(6'h00, 32'h0140, 4'hF); t(60);
+        stim(32'h2FC); stim(32'h3FC);
+        chk(v[0] && v[5] && !v[6], "X17: G5 steigend 3: STIM -4, D=1: neu, kein Schwingen");
+        wr(7'h40, 32'h0, 4'hF); wr(6'h00, 32'h0140, 4'hF); t(40);
 
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);
         if (fail_cnt != 0) $fatal(1, "AXI simulation failed");

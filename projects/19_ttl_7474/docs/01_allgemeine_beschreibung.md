@@ -107,6 +107,33 @@ Mit Transport laufen bei Offsets nahe der Flanke Teilpulse durch die Latches und
 - **MTBF:** Der Nachlauf wächst linear mit n, τ mit Transport aber mit n^1,5. Deshalb bleiben bei n = 8 98 von 1000 Rennen ungelöst. Für Synchronisierer gilt dasselbe: Langsamere Gatter verlangen eine überproportional längere Auflösezeit.
 - **Histogramm:** Bei n = 4 mit Trägheit ist die Verteilung zweigipflig. Ein Teil der Rennen löst sich nach wenigen Schritten, der Rest erst ab etwa 5n; gefittet wird ab k = 5n (Screenshot 08 in [03](03_web_dashboard.md)).
 
+## Laufzeit je Gatter und Flanke (ab HW 0x1903)
+
+Mit GDLY (0x40, Bit 31) bekommt jedes Gatter G1 … G6 eine eigene Laufzeit für die steigende und die fallende Flanke, je 1 … 4 Schritte; FF1 und FF2 teilen sich die Werte. Die gemeinsame Laufzeit aus CTRL gilt dann nicht.
+
+- **Transport mit zwei Flanken:** Der Ausgang ist `tap(↑) ODER tap(↓)`, wenn die steigende Laufzeit nicht länger ist als die fallende, sonst `tap(↑) UND tap(↓)`. Eine steigende Flanke erscheint nach ↑ Schritten, eine fallende nach ↓ Schritten; ein Puls, der kürzer ist als der Unterschied, wird verschluckt. So verhalten sich auch VHDL- und Verilog-Simulatoren mit getrennten Anstiegs- und Abfallzeiten.
+- **Trägheit:** Der neue Wert muss ↑ Schritte (nach 1) bzw. ↓ Schritte (nach 0) ohne Unterbrechung anliegen.
+- Stimulus und Schwing-Grenze rechnen dann fest mit n = 4, der τ-Fit beginnt bei 5 × der mittleren eingestellten Laufzeit.
+
+**Messreihe am Board** (Sweep D → 1, −8 … +8, ohne Jitter; dann 1000 Rennen mit p = 1/4 in der Mitte des Fensters; „↑/↓“ für das eine geänderte Gatter, alle anderen 1/1):
+
+| Einstellung | Rennfenster | P(Q = 1) | τ (Schritte) |
+| :--- | :---: | :---: | :---: |
+| alle 1/1 | 0 | 0,68 | 2,4 |
+| G1 3/3 · G2 3/3 · G4 3/3 | 0 | 0,70 · 0,70 · 0,67 | 3,9 · 3,9 · 4,2 |
+| G3 3/3 | **+2** | 0,78 | 3,3 |
+| G1 4/1 · G2 1/4 | 0 | **0,52 · 0,52** | 2,7 · 2,7 |
+| G3 4/1 | 0 | 0,64 | 2,3 |
+| G4 1/4 | **−3** | **0,35** | 3,0 |
+| G1 1/4 · G2 4/1 · G3 1/4 · G4 4/1 | **keines** | – | – |
+| G5, G6 (3/3, 4/1, 1/4) | 0 | 0,66 … 0,69 | 2,3 … 3,0 |
+
+- **Nur die Eingangslatches entscheiden.** G5/G6 übernehmen das Ergebnis bloß. Gegenprobe mit 3000 Rennen: alle 1/1 0,677 und 0,683, G5 3/3 0,664, G6 3/3 0,685 (je ±0,009) – kein Unterschied über das Rauschen hinaus. Im Mock sind die Werte bei gleichem Zufallsstrom exakt gleich.
+- **G1/G2 verhalten sich spiegelbildlich:** Ein langsames Steigen von G1 wirkt wie ein langsames Fallen von G2 (beide 0,52), und G1 1/4 löscht das Fenster genauso wie G2 4/1. G1 und G2 bilden zusammen den Latch auf der CP-Seite. Beim Paar G3/G4 löschen G3 1/4 und G4 4/1 das Fenster; die beiden anderen Richtungen sind nicht spiegelbildlich (G3 4/1 bleibt bei 0, G4 1/4 springt auf −3).
+- **Fenster verschieben oder Wahrscheinlichkeit kippen:** Bei G3/G4 verschieben die Laufzeiten vor allem Setup und Hold. Nur bei G1/G2 bleibt das Fenster stehen, und P(Q = 1) rückt trotzdem gegen 0,5 – das ist eine Bevorzugung im eigentlichen Sinn. Wer bei festem Offset eine Bevorzugung misst, muss deshalb erst prüfen, ob sich nicht einfach das Fenster bewegt hat.
+- **Wenn das Fenster verschwindet,** schwingt bei Schrittauflösung (10 ns) kein Offset mehr. Ein echter Chip hätte trotzdem ein Fenster, es wäre nur schmaler als ein Schritt.
+- **τ** wächst, wenn ein langsames Gatter in der Rückkopplungsschleife eines Eingangslatches liegt (3/3 in G1 … G4: 3,3 … 4,2). Eine einzelne langsame Flanke abseits des Rennens ändert τ kaum.
+
 ## Verhaltensmodell
 
 `rtl/ttl7474_beh.v` übernimmt das Modell aus dem alten Kern von Projekt 19: Q lädt D an der Flanke, PRE_n/CLR_n wirken kombinatorisch. Setup- und Hold-Fenster sind in Takten einstellbar (`setup_win`, `hold_win`); bei einer Verletzung bestimmt die Policy das Ergebnis (halten, 0, 1, Zufall). Werden PRE_n und CLR_n gleichzeitig losgelassen, gewinnt deterministisch CLR.

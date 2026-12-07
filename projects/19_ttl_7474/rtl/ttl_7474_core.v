@@ -26,6 +26,8 @@ module ttl_7474_core #(
     input  wire        gate_step,    // W1P: ein Gatterschritt bei gate_run=0
     input  wire [3:0]  gate_dly,     // Gatterlaufzeit in Schritten (0 = 1)
     input  wire        gate_inert,   // 1 = Traegheits-, 0 = Transportverzoegerung
+    input  wire        gate_gd_en,   // ab 0x1903: Laufzeiten je Gatter und Flanke (1 ... 4)
+    input  wire [23:0] gate_gd,
     input  wire        step_clk,     // W1P: CP1-Puls (8 Takte high)
     input  wire        stim_arm,     // W1P: Stimulus an FF1
     input  wire [7:0]  stim_offset,  // t_D - t_Flanke in Takten (signed)
@@ -71,10 +73,10 @@ module ttl_7474_core #(
 
     // Stimulus (wie 18): Vorlauf, D-Wechsel und Flanke im Abstand offset, Nachlauf.
     // Bei Laufzeit 1: Vorlauf 32, Nachlauf 64 Takte (wie bis 0x1901); je Schritt Laufzeit +16.
-    wire [3:0] gn = (gate_dly == 4'd0) ? 4'd1 : gate_dly;
+    wire [3:0] gn = gate_gd_en ? 4'd4 : (gate_dly == 4'd0) ? 4'd1 : gate_dly;   // Zeitbasis fuer Stimulus/Grenzen
     wire [8:0] st_settle = 9'd16 + {1'b0, gn, 4'd0};
     wire [8:0] st_post   = 9'd48 + {1'b0, gn, 4'd0};
-    wire [15:0] osc_lim  = OSC_LIM * gn;
+    reg  [15:0] osc_lim;                       // registriert (ab 0x19020001): Multiplikation aus dem Pfad
     reg [1:0] st_state;
     reg [8:0] st_t, st_td, st_te, st_end;
     reg       st_dv, st_clk, st_dtgt;
@@ -97,11 +99,11 @@ module ttl_7474_core #(
 
     wire q1n_g, q2g, q2n_g, q1n_b, q2n_b, su1, ho1, su2, ho2;
     ttl7474_nand u_g1 (.clk(clk), .rst_n(rst_n), .step(gstep), .hold(hold_all[5:0]),
-        .dly(gate_dly), .inert(gate_inert),
+        .dly(gate_dly), .inert(gate_inert), .gd_en(gate_gd_en), .gd(gate_gd),
         .d(d1), .cp(cp1), .pre_n(pin_s2[2]), .clr_n(clr1_n),
         .g(g1), .q(q1g), .q_n(q1n_g), .stable(stable1));
     ttl7474_nand u_g2 (.clk(clk), .rst_n(rst_n), .step(gstep), .hold(hold_all[11:6]),
-        .dly(gate_dly), .inert(gate_inert),
+        .dly(gate_dly), .inert(gate_inert), .gd_en(gate_gd_en), .gd(gate_gd),
         .d(d2g), .cp(cp2), .pre_n(pin_s2[6]), .clr_n(clr2_n),
         .g(g2), .q(q2g), .q_n(q2n_g), .stable(stable2));
     ttl7474_beh u_b1 (.clk(clk), .rst(!rst_n), .d(d1), .cp(cp1), .pre_n(pin_s2[2]),
@@ -110,6 +112,11 @@ module ttl_7474_core #(
     ttl7474_beh u_b2 (.clk(clk), .rst(!rst_n), .d(d2b), .cp(cp2), .pre_n(pin_s2[6]),
         .clr_n(clr2_n), .policy(viol_policy), .setup_win(setup_win), .hold_win(hold_win),
         .rnd(rng[62]), .q(q2b), .q_n(q2n_b), .viol_su(su2), .viol_ho(ho2));
+
+    always @(posedge clk) begin
+        if (!rst_n) osc_lim <= OSC_LIM;
+        else        osc_lim <= OSC_LIM * gn;
+    end
 
     wire viol_now = su1 || ho1 || su2 || ho2;
     wire osc1 = (unst1 >= osc_lim), osc2 = (unst2 >= osc_lim);

@@ -128,6 +128,36 @@ def main():
                 pat += "X" if s["osc"] else ("N" if s["qg"] else "A")
             chk(pat == want, f"6 Laufzeit 4, {'Traegheit' if inert else 'Transport'}: {pat}")
 
+    # 7 Laufzeit je Gatter und Flanke (ab 0x1903, GDLY 0x40): nur die Eingangslatches entscheiden
+    if ver >= 0x19030000:
+        def gd_word(cfg):
+            w = 0
+            for k, (rise, fall) in enumerate(cfg):
+                w |= ((rise - 1) | (fall - 1) << 2) << (4 * k)
+            return 1 << 31 | w
+
+        def sweep():
+            pat = ""
+            for off in range(-8, 9):
+                stim(r, -16, 0)
+                s = stim(r, off, 1)
+                pat += "X" if s["osc"] else ("N" if s["qg"] else "A")
+            return pat
+        base = [(1, 1)] * 6
+        r.wr32(0x40, gd_word([(2, 1)] * 6))
+        chk(r.rd32(0x40) == 0x8011_1111, f"7 GDLY zurueckgelesen: 0x{r.rd32(0x40):08X}")
+        for name, k, rf, want in (("alle 1/1", 0, (1, 1), "N" * 8 + "X" + "A" * 8),
+                                  ("G5 ↑4 ↓1", 4, (4, 1), "N" * 8 + "X" + "A" * 8),
+                                  ("G4 ↑1 ↓4", 3, (1, 4), "N" * 5 + "X" + "A" * 11),
+                                  ("G3 ↑1 ↓4", 2, (1, 4), "N" * 12 + "A" * 5)):
+            cfg = list(base)
+            cfg[k] = rf
+            r.wr32(0x40, gd_word(cfg))
+            reset(r)
+            pat = sweep()
+            chk(pat == want, f"7 je Gatter {name}: Sweep -8..+8 {pat}")
+        r.wr32(0x40, 0)
+
     reset(r)
     print("\nALL_OK" if ok_all else "\nFEHLER")
     r.close()

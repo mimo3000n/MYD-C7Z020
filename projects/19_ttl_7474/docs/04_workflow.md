@@ -8,8 +8,8 @@ Bearbeitet wird nur in der WSL-Arbeitskopie `~/FPGA/myd_c7z020_v2/19_ttl_7474`. 
 
 ~~~bash
 cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
-./scripts/sim.sh        # tb_ttl7474_nand 47/47, tb_ttl_7474 42/42, tb_axi_ttl_7474 30/30
-./scripts/test_sw.sh    # SW_TEST_OK (43 Checks), HW_SMOKE_MOCK_OK
+./scripts/sim.sh        # tb_ttl7474_nand 81/81, tb_ttl_7474 42/42, tb_axi_ttl_7474 35/35
+./scripts/test_sw.sh    # SW_TEST_OK (53 Checks), HW_SMOKE_MOCK_OK
 ~~~
 
 `test_sw.sh` startet das Backend mit dem taktgenauen Mock, prüft die REST-API und die Seite und lässt danach `sw/hw_smoke.py` gegen das Mock laufen.
@@ -33,11 +33,11 @@ cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
 ## 4. Board-Kurztest ohne Dashboard
 
 ~~~bash
-./scripts/hw_smoke.sh                          # lädt den Bitstream, Prüfungen 1–6
+./scripts/hw_smoke.sh                          # lädt den Bitstream, Prüfungen 1–7
 ./scripts/hw_smoke.sh --runs 3000 --jit-p 3    # Metastabilität mit schwachem Rauschen
 ~~~
 
-Gibt Version, Grundfunktion, das Rennen über AXI, die Setup/Hold-Tabelle des Gattermodells und die Metastabilitäts-Statistik (Histogramm, τ, erwartete und gemessene ungelöste Fälle) aus. Ab `0x1902` prüft Schritt 6 das Rennfenster bei Laufzeit 4: Transport `N×13 X×7 A×9`, Trägheit `N×16 X A×12`. Die Ausgabe landet auch in `build/hw_smoke_<Zeit>.txt`. Das Skript beendet ein laufendes Web-Backend; danach `deploy.sh --no-fpga`.
+Gibt Version, Grundfunktion, das Rennen über AXI, die Setup/Hold-Tabelle des Gattermodells und die Metastabilitäts-Statistik (Histogramm, τ, erwartete und gemessene ungelöste Fälle) aus. Ab `0x1902` prüft Schritt 6 das Rennfenster bei Laufzeit 4: Transport `N×13 X×7 A×9`, Trägheit `N×16 X A×12`. Ab `0x1903` prüft Schritt 7 GDLY (Rücklesen) und vier Sweeps −8 … +8 mit Laufzeit je Gatter: alle 1/1 und G5 ↑4 ↓1 `N×8 X A×8`, G4 ↑1 ↓4 `N×5 X A×11`, G3 ↑1 ↓4 `N×12 A×5`. Die Ausgabe landet auch in `build/hw_smoke_<Zeit>.txt`. Das Skript beendet ein laufendes Web-Backend; danach `deploy.sh --no-fpga`.
 
 ## 5. Deploy
 
@@ -55,7 +55,7 @@ Kopiert werden `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` und `comm
 ./scripts/make_screenshots.sh --mock   # ohne Board
 ~~~
 
-Der Hook `scripts/screenshot_hook.py` prüft jedes Bild: Gatterwerte im Schaltbild gegen die API und gegen die NAND-Gleichungen, Sweep-Muster `NNNNXAAA`, τ zwischen 1,5 und 4, Kette Q1 = Q2 = 1, bei Bild 08 (Laufzeit 4, Trägheit) das Muster `N×16 X A×12` und 0 ungelöste Fälle. Vor jedem Bild setzt der Hook Laufzeit und Trägheit zurück. Mock und Board bestehen dieselben Prüfungen.
+Der Hook `scripts/screenshot_hook.py` prüft jedes Bild: Gatterwerte im Schaltbild gegen die API und gegen die NAND-Gleichungen, Sweep-Muster `NNNNXAAA`, τ zwischen 1,5 und 4, Kette Q1 = Q2 = 1, bei Bild 08 (Laufzeit 4, Trägheit) das Muster `N×16 X A×12` und 0 ungelöste Fälle, bei Bild 09 (G4 1/4) `N×5 X A×11` und die Messung bei Offset −3. Vor jedem Bild setzt der Hook Laufzeit, Trägheit und „je Gatter“ zurück. Mock und Board bestehen dieselben Prüfungen.
 
 ## 7. Bildtafeln (optional)
 
