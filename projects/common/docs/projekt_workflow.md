@@ -54,7 +54,7 @@ NN_name/
     └── schematics/           optional
 ```
 
-Gemeinsam genutzt aus `common/`: `rtl/evt_log.v` (Event-FIFO mit `status_word`), `py/fpga_common.py` und `py/web_base.py` (Register-Zugriff, `EventPoller`, `decode_evt_status`, HTTP-Server), `vivado/myir_ps7_preset.tcl` (PS7 des MYD-C7Z020), `scripts/*` (Bump, Sync, Push, Screenshots, Tests). CI-Workflows liegen **nur** im Repo-Root unter `.github/workflows/`, nie im Projektordner.
+Gemeinsam genutzt aus `common/`: `rtl/evt_log.v` (Event-FIFO mit `status_word`), `py/fpga_common.py` und `py/web_base.py` (Register-Zugriff, `EventPoller`, `decode_evt_status`, HTTP-Server), `vivado/myir_ps7_preset.tcl` (PS7 des MYD-C7Z020), `scripts/*` (Bump, Sync, Push, Screenshots, Tests; Referenz: [skripte_referenz.md](skripte_referenz.md)). CI-Workflows liegen **nur** im Repo-Root unter `.github/workflows/`, nie im Projektordner.
 
 ## 3. Neues Projekt anlegen
 
