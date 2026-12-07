@@ -2,7 +2,7 @@
 """Playwright-Screenshot-Hook fuer 19_ttl_7474 (Mock und Board liefern dieselben Werte)."""
 from typing import Any
 
-SHOT_IDS = ["01", "02", "03", "04", "05", "06", "07", "08", "09"]
+SHOT_IDS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]
 DEFAULT_MIN_HISTORY = 3
 
 READ_UI_JS = """() => ({
@@ -18,6 +18,7 @@ READ_UI_JS = """() => ({
   pattern: document.getElementById('stim-res')?.dataset.pattern || '',
   tau: Number(document.getElementById('meta-res')?.dataset.tau || 0),
   metaText: document.getElementById('meta-res')?.textContent || '',
+  profText: document.getElementById('meta-prof')?.textContent || '',
   bars: document.querySelectorAll('#hist-svg .hbar').length
 })"""
 
@@ -98,6 +99,19 @@ def _v_gd(snap, _st):
     assert "bei Offset -3" in snap["metaText"] and "ungelöst: 0" in snap["metaText"], snap["metaText"]
     assert snap["bars"] >= 3 and snap["tau"] > 0, snap["metaText"]
     return f"G4 steigend 1 / fallend 4: Rennfenster bei -3; {snap['metaText']}"
+
+
+def _v_prof(snap, _st):
+    import re
+    s, t = snap["st"], snap["profText"]
+    assert s["gate_gd_en"] == 1 and s["gate_gd"][4] == [3, 3], f"G5 3/3 erwartet: {s['gate_gd']}"
+    m = re.search(r"Wechsel G1…G6 ([\d. ]+) · Eingangslatch ruhig nach ([\d.]+), Ausgang \+([\d.]+)", t)
+    assert m, f"Profilzeile fehlt: {t!r}"
+    tg = [float(x) for x in m.group(1).split()]
+    assert len(tg) == 6 and tg[2] + tg[3] > tg[4] + tg[5], f"Eingangslatch sollte oefter wechseln: {tg}"
+    assert float(m.group(3)) > 3.0, f"Ausgang mit G5 3/3 sollte > 3 Takte nach dem Eingang ruhig werden: {t}"
+    assert "bei Offset 0" in snap["metaText"] and "ungelöst: 0" in snap["metaText"], snap["metaText"]
+    return f"Unruhe-Profil G5 3/3: {t}"
 
 
 def _unfreeze(page) -> None:
@@ -204,4 +218,20 @@ def run_shots(page, ctx: dict[str, Any]) -> None:
         page.click("#btn-meta")
         page.wait_for_function("() => document.getElementById('meta-res').dataset.tau !== undefined", timeout=180000)
         save(page, "09_19_ttl_7474.png", _v_gd, min_history=0, shot_id="09")
+    if want("10"):
+        base()
+        gd = [[1, 1]] * 4 + [[3, 3], [1, 1]]
+        _post(page, "/api/ctrl", {"gate_gd": gd, "gate_gd_en": 1, "soft_reset": 1})
+        page.wait_for_timeout(ms)
+        page.select_option("#stim-d", "1"); page.fill("#sw-from", "-8"); page.fill("#sw-to", "8")
+        page.select_option("#sweep-rep", "1")
+        page.click("#btn-sweep")
+        page.wait_for_function("() => (document.getElementById('stim-res').dataset.pattern || '').length === 17", timeout=60000)
+        _post(page, "/api/ctrl", {"jit_en": 1, "jit_p": 1})
+        page.wait_for_timeout(ms)
+        page.select_option("#meta-runs", "1000")
+        page.evaluate("() => { delete document.getElementById('meta-res').dataset.tau; }")
+        page.click("#btn-meta")
+        page.wait_for_function("() => document.getElementById('meta-res').dataset.tau !== undefined", timeout=240000)
+        save(page, "10_19_ttl_7474.png", _v_prof, min_history=0, shot_id="10")
     base()

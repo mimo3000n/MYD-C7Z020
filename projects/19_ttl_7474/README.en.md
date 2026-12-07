@@ -1,4 +1,4 @@
-<!-- source: README.md sha256:83f30bbac25136d2 -->
+<!-- source: README.md sha256:bead0b2544f8a827 -->
 # 19_ttl_7474 — 74x74 as a 6-NAND gate model vs. a behavioral model (MYD-C7Z020-V2)
 
 *Deutsche Fassung: [README.md](README.md)*
@@ -7,23 +7,23 @@ Interactive FPGA project on the **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 M
 
 ![Dashboard: metastability statistics](docs/images/06_19_ttl_7474.png)
 
-## Verified figures (`HW 0x19030000` / `SW v0.3.0`, Vivado 2026.2)
+## Verified figures (`HW 0x19040000` / `SW v0.4.0`, Vivado 2026.2)
 
-Build `2026-12-07 11:54:07` (`USR_ACCESSE2` = `0x3E34BD87`).
+Build `2026-12-07 15:11:57` (`USR_ACCESSE2` = `0x3E34F2F9`).
 
 | Metric | Value | Details |
 | :--- | :---: | :--- |
 | **Clock (`clk_fpga_0`)** | `100.000 MHz` (`10.000 ns`) | 1 gate step = 1 clock |
-| **Timing (setup)** | `WNS = +1.676 ns`, `TNS = 0.000 ns` | `0 / 4434` failing endpoints; delay configuration registered, see [02](docs/en/02_verilog_deep_dive.md#timing) |
-| **Timing (hold)** | `WHS = +0.027 ns`, `THS = 0.000 ns` | `0 / 4434` failing endpoints |
-| **Pulse width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1672` failing endpoints |
-| **Slice LUTs** | `1791 / 53200` (`3.37 %`) | `1643` logic, `148` LUT as memory (event FIFO, `88` RAMD64E) |
-| **Slice registers** | `1519 / 106400` (`1.43 %`) | `1267` FDRE, `252` FDSE, **`0` FDCE/FDPE** |
+| **Timing (setup)** | `WNS = +1.387 ns`, `TNS = 0.000 ns` | `0 / 4634` failing endpoints; delay configuration registered, see [02](docs/en/02_verilog_deep_dive.md#timing) |
+| **Timing (hold)** | `WHS = +0.034 ns`, `THS = 0.000 ns` | `0 / 4634` failing endpoints |
+| **Pulse width** | `WPWS = +3.750 ns`, `TPWS = 0.000 ns` | `0 / 1743` failing endpoints |
+| **Slice LUTs** | `1853 / 53200` (`3.48 %`) | `1705` logic, `148` LUT as memory (event FIFO, `88` RAMD64E) |
+| **Slice registers** | `1590 / 106400` (`1.49 %`) | `1338` FDRE, `252` FDSE, **`0` FDCE/FDPE** |
 | **Latches** | none | `build.tcl` aborts on any latch or FDCE/FDPE |
-| **Simulation** | `81/81` (`tb_ttl7474_nand`), `42/42` (`tb_ttl_7474`), `35/35` (`tb_axi_ttl_7474`) | `test_sw.sh`: 53 checks, plus `hw_smoke.py` against the cycle-accurate mock |
-| **Board** | `hw_smoke.sh`: `ALL_OK` | gate-model setup/hold table identical to simulation (sweep D→1: `NNNNXAAA`, at delay 4 `N×13 X×7 A×9` or `N×16 X A×12`, per gate G4 1/4 `N×5 X A×11`, G3 1/4 without race window), 9 live screenshots with the same checks as the mock |
+| **Simulation** | `81/81` (`tb_ttl7474_nand`), `49/49` (`tb_ttl_7474`), `38/38` (`tb_axi_ttl_7474`) | `test_sw.sh`: 59 checks, plus `hw_smoke.py` against the cycle-accurate mock |
+| **Board** | `hw_smoke.sh`: `ALL_OK` | gate-model setup/hold table identical to simulation (sweep D→1: `NNNNXAAA`, at delay 4 `N×13 X×7 A×9` or `N×16 X A×12`, per gate G4 1/4 `N×5 X A×11`, G3 1/4 without race window; unrest profile of a clean D → 1 bit-exact `TG 0x02108021 T 0x000C000A LO 2`), 10 live screenshots with the same checks as the mock |
 
-Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 gate registers, 2 behavioral models, xorshift64 jitter, settle counters and the comparison. The configurable delay (`0x1902`) adds +427 LUTs and +230 registers: a 14-bit shift register and a 4-bit counter per gate. Delay per gate and edge (`0x1903`): +375 LUTs, +271 registers (`nr`, `nf`, `mask` per gate, 48-bit compare `cfg_q`).
+Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 gate registers, 2 behavioral models, xorshift64 jitter, settle counters and the comparison. The configurable delay (`0x1902`) adds +427 LUTs and +230 registers: a 14-bit shift register and a 4-bit counter per gate. Delay per gate and edge (`0x1903`): +375 LUTs, +271 registers (`nr`, `nf`, `mask` per gate, 48-bit compare `cfg_q`). Unrest profile (`0x1904`): +62 LUTs, +71 registers (incl. 6 × 5-bit change counters, 2 × 9-bit timestamps, 16-bit counter G2 = 0, 6 bits `g1_q`); WNS drops from +1.676 to +1.387 ns.
 
 ## What the project shows
 
@@ -36,12 +36,13 @@ Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 ga
 | MTBF principle | at p = 1/16, 2 of 3000 races still unresolved after 64 steps, expected n · e^(−64/τ) ≈ 1.1 … 1.8 |
 | Transport vs. inertial | delay 1 … 15 steps: at n = 4, 7 offsets oscillate with transport, only one with inertial delay; τ grows like n^1.5 with transport and like √n with inertial delay (n = 8: 6.6 vs. 0.7 gate delays) |
 | Per-gate delay | ↑/↓ per gate 1 … 4 steps: G5/G6 change nothing, G1 ↑4 tilts P(Q = 1) from 0.68 to 0.52, G4 ↓4 moves the race window to −3, G3 ↓4 makes it disappear |
+| Unrest profile | changes per gate and settling time per latch: the race runs in the input latch (G3/G4 ≈ 2.2 changes, G5/G6 ≈ 1), a slow G5 only delays the output (+1.8 → +4.6 clocks) |
 
 Two findings outside the FPGA as well: D and CP in **one** AXI write are a race in themselves, and `struct.pack_into` on `/dev/mem` writes zeros first. The second one led to a fix in `common/py/fpga_common.DevMemRegFile` (32-bit `memoryview`).
 
 ## Documentation
 
-- [01 — General description](docs/en/01_general_description.md) (6-NAND structure, measurements, metastability, transport vs. inertial delay, per-gate delay)
+- [01 — General description](docs/en/01_general_description.md) (6-NAND structure, measurements, metastability, transport vs. inertial delay, per-gate delay, unrest profile)
 - [02 — Verilog deep dive & AXI4-Lite register map](docs/en/02_verilog_deep_dive.md)
 - [03 — Web dashboard & REST API](docs/en/03_web_dashboard.md) (with screenshots)
 - [04 — Build, deploy & test workflow](docs/en/04_workflow.md)

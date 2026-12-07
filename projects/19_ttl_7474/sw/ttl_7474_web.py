@@ -39,7 +39,8 @@ EVT_STATUS, EVT_TS, EVT_DATA, EVT_CTRL, TIME_NOW = 0x20, 0x24, 0x28, 0x2C, 0x30
 REG_STIM, REG_STIM_RES, REG_SETTLE = 0x34, 0x38, 0x3C
 REG_GDLY = 0x40                  # ab HW 0x1903: Laufzeit je Gatter und Flanke
 GDLY_MIN_HW = 0x19030000         # aeltere HW spiegelt 0x40 auf CTRL: dort nie zugreifen
-GATE_NAMES = ("G1", "G2", "G3", "G4", "G5", "G6")
+REG_PROF_TG, REG_PROF_T, REG_PROF_LO = 0x44, 0x48, 0x4C   # ab HW 0x1904: Unruhe-Profil FF1
+PROF_MIN_HW = 0x19040000
 
 CTRL_FIELDS = (("viol_policy", 0, 3), ("chain", 2, 1), ("jit_en", 3, 1), ("jit_p", 4, 3), ("gate_run", 6, 1),
                ("gate_inert", 7, 1), ("gate_dly", 12, 15))   # gate_inert/gate_dly ab HW 0x1902
@@ -76,6 +77,32 @@ def decode_gates(raw: int) -> dict[str, Any]:
         "eff": {"d1": (raw >> 24) & 1, "cp1": (raw >> 25) & 1, "d2": (raw >> 26) & 1, "cp2": (raw >> 27) & 1},
         "osc_flag": (raw >> 31) & 1,
     }
+
+
+def decode_prof(tg: int, tt: int, lo: int, off: int) -> dict[str, Any]:
+    """Unruhe-Profil des letzten Stimulus; Zeiten relativ zur CP-Flanke (None = kein Wechsel)."""
+    te = -off if off < 0 else 0
+    t_in, t_out = tt & 0x1FF, (tt >> 16) & 0x1FF
+    return {"tg": [(tg >> (5 * k)) & 0x1F for k in range(6)],
+            "t_in": t_in - te if t_in else None, "t_out": t_out - te if t_out else None, "g2lo": lo & 0xFFFF}
+
+
+def summarize_prof(profs: list) -> dict[str, Any] | None:
+    """Unruhe-Profil ueber alle aufgeloesten Rennen: mittlere Wechsel je Gatter, wann Eingangs- und
+    Ausgangslatch ruhig werden, und ob der G2-Zustand waehrend der Unruhe den Ausgang vorhersagt."""
+    if not profs:
+        return None
+    m = len(profs)
+    tins = [p["t_in"] for _, _, p in profs if p["t_in"] is not None]
+    dts = [p["t_out"] - p["t_in"] for _, _, p in profs if p["t_in"] is not None and p["t_out"] is not None]
+    hi = [q for q, s, p in profs if s and p["g2lo"] * 2 > s]       # G2 meist 0 -> Q = 1 erwartet
+    lo = [q for q, s, p in profs if s and p["g2lo"] * 2 <= s]
+    return {"n": m, "tg_mean": [round(sum(p["tg"][k] for _, _, p in profs) / m, 2) for k in range(6)],
+            "t_in_mean": round(sum(tins) / len(tins), 2) if tins else None,
+            "dt_out_mean": round(sum(dts) / len(dts), 2) if dts else None,
+            "dt_out_min": min(dts) if dts else None, "dt_out_max": max(dts) if dts else None,
+            "g2lo_hi": {"n": len(hi), "p_q1": round(sum(hi) / len(hi), 3) if hi else None},
+            "g2lo_lo": {"n": len(lo), "p_q1": round(sum(lo) / len(lo), 3) if lo else None}}
 
 
 def decode_stim_res(r: int) -> dict[str, int]:
@@ -268,6 +295,11 @@ class Ttl7474Backend:
                 return 4
             return ((self._rd(REG_CTRL) >> 12) & 0xF) or 1
 
+    def _hw_ver(self) -> int:
+        if getattr(self, "_hw_ver_c", None) is None:
+            self._hw_ver_c = self._rd(REG_VERSION)
+        return self._hw_ver_c
+
     def _rd_gdly(self) -> int:
         return self._rd(REG_GDLY)
 
@@ -299,6 +331,8 @@ class Ttl7474Backend:
             if int(data.get("prep", 1)):
                 self._stim_raw(-4 * self._gate_n(), 1 - d)
             r = self._stim_raw(off, d)
+            if int(data.get("profile", 1)) and self._hw_ver() >= PROF_MIN_HW:
+                r["prof"] = decode_prof(self._rd(REG_PROF_TG), self._rd(REG_PROF_T), self._rd(REG_PROF_LO), off)
         r["d"] = d
         r["gate"] = "osc" if r["osc"] else ("new" if r["qg"] == d else "old")
         r["beh"] = "new" if r["qb"] == d else "old"
@@ -315,7 +349,7 @@ class Ttl7474Backend:
             raise ValueError("Sweep zu gross: (to - from + 1) * repeat > 4096")
         res = []
         for o in range(lo, hi + 1):
-            runs = [self.stim({"offset": o, "d": d}) for _ in range(rep)]
+            runs = [self.stim({"offset": o, "d": d, "profile": 0}) for _ in range(rep)]
             res.append({"offset": o, "n": rep,
                         "new": sum(x["gate"] == "new" for x in runs),
                         "old": sum(x["gate"] == "old" for x in runs),
@@ -337,11 +371,14 @@ class Ttl7474Backend:
         off = max(-64, min(64, int(data.get("offset", 0 if d else -gn))))
         hist: dict[int, int] = {}
         q1 = osc = 0
+        profs = []
         for _ in range(n):
             r = self.stim({"offset": off, "d": d})
             hist[r["settle"]] = hist.get(r["settle"], 0) + 1
             q1 += r["qg"]
             osc += r["osc"]
+            if "prof" in r and not r["osc"]:
+                profs.append((r["qg"], r["settle"], r["prof"]))
         st = self.get_status()
         # Fit ab 5 Laufzeiten; je Gatter zaehlt die mittlere eingestellte Laufzeit (alle 1/1 -> k ab 5),
         # nicht die Zeitbasis 4 und nicht die laengste: eine langsame Flanke abseits des Rennens
@@ -358,7 +395,8 @@ class Ttl7474Backend:
                 "gate_n": gn, "gate_inert": st["gate_inert"], "window_steps": 48 + 16 * gn,
                 "gate_gd_en": st["gate_gd_en"], "gate_gd": st["gate_gd"],
                 "p_q1": q1 / n, "unresolved": osc,
-                "hist": [{"k": k, "n": hist[k]} for k in sorted(hist)], "fit": fit}
+                "hist": [{"k": k, "n": hist[k]} for k in sorted(hist)], "fit": fit,
+                "profile": summarize_prof(profs)}
 
     def close(self) -> None:
         self._closed = True

@@ -15,6 +15,9 @@
 // 0x3C SETTLE R   [15:0] letzte, [31:16] laengste Unruhe FF1 (Schritte)
 // 0x40 GDLY   R/W ab 0x1903: [31] Laufzeit je Gatter an, je Gatter k (G1..G6): [4k+1:4k] steigend-1,
 //                 [4k+3:4k+2] fallend-1 (1 ... 4 Schritte), gilt fuer FF1 und FF2
+// 0x44 PROF_TG R  ab 0x1904: Wechsel je Gatter FF1 im letzten Stimulus, 6 x 5 Bit (G1 in [4:0])
+// 0x48 PROF_T  R  [8:0] Zeit des letzten Wechsels G1..G4, [24:16] G5/G6 (Takte ab Messbeginn)
+// 0x4C PROF_LO R  [15:0] unruhige Schritte mit G2 = 0
 module axi_ttl_7474 #(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
     parameter integer C_S_AXI_ADDR_WIDTH = 7,
@@ -64,6 +67,9 @@ module axi_ttl_7474 #(
     wire        stable1_w, stable2_w, q1b_w, q2b_w, viol_flag_w, mism_flag_w, osc_flag_w;
     wire [31:0] viol_cnt_w, mism_cnt_w;
     wire [15:0] settle_last_w, settle_max_w, status_word_w, stim_settle_w;
+    wire [29:0] prof_tg_w;
+    wire [8:0]  prof_t_in_w, prof_t_out_w;
+    wire [15:0] prof_g2lo_w;
     wire        stim_busy_w, stim_done_w, stim_su_w, stim_ho_w, stim_qb_w, stim_qg_w, stim_osc_w;
 
     wire        evt_wr_en_w;
@@ -187,6 +193,9 @@ module axi_ttl_7474 #(
                                         stim_qb_w, stim_ho_w, stim_su_w, stim_busy_w, stim_done_w};
                     5'h0F: axi_rdata <= {settle_max_w, settle_last_w};
                     5'h10: axi_rdata <= {gd_en_r, 7'd0, gd_r};
+                    5'h11: axi_rdata <= {2'd0, prof_tg_w};
+                    5'h12: axi_rdata <= {7'd0, prof_t_out_w, 7'd0, prof_t_in_w};
+                    5'h13: axi_rdata <= {16'd0, prof_g2lo_w};
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (S_AXI_RREADY && axi_rvalid) axi_rvalid <= 1'b0;
@@ -207,7 +216,8 @@ module axi_ttl_7474 #(
         .settle_last(settle_last_w), .settle_max(settle_max_w), .status_word(status_word_w),
         .stim_busy(stim_busy_w), .stim_done(stim_done_w), .stim_su(stim_su_w),
         .stim_ho(stim_ho_w), .stim_qb(stim_qb_w), .stim_qg(stim_qg_w), .stim_osc(stim_osc_w),
-        .stim_settle(stim_settle_w)
+        .stim_settle(stim_settle_w),
+        .prof_tg(prof_tg_w), .prof_t_in(prof_t_in_w), .prof_t_out(prof_t_out_w), .prof_g2lo(prof_g2lo_w)
     );
 
     evt_detect u_evt_detect (

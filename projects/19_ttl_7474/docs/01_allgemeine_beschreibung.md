@@ -134,6 +134,27 @@ Mit GDLY (0x40, Bit 31) bekommt jedes Gatter G1 … G6 eine eigene Laufzeit für
 - **Wenn das Fenster verschwindet,** schwingt bei Schrittauflösung (10 ns) kein Offset mehr. Ein echter Chip hätte trotzdem ein Fenster, es wäre nur schmaler als ein Schritt.
 - **τ** wächst, wenn ein langsames Gatter in der Rückkopplungsschleife eines Eingangslatches liegt (3/3 in G1 … G4: 3,3 … 4,2). Eine einzelne langsame Flanke abseits des Rennens ändert τ kaum.
 
+## Unruhe-Profil (ab HW 0x1904)
+
+Für FF1 hält der Kern bei jedem Stimulus fest, **wo** und **wie lange** es unruhig war: Wechsel je Gatter (6 × 5 Bit), den Takt des letzten Wechsels im Eingangslatch G1 … G4 und im Ausgangslatch G5/G6 sowie die unruhigen Schritte mit G2 = 0 (G2 = 0 setzt Q = 1). `/api/meta` fasst das über alle aufgelösten Rennen zusammen.
+
+**Messreihe am Board** (Rennen D → 1 bei p = 1/4, je 1000 Rennen, Transport n = 8: 300; Zeiten in Takten nach der CP-Flanke):
+
+| Einstellung | P(Q = 1) | Wechsel G1 · G2 · G3 · G4 · G5 · G6 | Eingang ruhig | Ausgang danach (min … max) | P(Q = 1) wenn G2 meist 0 / sonst |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| alle 1/1 | 0,70 | 1,6 · 1,2 · **2,2 · 2,2** · 1,0 · 0,9 | 5,4 | +1,8 (−7 … 7) | 1,0 (89) / 0,67 (911) |
+| G1 4/1 | 0,51 | 0,8 · 0,7 · 2,0 · 2,0 · 0,6 · 0,6 | 6,7 | +2,3 (−6 … 9) | 1,0 (2) / 0,51 (998) |
+| G3 4/1 | 0,63 | 1,4 · 1,1 · 2,7 · 2,6 · 0,9 · 1,0 | 6,6 | +0,9 (−5 … 7) | 1,0 (303) / 0,47 (697) |
+| G4 1/4, Offset −3 | 0,32 | 0,8 · 0,6 · 1,6 · 1,3 · 0,5 · 0,5 | 4,4 | +0,4 (−9 … 7) | 1,0 (28) / 0,31 (972) |
+| G5 3/3 | 0,67 | 1,7 · 1,3 · 2,2 · 2,2 · 1,1 · 0,9 | 5,4 | **+4,6** (0 … 10) | 1,0 (468) / 0,37 (532) |
+| Transport n = 8 | 1,00 | 7,5 · 7,3 · 8,5 · 9,3 · 6,3 · 6,6 | 99,6 | +8,0 (−25 … 30) | 1,0 / 1,0 |
+
+- **Das Rennen läuft im Eingangslatch.** G3/G4 wechseln etwa doppelt so oft wie G5/G6, am Board wie im Mock.
+- **Ein langsames G5 verschiebt nur den Ausgang.** Mit G5 3/3 wird der Eingangslatch genauso früh ruhig (5,4), der Ausgang aber 2,8 Takte später. Das ist die zeitliche Seite von „nur die Eingangslatches entscheiden“.
+- **„Ausgang danach“ kann negativ sein.** G1 oder G4 wechseln manchmal noch, wenn Q längst ruhig ist; diese Wechsel erreichen Q nicht mehr.
+- **G2 sagt den Ausgang nur in eine Richtung voraus.** Ist G2 während der Unruhe meist 0, endet das Rennen in allen Einstellungen mit Q = 1. Das Umgekehrte gilt nicht. Mit G5 3/3 steigt der Anteil „G2 meist 0“ von 9 % auf 47 %, weil die Unruhe am langsamen Ausgang länger dauert, während G2 schon 0 ist.
+- **Schwingungszüge gibt es erst bei langen Laufzeiten.** Bei Einheitslaufzeit wechselt Q im Mittel nur etwa einmal; eine „Frequenz“ ist dort nicht messbar. Mit Transport n = 8 wechseln die Gatter 6 … 9-mal in rund 100 Takten. Grob überschlagen ist das eine Periode von etwa 22 Takten, also 2 … 3 Laufzeiten.
+
 ## Verhaltensmodell
 
 `rtl/ttl7474_beh.v` übernimmt das Modell aus dem alten Kern von Projekt 19: Q lädt D an der Flanke, PRE_n/CLR_n wirken kombinatorisch. Setup- und Hold-Fenster sind in Takten einstellbar (`setup_win`, `hold_win`); bei einer Verletzung bestimmt die Policy das Ergebnis (halten, 0, 1, Zufall). Werden PRE_n und CLR_n gleichzeitig losgelassen, gewinnt deterministisch CLR.

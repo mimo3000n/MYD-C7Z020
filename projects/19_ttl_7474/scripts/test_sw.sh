@@ -138,6 +138,24 @@ try:
     print("     je Gatter, p=1/4: " + ", ".join(f"{k}: P(Q=1) {m['p_q1']:.2f}" for k, m in bias.items()))
     st = post("/api/ctrl", {"jit_en": 0, "gate_gd": base, "gate_gd_en": 0, "soft_reset": 1})
     ok(st["gate_gd_en"] == 0 and st["gate_n"] == 1 and st["stable1"] == 1, "zurueck auf gemeinsame Laufzeit 1")
+    # Unruhe-Profil FF1 (ab HW 0x1904)
+    ok("meta-prof" in html, ("UI-Element fehlt", "meta-prof"))
+    r = post("/api/stim", {"offset": -8, "d": 1})
+    ok(r.get("prof") == {"tg": [1, 1, 0, 1, 1, 1], "t_in": 2, "t_out": 4, "g2lo": 2}, ("Profil D->1 sauber", r.get("prof")))
+    sw = post("/api/sweep", {"from": -1, "to": 1, "d": 1})
+    ok(all("prof" not in x for x in sw["results"]), "Sweep liest kein Profil")
+    post("/api/ctrl", {"jit_en": 1, "jit_p": 1, "gate_gd": base, "gate_gd_en": 1, "soft_reset": 1})
+    pa = post("/api/meta", {"runs": 300})["profile"]
+    post("/api/ctrl", {"gate_gd": base[:4] + [[3, 3], [1, 1]], "soft_reset": 1})
+    p5 = post("/api/meta", {"runs": 300})["profile"]
+    tg = pa["tg_mean"]
+    ok(tg[2] + tg[3] > tg[4] + tg[5], ("Rennen: Eingangslatch wechselt oefter als Ausgangslatch", tg))
+    ok(pa["g2lo_hi"]["p_q1"] in (None, 1.0), ("G2 meist 0 -> Q = 1", pa["g2lo_hi"]))
+    ok(abs(p5["t_in_mean"] - pa["t_in_mean"]) < 1.0 and p5["dt_out_mean"] > pa["dt_out_mean"] + 1.0,
+       ("G5 3/3: Eingangslatch gleich, Ausgangslatch spaeter", pa["t_in_mean"], p5["t_in_mean"], pa["dt_out_mean"], p5["dt_out_mean"]))
+    print(f"     Profil p=1/4: Wechsel {tg}, Eingang ruhig nach {pa['t_in_mean']}, Ausgang +{pa['dt_out_mean']}"
+          f" (G5 3/3: +{p5['dt_out_mean']})")
+    post("/api/ctrl", {"jit_en": 0, "gate_gd": base, "gate_gd_en": 0, "soft_reset": 1})
     post("/api/ctrl", {"soft_reset": 1, "clear_events": 1})
     post("/api/pins", {"d1": 0, "cp1": 0, "pre1_n": 0})
     post("/api/pins", {"pre1_n": 1})

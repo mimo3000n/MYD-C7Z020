@@ -54,7 +54,12 @@ module ttl_7474_core #(
     output reg         stim_qb,
     output reg         stim_qg,
     output reg         stim_osc,     // FF1-Gatter am Ende nicht in Ruhe
-    output reg  [15:0] stim_settle   // unruhige Schritte waehrend RUN
+    output reg  [15:0] stim_settle,  // unruhige Schritte waehrend RUN
+    // Unruhe-Profil von FF1 waehrend RUN (ab 0x1904), Ruecksetzen mit stim_arm
+    output reg  [29:0] prof_tg,      // Wechsel je Gatter, 6 x 5 Bit (G1 in [4:0]), saettigend bei 31
+    output reg  [8:0]  prof_t_in,    // st_t des letzten Wechsels in G1..G4 (Eingangslatches)
+    output reg  [8:0]  prof_t_out,   // st_t des letzten Wechsels in G5/G6 (Ausgangslatch)
+    output reg  [15:0] prof_g2lo     // unruhige Schritte mit G2 = 0 (G2 = 0 setzt Q = 1)
 );
     wire rst_c = !rst_n || soft_reset;
 
@@ -129,6 +134,9 @@ module ttl_7474_core #(
 
     // Ausgaenge nur in Ruhe uebernehmen (Schwingen flutet sonst den Event-Log)
     reg q1s, q1ns, q2s, q2ns;
+    integer pk;
+    reg [5:0] g1_q;                  // Gatterwerte FF1 vom vorigen Takt (Wechsel erkennen)
+    wire [5:0] g1_chg = g1 ^ g1_q;
     assign status_word = {stim_busy, chain, mism_tgl, viol_tgl, mism_flag, viol_flag,
                           osc2, osc1, !stable2, !stable1, q2b, q1b, q2ns, q2s, q1ns, q1s};
 
@@ -143,7 +151,10 @@ module ttl_7474_core #(
             st_dv <= 1'b0; st_clk <= 1'b0; st_dtgt <= 1'b0;
             stim_busy <= 1'b0; stim_done <= 1'b0; stim_su <= 1'b0; stim_ho <= 1'b0;
             stim_qb <= 1'b0; stim_qg <= 1'b0; stim_osc <= 1'b0; stim_settle <= 16'd0;
+            prof_tg <= 30'd0; prof_t_in <= 9'd0; prof_t_out <= 9'd0; prof_g2lo <= 16'd0;
+            g1_q <= g1;
         end else begin
+            g1_q <= g1;
             if (stable1) begin q1s <= q1g; q1ns <= q1n_g; end
             if (stable2) begin q2s <= q2g; q2ns <= q2n_g; end
             if (step_clk) step_cnt <= 4'd8;
@@ -177,6 +188,7 @@ module ttl_7474_core #(
                     st_end <= off_abs + st_post;
                     stim_busy <= 1'b1; stim_done <= 1'b0; stim_su <= 1'b0; stim_ho <= 1'b0;
                     stim_settle <= 16'd0; st_state <= 2'd1;
+                    prof_tg <= 30'd0; prof_t_in <= 9'd0; prof_t_out <= 9'd0; prof_g2lo <= 16'd0;
                 end
                 2'd1: if (st_t == st_settle - 9'd1) begin st_t <= 9'd0; st_state <= 2'd2; end
                       else st_t <= st_t + 9'd1;
@@ -187,6 +199,12 @@ module ttl_7474_core #(
                     if (su1) stim_su <= 1'b1;
                     if (ho1) stim_ho <= 1'b1;
                     if (!stable1 && stim_settle != 16'hFFFF) stim_settle <= stim_settle + 16'd1;
+                    if (!stable1 && !g1[1] && prof_g2lo != 16'hFFFF) prof_g2lo <= prof_g2lo + 16'd1;
+                    if (|g1_chg[3:0]) prof_t_in  <= st_t;
+                    if (|g1_chg[5:4]) prof_t_out <= st_t;
+                    for (pk = 0; pk < 6; pk = pk + 1)
+                        if (g1_chg[pk] && prof_tg[5*pk +: 5] != 5'd31)
+                            prof_tg[5*pk +: 5] <= prof_tg[5*pk +: 5] + 5'd1;
                     if (st_t == st_end) begin
                         st_state <= 2'd0; stim_busy <= 1'b0; stim_done <= 1'b1;
                         stim_qb <= q1b; stim_qg <= q1g; stim_osc <= !stable1;

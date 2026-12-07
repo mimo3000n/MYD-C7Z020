@@ -15,6 +15,9 @@ module tb_ttl_7474;
     wire [31:0] viol_cnt, mism_cnt;
     wire [15:0] settle_last, settle_max, sw, stim_settle;
     wire s_busy, s_done, s_su, s_ho, s_qb, s_qg, s_osc;
+    wire [29:0] p_tg;
+    wire [8:0]  p_tin, p_tout;
+    wire [15:0] p_lo;
     integer pass_cnt = 0, fail_cnt = 0, i, ok, mx;
 
     ttl_7474_core dut (.clk(clk), .rst_n(rst_n), .soft_reset(soft_reset), .clear_cnt(clear_cnt),
@@ -27,7 +30,8 @@ module tb_ttl_7474;
         .viol_cnt(viol_cnt), .mism_cnt(mism_cnt), .settle_last(settle_last),
         .settle_max(settle_max), .status_word(sw), .stim_busy(s_busy), .stim_done(s_done),
         .stim_su(s_su), .stim_ho(s_ho), .stim_qb(s_qb), .stim_qg(s_qg), .stim_osc(s_osc),
-        .stim_settle(stim_settle));
+        .stim_settle(stim_settle),
+        .prof_tg(p_tg), .prof_t_in(p_tin), .prof_t_out(p_tout), .prof_g2lo(p_lo));
 
     always #5 clk = ~clk;
     wire q1g = g1[4], q1n = g1[5], q2g = g2[4], q2n = g2[5];
@@ -149,6 +153,21 @@ module tb_ttl_7474;
         pins[3:2] = 2'b00; t(40); pins[3:2] = 2'b11; t(600);
         chk(!st1 && !sw[8] && !osc_flag, "G4: Laufzeit 4: nach 600 Schritten noch kein osc (Grenze 1024)");
         t(500); chk(sw[8] && osc_flag, "G4: nach 1100 Schritten osc");
+        gate_dly = 0; idle;
+
+        // P: Unruhe-Profil von FF1 (ab 0x1904), Laufzeit 1, ohne Jitter
+        idle; stim(8'hF8, 0); stim(8'hF8, 1);
+        chk(p_tg == {5'd1, 5'd1, 5'd1, 5'd0, 5'd1, 5'd1}, "P1: D->1 sauber: je 1 Wechsel G1 G2 G4 G5 G6, G3 keiner");
+        chk(p_tin == 9'd10 && p_tout == 9'd12, "P1: Eingangslatch 2, Ausgangslatch 4 Takte nach der Flanke ruhig");
+        chk(p_lo == 16'd2, "P1: G2 = 0 waehrend 2 unruhiger Schritte");
+        stim(8'hF8, 0);
+        chk(p_tg == {5'd1, 5'd1, 5'd1, 5'd1, 5'd0, 5'd1} && p_tout == 9'd12 && p_lo == 16'd0, "P2: D->0 sauber: G2 bleibt 1");
+        stim(8'h00, 1);
+        chk(s_osc && p_tg == {6{5'd31}}, "P3: Rennen ohne Jitter: alle Wechselzaehler saettigen bei 31");
+        idle; stim(8'hF8, 0);
+        chk(p_tg[29:20] == 10'd0 && p_tout == 9'd0, "P4: stim_arm setzt das Profil zurueck, Q bleibt 0: G5/G6 ohne Wechsel");
+        gate_dly = 4; idle; stim(8'hF0, 0); stim(8'hF0, 1);
+        chk(s_qg && p_tin == 9'd21 && p_tout == 9'd29, "P5: Laufzeit 4: Ausgangslatch 2 x 4 Takte nach dem Eingangslatch ruhig");
         gate_dly = 0; idle;
 
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);

@@ -158,6 +158,27 @@ def main():
             chk(pat == want, f"7 je Gatter {name}: Sweep -8..+8 {pat}")
         r.wr32(0x40, 0)
 
+    # 8 Unruhe-Profil FF1 (ab 0x1904): sauberer Stimulus mit bekannten Werten, dann Rennen mit Jitter
+    if ver >= 0x19040000:
+        reset(r)
+        stim(r, -16, 0)
+        stim(r, -8, 1)
+        tg, tt, lo = r.rd32(0x44), r.rd32(0x48), r.rd32(0x4C)
+        want_tg = 1 | 1 << 5 | 0 << 10 | 1 << 15 | 1 << 20 | 1 << 25
+        chk((tg, tt, lo) == (want_tg, 12 << 16 | 10, 2),
+            f"8 Profil D->1 sauber: TG 0x{tg:08X} T 0x{tt:08X} LO {lo} (erwartet 0x{want_tg:08X} 0x000C000A 2)")
+        reset(r, RUN | 0x08 | (1 << 4))     # Jitter an, p = 1/4
+        acc = [0] * 6
+        for _ in range(300):
+            stim(r, -16, 0)
+            stim(r, 0, 1)
+            v = r.rd32(0x44)
+            for k in range(6):
+                acc[k] += (v >> (5 * k)) & 31
+        chk(acc[2] + acc[3] > acc[4] + acc[5],
+            "8 Rennen p=1/4: Wechsel G1..G6 je Rennen " + " ".join(f"{a / 300:.2f}" for a in acc)
+            + " (Eingangslatch G3/G4 > Ausgangslatch G5/G6)")
+
     reset(r)
     print("\nALL_OK" if ok_all else "\nFEHLER")
     r.close()

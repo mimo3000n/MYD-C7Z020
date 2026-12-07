@@ -1,4 +1,4 @@
-<!-- source: ../04_workflow.md sha256:54a50b85bfc22151 -->
+<!-- source: ../04_workflow.md sha256:e28e43f7a034d642 -->
 # 19_ttl_7474 — Build, deploy & test workflow
 
 *Deutsche Fassung: [../04_workflow.md](../04_workflow.md)*
@@ -9,8 +9,8 @@ Editing happens only in the WSL working copy `~/FPGA/myd_c7z020_v2/19_ttl_7474`.
 
 ~~~bash
 cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
-./scripts/sim.sh        # tb_ttl7474_nand 81/81, tb_ttl_7474 42/42, tb_axi_ttl_7474 35/35
-./scripts/test_sw.sh    # SW_TEST_OK (53 checks), HW_SMOKE_MOCK_OK
+./scripts/sim.sh        # tb_ttl7474_nand 81/81, tb_ttl_7474 49/49, tb_axi_ttl_7474 38/38
+./scripts/test_sw.sh    # SW_TEST_OK (59 checks), HW_SMOKE_MOCK_OK
 ~~~
 
 `test_sw.sh` starts the backend with the cycle-accurate mock, checks the REST API and the page, and then runs `sw/hw_smoke.py` against the mock.
@@ -34,20 +34,21 @@ cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
 ## 4. Quick board test without the dashboard
 
 ~~~bash
-./scripts/hw_smoke.sh                          # loads the bitstream, checks 1–7
+./scripts/hw_smoke.sh                          # loads the bitstream, checks 1–8
 ./scripts/hw_smoke.sh --runs 3000 --jit-p 3    # metastability with weak noise
 ~~~
 
-Prints version, basic function, the race via AXI, the setup/hold table of the gate model and the metastability statistics (histogram, τ, expected and measured unresolved cases). From `0x1902` on, step 6 checks the race window at delay 4: transport `N×13 X×7 A×9`, inertial `N×16 X A×12`. From `0x1903` on, step 7 checks GDLY (read-back) and four sweeps −8 … +8 with per-gate delay: all 1/1 and G5 ↑4 ↓1 `N×8 X A×8`, G4 ↑1 ↓4 `N×5 X A×11`, G3 ↑1 ↓4 `N×12 A×5`. The output also goes to `build/hw_smoke_<time>.txt`. The script stops a running web backend; afterwards run `deploy.sh --no-fpga`.
+Prints version, basic function, the race via AXI, the setup/hold table of the gate model and the metastability statistics (histogram, τ, expected and measured unresolved cases). From `0x1902` on, step 6 checks the race window at delay 4: transport `N×13 X×7 A×9`, inertial `N×16 X A×12`. From `0x1903` on, step 7 checks GDLY (read-back) and four sweeps −8 … +8 with per-gate delay: all 1/1 and G5 ↑4 ↓1 `N×8 X A×8`, G4 ↑1 ↓4 `N×5 X A×11`, G3 ↑1 ↓4 `N×12 A×5`. From `0x1904` on, step 8 checks the unrest profile: a clean D → 1 must give `TG 0x02108021 T 0x000C000A LO 2`, and in 300 races with p = 1/4 G3/G4 must change more often than G5/G6. The output also goes to `build/hw_smoke_<time>.txt`. The script stops a running web backend; afterwards run `deploy.sh --no-fpga`.
 
 ## 5. Deploy
 
 ~~~bash
-./scripts/deploy.sh             # bitstream + software
-./scripts/deploy.sh --no-fpga   # software and VERSION only
+./scripts/deploy.sh                      # sim.sh, test_sw.sh, bitstream + software
+./scripts/deploy.sh --no-fpga            # test_sw.sh, software and VERSION only
+./scripts/deploy.sh --no-fpga --no-test  # copy and start only
 ~~~
 
-Copied are `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` and `common/py`. The board does not need the mock model `ttl7474_sim.py`.
+Copied are `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` and `common/py`. The board does not need the mock model `ttl7474_sim.py`. The script lists every file with size and SHA-256 (16 characters), compares the checksums on the board afterwards and waits up to 20 s for the web backend; if it does not answer, it shows the end of `/var/log/ttl_7474_web.log`. It used to wait only 1.2 s and abort with `TimeoutError` when the backend took a little longer.
 
 ## 6. Screenshots
 
@@ -56,7 +57,7 @@ Copied are `sw/ttl_7474_web.py`, `sw/web_ui/index.html`, `VERSION` and `common/p
 ./scripts/make_screenshots.sh --mock   # without the board
 ~~~
 
-The hook `scripts/screenshot_hook.py` checks every image: gate values in the schematic against the API and against the NAND equations, sweep pattern `NNNNXAAA`, τ between 1.5 and 4, chain Q1 = Q2 = 1, for image 08 (delay 4, inertial) the pattern `N×16 X A×12` and 0 unresolved cases, for image 09 (G4 1/4) `N×5 X A×11` and the measurement at offset −3. Before each image the hook resets delay, inertial mode and per-gate delay. Mock and board pass the same checks.
+The hook `scripts/screenshot_hook.py` checks every image: gate values in the schematic against the API and against the NAND equations, sweep pattern `NNNNXAAA`, τ between 1.5 and 4, chain Q1 = Q2 = 1, for image 08 (delay 4, inertial) the pattern `N×16 X A×12` and 0 unresolved cases, for image 09 (G4 1/4) `N×5 X A×11` and the measurement at offset −3, for image 10 (G5 3/3) the profile line with more changes in G3/G4 than in G5/G6 and an output more than 3 clocks after the input. Before each image the hook resets delay, inertial mode and per-gate delay. Mock and board pass the same checks.
 
 ## 7. Illustration plates (optional)
 

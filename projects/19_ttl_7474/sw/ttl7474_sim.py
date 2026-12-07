@@ -140,6 +140,7 @@ class Ttl7474Sim:
         self.dly = 0
         self.gd_en, self.gd = 0, 0       # GDLY 0x40 (ab 0x1903)
         self.nand = [Nand(), Nand()]
+        self.g1_q = tuple(G_INIT)
         self.osc_lim = OSC_LIM
         self.beh = [Beh(), Beh()]
         self.step_cnt = self.sr_cnt = 0
@@ -179,6 +180,12 @@ class Ttl7474Sim:
         self.st_dv = self.st_clk = self.st_dtgt = 0
         self.stim_busy = self.stim_done = self.stim_su = self.stim_ho = 0
         self.stim_qb = self.stim_qg = self.stim_osc = self.stim_settle = 0
+        self._prof_reset()
+
+    def _prof_reset(self):
+        """Unruhe-Profil von FF1 (ab 0x1904): Wechsel je Gatter, letzte Wechsel, Schritte mit G2 = 0."""
+        self.prof_tg = [0] * 6
+        self.prof_t_in = self.prof_t_out = self.prof_g2lo = 0
 
     def _log_reset(self):
         self.tick = 0
@@ -338,6 +345,7 @@ class Ttl7474Sim:
                 self.st_end = a + 48 + 16 * self.gn()
                 self.stim_busy, self.stim_done, self.stim_su, self.stim_ho = 1, 0, 0, 0
                 self.stim_settle, self.st_state = 0, 1
+                self._prof_reset()
         elif self.st_state == 1:
             if self.st_t == 15 + 16 * self.gn():
                 self.st_t, self.st_state = 0, 2
@@ -356,6 +364,17 @@ class Ttl7474Sim:
                 self.stim_ho = 1
             if not st[0] and self.stim_settle != 0xFFFF:
                 self.stim_settle += 1
+            g = self._g_prev[0]
+            if not st[0] and not g[1] and self.prof_g2lo != 0xFFFF:
+                self.prof_g2lo += 1
+            chg = [g[k] != self.g1_q[k] for k in range(6)]
+            if any(chg[:4]):
+                self.prof_t_in = t
+            if any(chg[4:]):
+                self.prof_t_out = t
+            for k in range(6):
+                if chg[k] and self.prof_tg[k] != 31:
+                    self.prof_tg[k] += 1
             if t == self.st_end:
                 self.st_state, self.stim_busy, self.stim_done = 0, 0, 1
                 self.stim_qb, self.stim_qg, self.stim_osc = c["q1b"], self._g_prev[0][4], 1 - st[0]
@@ -365,6 +384,7 @@ class Ttl7474Sim:
         for _ in range(n):
             self._g_prev = (tuple(self.g[0]), tuple(self.g[1]))
             self._clock()
+            self.g1_q = self._g_prev[0]          # wie g1_q <= g1 im Kern (jeden Takt)
 
     def wr32(self, off: int, val: int) -> None:
         val &= 0xFFFFFFFF
@@ -431,6 +451,12 @@ class Ttl7474Sim:
             return self.settle_max << 16 | self.settle_last
         if a == 0x40:
             return self.gd_en << 31 | self.gd
+        if a == 0x44:
+            return sum(v << (5 * k) for k, v in enumerate(self.prof_tg))
+        if a == 0x48:
+            return self.prof_t_out << 16 | self.prof_t_in
+        if a == 0x4C:
+            return self.prof_g2lo
         return 0
 
     def close(self) -> None:

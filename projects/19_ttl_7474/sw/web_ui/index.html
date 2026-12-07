@@ -176,6 +176,7 @@
           <select id="meta-runs"><option value="200">200</option><option value="1000" selected>1000</option><option value="3000">3000</option></select>
           <button id="btn-meta" class="warn">Metastabilität messen</button>
           <span id="meta-res" class="sub">Jitter einschalten, sonst schwingt jedes Rennen endlos</span>
+          <span id="meta-prof" class="sub" title="Unruhe-Profil FF1 (ab HW 0x1904): mittlere Wechsel je Gatter, wann Eingangs- und Ausgangslatch ruhig werden (Takte nach der CP-Flanke), und ob G2 = 0 während der Unruhe Q = 1 vorhersagt"></span>
         </div>
         <div class="hist-wrap"><svg id="hist-svg" viewBox="0 0 760 170" preserveAspectRatio="none"></svg></div>
       </div>
@@ -567,6 +568,11 @@
         if (state.raceOff != null) req.offset = state.raceOff;   // am Rennfenster des letzten Sweeps
         const m = await postJson("/api/meta", req);
         renderHist(m);
+        const pf = m.profile;
+        $("meta-prof").textContent = pf
+          ? `Profil: Wechsel G1…G6 ${pf.tg_mean.map((v) => v.toFixed(1)).join(" ")} · Eingangslatch ruhig nach ${pf.t_in_mean ?? "–"}, Ausgang +${pf.dt_out_mean ?? "–"}`
+            + ` · G2 meist 0: P(Q=1) = ${pf.g2lo_hi.p_q1 ?? "–"} (n=${pf.g2lo_hi.n}), sonst ${pf.g2lo_lo.p_q1 ?? "–"} (n=${pf.g2lo_lo.n})`
+          : "";
         $("meta-res").textContent = `${m.runs} Läufe bei Offset ${m.offset} · P(Q=1) = ${m.p_q1.toFixed(3)} · ungelöst: ${m.unresolved}`
           + (m.fit ? ` · τ = ${m.fit.tau_steps.toFixed(2)} Schritte` : " · kein Fit (Jitter aus?)");
         $("meta-res").dataset.tau = m.fit ? m.fit.tau_steps : "";

@@ -147,6 +147,10 @@ module tb_axi_ttl_7474;
         wr(7'h40, 32'h8002_0000, 4'hF); wr(6'h00, 32'h0140, 4'hF); t(60);
         stim(32'h2FC); stim(32'h3FC);
         chk(v[0] && v[5] && !v[6], "X17: G5 steigend 3: STIM -4, D=1: neu, kein Schwingen");
+        // X18: Unruhe-Profil des letzten Stimulus (ab 0x1904)
+        rd(7'h44, v); chk(v == {2'd0, 5'd1, 5'd1, 5'd1, 5'd0, 5'd1, 5'd1}, "X18: PROF_TG: je 1 Wechsel G1 G2 G4 G5 G6");
+        rd(7'h48, v); chk(v == {7'd0, 9'd10, 7'd0, 9'd6}, "X18: PROF_T: Eingangslatch bei 6, Ausgangslatch (G5 steigend 3) bei 10");
+        rd(7'h4C, v); chk(v == 32'd4, "X18: PROF_LO: 4 unruhige Schritte mit G2 = 0");
         wr(7'h40, 32'h0, 4'hF); wr(6'h00, 32'h0140, 4'hF); t(40);
 
         $display("Summary: %0d/%0d passed (failed=%0d)", pass_cnt, pass_cnt + fail_cnt, fail_cnt);

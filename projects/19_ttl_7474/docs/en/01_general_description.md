@@ -1,4 +1,4 @@
-<!-- source: ../01_allgemeine_beschreibung.md sha256:c8f0edb414fdd8ea -->
+<!-- source: ../01_allgemeine_beschreibung.md sha256:a2d4f53964e26edf -->
 # 19_ttl_7474 — General description
 
 *Deutsche Fassung: [../01_allgemeine_beschreibung.md](../01_allgemeine_beschreibung.md)*
@@ -134,6 +134,27 @@ With GDLY (0x40, bit 31) every gate G1 … G6 gets its own delay for the rising 
 - **Moving the window or tilting the probability:** for G3/G4 the delays mainly shift setup and hold. Only for G1/G2 does the window stay in place while P(Q = 1) still moves towards 0.5 – a preference in the proper sense. Anyone who measures a preference at a fixed offset must therefore first check whether the window has simply moved.
 - **When the window disappears,** no offset oscillates at step resolution (10 ns). A real chip would still have a window, just narrower than one step.
 - **τ** grows when a slow gate sits in the feedback loop of an input latch (3/3 in G1 … G4: 3.3 … 4.2). A single slow edge away from the race hardly changes τ.
+
+## Unrest profile (from HW 0x1904)
+
+For FF1 the core records, for every stimulus, **where** and **how long** it was restless: changes per gate (6 × 5 bits), the clock of the last change in the input latch G1 … G4 and in the output latch G5/G6, and the restless steps with G2 = 0 (G2 = 0 sets Q = 1). `/api/meta` summarizes this over all resolved races.
+
+**Board measurement** (race D → 1 at p = 1/4, 1000 races each, transport n = 8: 300; times in clocks after the CP edge):
+
+| Setting | P(Q = 1) | Changes G1 · G2 · G3 · G4 · G5 · G6 | Input settled | Output after (min … max) | P(Q = 1) if G2 mostly 0 / otherwise |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| all 1/1 | 0.70 | 1.6 · 1.2 · **2.2 · 2.2** · 1.0 · 0.9 | 5.4 | +1.8 (−7 … 7) | 1.0 (89) / 0.67 (911) |
+| G1 4/1 | 0.51 | 0.8 · 0.7 · 2.0 · 2.0 · 0.6 · 0.6 | 6.7 | +2.3 (−6 … 9) | 1.0 (2) / 0.51 (998) |
+| G3 4/1 | 0.63 | 1.4 · 1.1 · 2.7 · 2.6 · 0.9 · 1.0 | 6.6 | +0.9 (−5 … 7) | 1.0 (303) / 0.47 (697) |
+| G4 1/4, offset −3 | 0.32 | 0.8 · 0.6 · 1.6 · 1.3 · 0.5 · 0.5 | 4.4 | +0.4 (−9 … 7) | 1.0 (28) / 0.31 (972) |
+| G5 3/3 | 0.67 | 1.7 · 1.3 · 2.2 · 2.2 · 1.1 · 0.9 | 5.4 | **+4.6** (0 … 10) | 1.0 (468) / 0.37 (532) |
+| Transport n = 8 | 1.00 | 7.5 · 7.3 · 8.5 · 9.3 · 6.3 · 6.6 | 99.6 | +8.0 (−25 … 30) | 1.0 / 1.0 |
+
+- **The race runs in the input latch.** G3/G4 change about twice as often as G5/G6, on the board as in the mock.
+- **A slow G5 only shifts the output.** With G5 3/3 the input latch settles just as early (5.4), but the output 2.8 clocks later. This is the timing side of "only the input latches decide".
+- **"Output after" can be negative.** G1 or G4 sometimes still change when Q has long settled; these changes no longer reach Q.
+- **G2 predicts the outcome in one direction only.** If G2 is mostly 0 during the unrest, the race ends with Q = 1 in every setting. The reverse does not hold. With G5 3/3 the share "G2 mostly 0" rises from 9 % to 47 %, because the unrest lasts longer at the slow output while G2 is already 0.
+- **Oscillation trains only appear with long delays.** With unit delay Q changes only about once on average; a "frequency" cannot be measured there. With transport n = 8 the gates change 6 … 9 times in about 100 clocks. Roughly estimated, that is a period of about 22 clocks, i.e. 2 … 3 gate delays.
 
 ## Behavioral model
 
