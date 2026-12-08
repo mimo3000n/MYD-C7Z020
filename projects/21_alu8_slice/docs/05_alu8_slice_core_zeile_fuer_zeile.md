@@ -14,7 +14,49 @@ Legt nur für die Simulation fest, was `#1` bedeutet. Die Synthese ignoriert die
 
 ### S2–S11 — Kopfkommentar
 
-Beschreibt den Vertrag der Scheibe: drei Modi, `sr_out = a[0]` immer, `p`/`g` unabhängig vom Modus. Der Kommentar ist Teil des Entwurfs: Der Kern verlässt sich auf genau diese Eigenschaften (siehe K-Teil, Rechtsverbindung).
+Der Kopfkommentar ist die Gebrauchsanweisung der Scheibe. Er sagt, was das Modul kann, was es **nicht** selbst entscheidet und auf welche Eigenschaften sich der Kern verlassen darf. Im Quelltext stehen Umlaute als `ue`, `ae`, `oe`, damit die Datei reines ASCII bleibt; manche Werkzeuge verschlucken sonst Sonderzeichen.
+
+~~~verilog
+// alu4_slice.v - 4-Bit-ALU-Scheibe, Verhaltensmodell (Stufe 1)
+// Vorbild 74181 (Addierer + Logikmodus, P/G fuer 74182) und Am2901
+// (Schiebeverbindung zum Nachbarn). Die Auswahl von B-Eingang, Cin und
+// Einschub trifft der 8-Bit-Verbund; die Scheibe kennt nur drei Modi.
+//   mode 0: Addierer  f = a + b + cin, cout, c3 (Uebertrag in Bit 3)
+//   mode 1: Logik     lop 0 AND, 1 OR, 2 XOR, 3 NOT a
+//   mode 2: rechts    f = {sr_in, a[3:1]}
+// sr_out = a[0] in jedem Modus (Bit fuer die rechte Nachbarscheibe).
+// p/g: Gruppen-Propagate/-Generate aus a, b; gelten unabhaengig vom Modus,
+// im Addierer gilt cout == g | (p & cin).
+~~~
+
+Zeile für Zeile:
+
+- **S2 „4-Bit-ALU-Scheibe, Verhaltensmodell (Stufe 1)“:** Die Scheibe verarbeitet 4 Bit. Zwei davon nebeneinander ergeben die 8-Bit-ALU. „Verhaltensmodell“ heißt: Der Code beschreibt, *was* herauskommen soll (`a + b`), nicht, aus welchen Gattern das gebaut ist. Die Synthese sucht die Gatter selbst aus. Stufe 2 ersetzt das durch ein Gattermodell.
+- **S3 „Vorbild 74181 … P/G fuer 74182“:** Der 74181 war ab 1970 der Standardbaustein für eine 4-Bit-ALU; der 74182 ist der passende Übertrags-Vorausrechner für mehrere 74181. Damit der 74182 arbeiten kann, liefert jede Scheibe zwei Hilfssignale P und G (erklärt in S27–S33).
+- **S3–S4 „Am2901 (Schiebeverbindung zum Nachbarn)“:** Der Am2901 (AMD, 1975) war eine 4-Bit-Scheibe für selbst gebaute Prozessoren. Er hat an beiden Enden Leitungen, über die beim Schieben ein Bit zur Nachbarscheibe wandert. Diese Idee stammt von dort; der 74181 hat sie nicht.
+- **S4–S5 „Die Auswahl … trifft der 8-Bit-Verbund“:** Die Scheibe entscheidet **nicht**, ob subtrahiert oder hochgezählt wird. Das macht der Kern, indem er der Scheibe passende Eingänge gibt (zum Beispiel ~B statt B). Die Scheibe kennt nur drei Betriebsarten.
+- **S6 `mode 0`:** Addieren: `f = a + b + cin`. Dazu zwei Überträge: `cout` aus dem obersten Bit heraus, `c3` in das oberste Bit hinein.
+- **S7 `mode 1`:** Bitweise Logik, gewählt über `lop`: 0 = AND, 1 = OR, 2 = XOR, 3 = NOT a (B wird dabei nicht gebraucht).
+- **S8 `mode 2`:** Um eine Stelle nach rechts schieben. Oben kommt `sr_in` herein, unten fällt `a[0]` heraus.
+- **S9 `sr_out = a[0] in jedem Modus`:** Das unterste Bit geht immer zur rechten Nachbarscheibe, egal welcher Modus gerade gilt. Warum das wichtig ist, steht bei S35.
+- **S10–S11 `p/g … cout == g | (p & cin)`:** Die beiden Hilfssignale werden immer berechnet. Im Addierer erfüllen sie eine feste Gleichung, die der Test prüft.
+
+Abkürzungen in dieser Datei:
+
+| Kürzel | Bedeutung |
+| :--- | :--- |
+| ALU | Arithmetic Logic Unit, Rechenwerk für Rechnen und Logik |
+| Scheibe (Slice) | ein 4-Bit-Teil der ALU; mehrere nebeneinander ergeben die volle Breite |
+| `a`, `b` | die beiden Operanden, je 4 Bit |
+| `f` | Ergebnis der Scheibe (Function output, wie beim 74181) |
+| `cin`, `cout` | Carry in / Carry out: Übertrag in die Scheibe hinein und aus ihr heraus |
+| `c3` | Übertrag in Bit 3, also in das oberste Bit der Scheibe |
+| `mode` | Betriebsart: 0 addieren, 1 Logik, 2 rechts schieben |
+| `lop` | Logic Operation: welche Logikfunktion im Modus 1 |
+| `sr_in`, `sr_out` | Shift Right in / out: Bit, das beim Rechtsschieben oben hereinkommt bzw. unten herausgeht |
+| `p`, `g` | Propagate / Generate der ganzen Scheibe (S27–S33) |
+| `z` | Zero: Ergebnis der Scheibe ist 0000 |
+| AND, OR, XOR, NOT | UND, ODER, exklusives ODER, Negation |
 
 ### S12–S26 — Ports
 
@@ -26,7 +68,23 @@ output reg        cout, c3,
 output wire       p, g, z, sr_out
 ~~~
 
-- **`output reg` heißt nicht Register.** `f`, `cout` und `c3` werden in einem `always @(*)` zugewiesen, darum müssen sie in Verilog-2001 als `reg` deklariert sein. Hardware ist es trotzdem reine Kombinatorik. `p`, `g`, `z`, `sr_out` kommen aus `assign`, darum `wire`.
+**Was `wire` und `reg` wirklich bedeuten.** Verilog kennt zwei Arten von Signalen. Welche man nimmt, hängt nur davon ab, **wie** ein Signal seinen Wert bekommt, nicht davon, was später in Hardware entsteht:
+
+| Typ | Bekommt seinen Wert durch | Verhalten in der Simulation |
+| :--- | :--- | :--- |
+| `wire` | `assign`, einen Modulausgang oder einen Port | eine Leitung: führt immer genau das, was gerade an ihr anliegt |
+| `reg` | Zuweisung in einem `always`- oder `initial`-Block | eine Variable: behält den zuletzt zugewiesenen Wert, bis der Block ihr einen neuen gibt |
+
+Der Name `reg` ist historisch. In den 1980er-Jahren stand er für „hält einen Wert“ im Simulator, nicht für ein Bauteil. Ob daraus ein Flipflop, ein Latch oder nur Gatter werden, entscheidet die Synthese am **Block**, in dem das Signal zugewiesen wird:
+
+| So geschrieben | Ergebnis in Hardware |
+| :--- | :--- |
+| `always @(posedge clk) q <= d;` | Flipflop: übernimmt d nur an der Taktflanke |
+| `always @(*)`, Signal bekommt in **jedem** Fall einen Wert | reine Gatter (Kombinatorik), kein Speicher |
+| `always @(*)`, Signal bekommt in **einem** Fall keinen Wert | Latch: muss den alten Wert halten, also entsteht ein Speicher, meist ungewollt |
+
+In `alu4_slice` gilt der zweite Fall: `f`, `cout` und `c3` werden in einem `always @(*)` zugewiesen, und zwar in jedem Zweig (Vorgabewerte in S38–S40). Deshalb müssen sie als `reg` deklariert sein, und trotzdem entsteht kein einziges Flipflop. `p`, `g`, `z` und `sr_out` kommen aus `assign` und sind deshalb `wire`. SystemVerilog hat wegen dieser ständigen Verwechslung den Typ `logic` eingeführt, der beides kann.
+
 - **Zwei Steuereingänge statt eines Opcodes.** `mode` wählt die Betriebsart, `lop` die Logikfunktion. Der 74181 trennt genauso: M wählt Arithmetik oder Logik, S3–S0 die Funktion. So bleibt die Scheibe klein und für jeden Befehlssatz verwendbar.
 - **`c3` als eigener Ausgang.** Der Kern braucht für V den Übertrag *in* das oberste Bit (c7 = c3 der oberen Scheibe). Ein echter 74181 hat diesen Ausgang nicht; deshalb berechnen Schaltungen mit 74181 V oft extern aus den Vorzeichenbits.
 
@@ -37,7 +95,41 @@ wire [3:0] pi = a ^ b;   // Bit i reicht einen Übertrag weiter
 wire [3:0] gi = a & b;   // Bit i erzeugt selbst einen Übertrag
 ~~~
 
-Das sind die zwei Grundgrößen jeder Übertragslogik. `pi` mit XOR statt OR: Beide Varianten sind für die Übertragsrechnung richtig, XOR liefert aber zusätzlich das Summenbit (`s = pi ^ c`) und ist die übliche Definition für Carry-Lookahead.
+**Ausgangspunkt: schriftliches Addieren.** Beim Addieren von Hand rechnet man Spalte für Spalte von rechts nach links und trägt den Übertrag in die nächste Spalte. Im Binären ist es genauso. In Spalte i treffen drei Bits zusammen: `a[i]`, `b[i]` und der Übertrag `c[i]` aus der Spalte rechts davon. Heraus kommen das Summenbit und der Übertrag `c[i+1]` für die Spalte links.
+
+**Die Frage hinter P und G:** Kann man schon an `a[i]` und `b[i]` allein ablesen, was mit dem Übertrag passiert, ohne `c[i]` zu kennen? Ja, es gibt genau drei Fälle:
+
+| `a[i]` | `b[i]` | Fall | Übertrag nach links `c[i+1]` | `gi` | `pi` |
+| :---: | :---: | :--- | :--- | :---: | :---: |
+| 0 | 0 | **verschluckt** (kill) | immer 0, egal was von rechts kommt | 0 | 0 |
+| 0 | 1 | **reicht weiter** (propagate) | genau das, was von rechts kommt | 0 | 1 |
+| 1 | 0 | **reicht weiter** (propagate) | genau das, was von rechts kommt | 0 | 1 |
+| 1 | 1 | **erzeugt** (generate) | immer 1, egal was von rechts kommt | 1 | 0 |
+
+- **Generate `gi = a & b`:** Beide Bits sind 1, 1 + 1 = 10. Die Spalte erzeugt selbst einen Übertrag, auch ohne Hilfe von rechts.
+- **Propagate `pi = a ^ b`:** Genau ein Bit ist 1. Die Spalte ergibt 1 + Übertrag: Kommt von rechts ein Übertrag, wird daraus 10 und er läuft weiter nach links; kommt keiner, bleibt es bei 1. Die Spalte ist wie ein offenes Tor.
+- Daraus folgt die Grundgleichung jeder Übertragslogik:
+
+~~~
+c[i+1] = gi | (pi & c[i])     "Übertrag, wenn die Spalte einen erzeugt
+                               oder einen von rechts weiterreicht"
+~~~
+
+**Beispiel 0111 + 0001** (7 + 1):
+
+| Spalte i | 3 | 2 | 1 | 0 |
+| :--- | :---: | :---: | :---: | :---: |
+| `a[i]` | 0 | 1 | 1 | 1 |
+| `b[i]` | 0 | 0 | 0 | 1 |
+| Fall | verschluckt | weiter | weiter | **erzeugt** |
+| Übertrag in die Spalte `c[i]` | 1 | 1 | 1 | 0 (cin) |
+| Summenbit `pi ^ c[i]` | 1 | 0 | 0 | 0 |
+
+Spalte 0 erzeugt den Übertrag, Spalten 1 und 2 reichen ihn weiter, Spalte 3 verschluckt ihn: Ergebnis 1000 = 8, kein `cout`. Man sieht: Wie weit ein Übertrag läuft, steht schon in der Zeile „Fall“, bevor irgendetwas addiert ist.
+
+**Warum das nützlich ist.** Ein gewöhnlicher Addierer wartet Spalte für Spalte auf den Übertrag (Ripple, „Welle“): Bei 8 Bit muss ein Übertrag im schlimmsten Fall durch alle 8 Spalten laufen. Weil `pi` und `gi` **sofort** feststehen, kann eine eigene Schaltung (Carry-Lookahead, der 74182) die Überträge für alle Spalten gleichzeitig ausrechnen. Das ist die Grundlage von Stufe 3. S32–S33 fassen dasselbe für die ganze Scheibe zusammen: `p` = alle vier Spalten reichen weiter, `g` = die Scheibe erzeugt insgesamt einen Übertrag.
+
+**Warum XOR für `pi` und nicht OR?** In manchen Büchern steht `pi = a | b`. Für den Übertrag ist das ebenfalls richtig: Der Unterschied liegt nur im Fall 1/1, und dort ist `gi = 1`, der Übertrag also sowieso 1. XOR hat einen Vorteil: Die drei Fälle schließen sich dann gegenseitig aus (nie `pi` und `gi` gleichzeitig 1), und das Summenbit ist einfach `pi ^ c[i]`. Mit OR bräuchte man dafür ein zusätzliches XOR.
 
 ### S29 — Die Summe, mit expliziten Breiten
 

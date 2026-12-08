@@ -1,4 +1,4 @@
-<!-- source: ../05_alu8_slice_core_zeile_fuer_zeile.md sha256:92dadf7cb3c42875 -->
+<!-- source: ../05_alu8_slice_core_zeile_fuer_zeile.md sha256:ab9a8a18f75c08d8 -->
 # 21_alu8_slice — `alu8_slice_core.v` and `alu4_slice.v` line by line
 
 Purpose of this file: understand **what** each line does, **why** it is written this way and **why not differently**. It is based on HW `0x21010000`. Line numbers refer to `rtl/alu4_slice.v` (S for short) and `rtl/alu8_slice_core.v` (K for short). [02](02_verilog_deep_dive.md) gives the overview of hierarchy, flags and registers; this file is about the code itself.
@@ -15,7 +15,49 @@ Defines what `#1` means, for simulation only. Synthesis ignores the line. It is 
 
 ### S2–S11 — Header comment
 
-Describes the slice's contract: three modes, `sr_out = a[0]` always, `p`/`g` independent of the mode. The comment is part of the design: the core relies on exactly these properties (see part K, right link).
+The header comment is the slice's manual. It says what the module can do, what it does **not** decide by itself, and which properties the core may rely on. In the source, German umlauts are written as `ue`, `ae`, `oe` so that the file stays pure ASCII; some tools swallow special characters otherwise.
+
+~~~verilog
+// alu4_slice.v - 4-Bit-ALU-Scheibe, Verhaltensmodell (Stufe 1)
+// Vorbild 74181 (Addierer + Logikmodus, P/G fuer 74182) und Am2901
+// (Schiebeverbindung zum Nachbarn). Die Auswahl von B-Eingang, Cin und
+// Einschub trifft der 8-Bit-Verbund; die Scheibe kennt nur drei Modi.
+//   mode 0: Addierer  f = a + b + cin, cout, c3 (Uebertrag in Bit 3)
+//   mode 1: Logik     lop 0 AND, 1 OR, 2 XOR, 3 NOT a
+//   mode 2: rechts    f = {sr_in, a[3:1]}
+// sr_out = a[0] in jedem Modus (Bit fuer die rechte Nachbarscheibe).
+// p/g: Gruppen-Propagate/-Generate aus a, b; gelten unabhaengig vom Modus,
+// im Addierer gilt cout == g | (p & cin).
+~~~
+
+Line by line:
+
+- **S2 "4-bit ALU slice, behavioral model (stage 1)":** the slice processes 4 bits. Two of them side by side make the 8-bit ALU. "Behavioral model" means: the code describes *what* should come out (`a + b`), not which gates build it. Synthesis picks the gates itself. Stage 2 replaces this with a gate model.
+- **S3 "modeled on the 74181 … P/G for the 74182":** from 1970 on, the 74181 was the standard chip for a 4-bit ALU; the 74182 is the matching carry-lookahead unit for several 74181. So that the 74182 can work, each slice provides two helper signals, P and G (explained in S27–S33).
+- **S3–S4 "Am2901 (shift link to the neighbour)":** the Am2901 (AMD, 1975) was a 4-bit slice for building your own processors. It has wires at both ends through which a bit moves to the neighbouring slice during a shift. The idea comes from there; the 74181 does not have it.
+- **S4–S5 "the selection … is made by the 8-bit composite":** the slice does **not** decide whether to subtract or increment. The core does that by giving the slice suitable inputs (for example ~B instead of B). The slice knows only three operating modes.
+- **S6 `mode 0`:** add: `f = a + b + cin`. Plus two carries: `cout` out of the top bit, `c3` into the top bit.
+- **S7 `mode 1`:** bitwise logic, selected by `lop`: 0 = AND, 1 = OR, 2 = XOR, 3 = NOT a (B is not needed for it).
+- **S8 `mode 2`:** shift right by one position. `sr_in` comes in at the top, `a[0]` drops out at the bottom.
+- **S9 `sr_out = a[0] in every mode`:** the lowest bit always goes to the right-hand neighbour slice, whatever mode is active. Why this matters is explained in S35.
+- **S10–S11 `p/g … cout == g | (p & cin)`:** the two helper signals are always computed. In the adder they satisfy a fixed equation, which the test checks.
+
+Abbreviations in this file:
+
+| Short form | Meaning |
+| :--- | :--- |
+| ALU | Arithmetic Logic Unit, the unit for arithmetic and logic |
+| Slice | a 4-bit part of the ALU; several side by side make the full width |
+| `a`, `b` | the two operands, 4 bits each |
+| `f` | result of the slice (function output, as on the 74181) |
+| `cin`, `cout` | carry in / carry out: carry into and out of the slice |
+| `c3` | carry into bit 3, i.e. into the top bit of the slice |
+| `mode` | operating mode: 0 add, 1 logic, 2 shift right |
+| `lop` | logic operation: which logic function in mode 1 |
+| `sr_in`, `sr_out` | shift right in / out: bit that enters at the top or leaves at the bottom when shifting right |
+| `p`, `g` | propagate / generate of the whole slice (S27–S33) |
+| `z` | zero: the slice's result is 0000 |
+| AND, OR, XOR, NOT | and, or, exclusive or, negation |
 
 ### S12–S26 — Ports
 
@@ -27,7 +69,23 @@ output reg        cout, c3,
 output wire       p, g, z, sr_out
 ~~~
 
-- **`output reg` does not mean a register.** `f`, `cout` and `c3` are assigned in an `always @(*)` block, so Verilog-2001 requires them to be declared `reg`. The hardware is still purely combinational. `p`, `g`, `z`, `sr_out` come from `assign`, hence `wire`.
+**What `wire` and `reg` really mean.** Verilog has two kinds of signals. Which one you use depends only on **how** a signal gets its value, not on what is built in hardware later:
+
+| Type | Gets its value from | Behaviour in simulation |
+| :--- | :--- | :--- |
+| `wire` | `assign`, a module output or a port | a wire: always carries exactly what is driven onto it right now |
+| `reg` | an assignment in an `always` or `initial` block | a variable: keeps the last assigned value until the block assigns a new one |
+
+The name `reg` is historical. In the 1980s it meant "holds a value" in the simulator, not a component. Whether it becomes a flip-flop, a latch or just gates is decided by synthesis from the **block** in which the signal is assigned:
+
+| Written like this | Result in hardware |
+| :--- | :--- |
+| `always @(posedge clk) q <= d;` | flip-flop: takes d only at the clock edge |
+| `always @(*)`, signal gets a value in **every** case | plain gates (combinational logic), no storage |
+| `always @(*)`, signal gets no value in **one** case | latch: must hold the old value, so storage is created, usually by accident |
+
+`alu4_slice` is the second case: `f`, `cout` and `c3` are assigned in an `always @(*)` block, in every branch (defaults in S38–S40). That is why they must be declared `reg`, and still not a single flip-flop is created. `p`, `g`, `z` and `sr_out` come from `assign` and are therefore `wire`. Because of this constant confusion, SystemVerilog introduced the type `logic`, which can be used for both.
+
 - **Two control inputs instead of an opcode.** `mode` selects the operating mode, `lop` the logic function. The 74181 separates them the same way: M selects arithmetic or logic, S3–S0 the function. This keeps the slice small and usable for any instruction set.
 - **`c3` as an extra output.** For V the core needs the carry *into* the top bit (c7 = c3 of the upper slice). A real 74181 does not have this output; that is why designs with the 74181 often derive V externally from the sign bits.
 
@@ -38,7 +96,41 @@ wire [3:0] pi = a ^ b;   // bit i passes a carry on
 wire [3:0] gi = a & b;   // bit i generates a carry itself
 ~~~
 
-These are the two basic quantities of any carry logic. `pi` uses XOR instead of OR: both are correct for the carry computation, but XOR also yields the sum bit (`s = pi ^ c`) and is the usual definition for carry-lookahead.
+**Starting point: long addition.** When adding by hand you work column by column from right to left and carry into the next column. Binary works the same way. In column i three bits meet: `a[i]`, `b[i]` and the carry `c[i]` from the column to the right. Out come the sum bit and the carry `c[i+1]` for the column to the left.
+
+**The question behind P and G:** can you tell from `a[i]` and `b[i]` alone what happens to the carry, without knowing `c[i]`? Yes, there are exactly three cases:
+
+| `a[i]` | `b[i]` | Case | Carry to the left `c[i+1]` | `gi` | `pi` |
+| :---: | :---: | :--- | :--- | :---: | :---: |
+| 0 | 0 | **kills** | always 0, whatever comes from the right | 0 | 0 |
+| 0 | 1 | **propagates** | exactly what comes from the right | 0 | 1 |
+| 1 | 0 | **propagates** | exactly what comes from the right | 0 | 1 |
+| 1 | 1 | **generates** | always 1, whatever comes from the right | 1 | 0 |
+
+- **Generate `gi = a & b`:** both bits are 1, 1 + 1 = 10. The column produces a carry by itself, without help from the right.
+- **Propagate `pi = a ^ b`:** exactly one bit is 1. The column gives 1 + carry: if a carry comes from the right, the result is 10 and the carry moves on to the left; if none comes, it stays 1. The column is like an open gate.
+- This gives the basic equation of all carry logic:
+
+~~~
+c[i+1] = gi | (pi & c[i])     "carry if the column generates one
+                               or passes one on from the right"
+~~~
+
+**Example 0111 + 0001** (7 + 1):
+
+| Column i | 3 | 2 | 1 | 0 |
+| :--- | :---: | :---: | :---: | :---: |
+| `a[i]` | 0 | 1 | 1 | 1 |
+| `b[i]` | 0 | 0 | 0 | 1 |
+| Case | kills | propagates | propagates | **generates** |
+| Carry into the column `c[i]` | 1 | 1 | 1 | 0 (cin) |
+| Sum bit `pi ^ c[i]` | 1 | 0 | 0 | 0 |
+
+Column 0 generates the carry, columns 1 and 2 pass it on, column 3 kills it: result 1000 = 8, no `cout`. You can see that how far a carry runs is already written in the row "Case", before anything is added.
+
+**Why this is useful.** An ordinary adder waits column by column for the carry (ripple): with 8 bits, a carry may in the worst case have to run through all 8 columns. Because `pi` and `gi` are known **immediately**, a separate circuit (carry-lookahead, the 74182) can compute the carries for all columns at the same time. That is the basis of stage 3. S32–S33 sum up the same for the whole slice: `p` = all four columns propagate, `g` = the slice as a whole generates a carry.
+
+**Why XOR for `pi` and not OR?** Some books write `pi = a | b`. For the carry that is correct too: the only difference is the case 1/1, and there `gi = 1`, so the carry is 1 anyway. XOR has an advantage: the three cases then exclude each other (never `pi` and `gi` both 1), and the sum bit is simply `pi ^ c[i]`. With OR you would need an extra XOR for it.
 
 ### S29 — The sum, with explicit widths
 
