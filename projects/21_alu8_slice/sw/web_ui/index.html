@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>21_alu8_slice — Zynq-7020 Dashboard (__ASSET_VER__)</title>
+  <style>
+    :root {
+      --bg:#0a101a; --panel:#111a29; --panel2:#0d1522; --line:#22324a;
+      --txt:#e2e8f0; --muted:#94a3b8; --cyan:#38bdf8; --green:#22c55e;
+      --amber:#f59e0b; --red:#ef4444; --violet:#a78bfa;
+    }
+    * { box-sizing:border-box; }
+    html, body { height:100dvh; margin:0; overflow:hidden; background:var(--bg); color:var(--txt); font:13px/1.35 "Segoe UI",system-ui,sans-serif; }
+    body { display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:#0e1726; border-bottom:1px solid var(--line); }
+    .hdr-left { display:flex; align-items:center; gap:10px; }
+    .hdr-title { font-size:15px; font-weight:700; }
+    .pill { padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:#102a43; color:var(--cyan); border:1px solid #1d4f7a; }
+    .badges { display:flex; gap:7px; flex-wrap:wrap; }
+    .badge { padding:3px 9px; border-radius:6px; background:#162235; border:1px solid var(--line); font:11px/1.2 Consolas,monospace; color:#cbd5e1; }
+    .badge.live { border-color:#1e5631; color:#4ade80; background:#0d2318; }
+    .badge.mock { border-color:#7c4a03; color:#fbbf24; background:#291b06; }
+    .badge.bad { border-color:#7f1d1d; color:#fca5a5; background:#2c1014; }
+    main { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1fr 1.1fr; grid-template-rows:1fr 1fr; gap:10px; padding:10px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; min-height:0; overflow:auto; }
+    .card-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .card-hdr h2 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--cyan); }
+    .sub { font-size:11px; color:var(--muted); font-family:Consolas,monospace; }
+    button { background:#18263b; color:var(--txt); border:1px solid #314766; border-radius:6px; padding:4px 9px; font-size:12px; font-weight:600; cursor:pointer; }
+    button:hover { border-color:var(--cyan); }
+    button.accent { border-color:#1e6091; background:#12304a; color:#bae6fd; }
+    button.danger { border-color:#7f1d1d; background:#2c1014; color:#fecaca; }
+    button.on { border-color:var(--green); background:#0f2e1f; color:#86efac; }
+    select { background:#0c1421; color:var(--txt); border:1px solid #304563; border-radius:6px; padding:3px 6px; font-size:12px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:7px; }
+    .lbl { width:34px; font:700 12px Consolas,monospace; color:var(--muted); }
+    .bits { display:flex; gap:3px; }
+    .bit { width:28px; padding:4px 0; font:700 12px Consolas,monospace; text-align:center; }
+    .bit.nib { margin-left:8px; }
+    .num { font:12px Consolas,monospace; color:#cbd5e1; min-width:150px; }
+    .ops { display:grid; grid-template-columns:repeat(8, 1fr); gap:4px; margin-bottom:7px; }
+    .ops button { padding:4px 0; font-family:Consolas,monospace; }
+    .ops button.sel { border-color:var(--cyan); background:#11314d; color:#e0f2fe; }
+    .leds { display:flex; gap:3px; }
+    .ledb { width:28px; height:24px; border-radius:5px; background:#172438; border:1px solid #22324a; display:flex; align-items:center; justify-content:center; font:700 12px Consolas,monospace; color:#475569; }
+    .ledb.hi { background:#0f2e1f; border-color:var(--green); color:#86efac; box-shadow:0 0 6px rgba(34,197,94,.45); }
+    .ledb.nib { margin-left:8px; }
+    .flags { display:flex; gap:6px; }
+    .flag { min-width:44px; padding:4px 6px; border-radius:6px; border:1px solid #22324a; background:#111c2c; text-align:center; font:700 12px Consolas,monospace; color:#64748b; }
+    .flag.hi { border-color:var(--amber); background:#2e2007; color:#fde68a; }
+    .flag.noupd { opacity:.35; border-style:dashed; }
+    .flag small { display:block; font-size:9px; font-weight:400; color:var(--muted); }
+    .svg-wrap { flex:1 1 auto; min-height:150px; background:var(--panel2); border:1px solid #1b2a40; border-radius:8px; }
+    .svg-wrap svg { width:100%; height:100%; }
+    .chk { font:11px Consolas,monospace; padding:2px 7px; border-radius:5px; }
+    .chk.ok { color:#86efac; border:1px solid #1e5631; background:#0d2318; }
+    .chk.bad { color:#fca5a5; border:1px solid #991b1b; background:#2c1014; }
+    .mask { display:grid; grid-template-columns:repeat(8, 1fr); gap:3px; }
+    .mask button { padding:3px 0; font:11px Consolas,monospace; }
+    .mask button.err { border-color:var(--red); background:#2c1014; color:#fecaca; }
+    .prog { height:10px; background:#09101a; border:1px solid #22324a; border-radius:5px; overflow:hidden; flex:1 1 auto; }
+    .prog > div { height:100%; width:0; background:var(--cyan); transition:width .2s; }
+    .kv { display:grid; grid-template-columns:120px 1fr 1fr 28px; gap:3px 10px; font:12px Consolas,monospace; margin-top:6px; }
+    .kv .h { color:var(--muted); font-size:10px; text-transform:uppercase; }
+    .ok { color:#86efac; } .bad { color:#fca5a5; } .mut { color:var(--muted); }
+    .interp { margin-top:8px; background:var(--panel2); border:1px solid #1d2c42; border-radius:7px; padding:7px 10px; font:12px/1.6 Consolas,monospace; }
+    .tbl-wrap { flex:1 1 auto; min-height:0; overflow:auto; border:1px solid #1d2c42; border-radius:7px; background:var(--panel2); }
+    table { width:100%; border-collapse:collapse; font:11.5px/1.3 Consolas,monospace; }
+    th { position:sticky; top:0; background:#142033; color:var(--muted); text-align:left; padding:5px 7px; border-bottom:1px solid var(--line); }
+    td { padding:3px 7px; border-bottom:1px solid #172438; }
+  </style>
+</head>
+<body data-asset-ver="__ASSET_VER__">
+  <header>
+    <div class="hdr-left">
+      <div class="hdr-title">21_alu8_slice — 8-Bit-ALU aus zwei 4-Bit-Scheiben (74181-Stil)</div>
+      <span id="model-pill" class="pill">MODELL: VERHALTEN</span>
+    </div>
+    <div class="badges">
+      <span id="mock-badge" class="badge live">LIVE 100 MHz</span>
+      <span id="hw-badge" class="badge">HW: --</span>
+      <span id="sw-badge" class="badge">SW: --</span>
+      <span id="ts-badge" class="badge">Build: --</span>
+      <button id="btn-freeze" title="Anzeige anhalten (Screenshots)">Freeze</button>
+    </div>
+  </header>
+  <main>
+    <!-- Q1: Operanden und Operation -->
+    <section class="card">
+      <div class="card-hdr"><h2>Operanden &amp; Operation</h2><span class="sub">ein Schreibzugriff auf OPERANDS (0x04)</span></div>
+      <div class="row"><span class="lbl">A</span><div id="bits-a" class="bits"></div><span id="num-a" class="num"></span></div>
+      <div class="row"><span class="lbl">B</span><div id="bits-b" class="bits"></div><span id="num-b" class="num"></span></div>
+      <div class="row"><span class="lbl">Cin</span><button id="btn-cin" class="bit">0</button>
+        <span class="sub" id="cin-hint">nur ADC, SBC, ROL, ROR</span></div>
+      <div id="ops" class="ops"></div>
+      <div class="row"><span class="sub">Grenzfälle:</span>
+        <button class="pre" data-a="255" data-b="1" data-op="0">FF+01</button>
+        <button class="pre" data-a="127" data-b="1" data-op="0">7F+01</button>
+        <button class="pre" data-a="0" data-b="1" data-op="2">00−01</button>
+        <button class="pre" data-a="128" data-b="1" data-op="2">80−01</button>
+        <button class="pre" data-a="192" data-b="0" data-op="8">LSL C0</button>
+        <button class="pre" data-a="1" data-b="0" data-op="9">LSR 01</button>
+      </div>
+      <div id="op-desc" class="sub"></div>
+      <div id="interp" class="interp"></div>
+    </section>
+
+    <!-- Q2: Ergebnis und Scheiben -->
+    <section class="card">
+      <div class="card-hdr"><h2>Ergebnis &amp; Scheiben</h2>
+        <span id="model-check" class="chk ok" title="Hardware-Werte gegen das Python-Modell (alu_model.py)">Modell ✓</span></div>
+      <div class="row"><span class="lbl">R</span><div id="leds-r" class="leds"></div><span id="num-r" class="num"></span>
+        <span id="js-check" class="chk ok" title="Ergebnis gegen das JS-Modell im Browser">JS ✓</span></div>
+      <div class="row"><span class="lbl">Flags</span><div id="flags" class="flags"></div>
+        <span class="sub">gestrichelt = OP schreibt dieses Flag nicht (UPD)</span></div>
+      <div class="svg-wrap">
+        <svg id="slice-svg" viewBox="0 0 640 190" xmlns="http://www.w3.org/2000/svg" font-family="Consolas,monospace" font-size="12" style="white-space:pre">
+          <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="context-stroke"/></marker></defs>
+          <g id="sl-hi" transform="translate(40,20)"></g>
+          <g id="sl-lo" transform="translate(360,20)"></g>
+          <path id="w-c4" d="M360,120 L280,120" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)" fill="none"/>
+          <text id="t-c4" x="320" y="112" text-anchor="middle" fill="#94a3b8">C4 = 0</text>
+          <path id="w-sr" d="M280,60 L360,60" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)" fill="none"/>
+          <text id="t-sr" x="320" y="52" text-anchor="middle" fill="#64748b" font-size="10">sr: A4 →</text>
+          <path id="w-c8" d="M40,120 L8,120" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)" fill="none"/>
+          <text id="t-c8" x="22" y="140" text-anchor="middle" fill="#94a3b8">C</text>
+          <path id="w-cin" d="M632,120 L600,120" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)" fill="none"/>
+          <text id="t-cin" x="616" y="140" text-anchor="middle" fill="#94a3b8">ci</text>
+          <text id="t-mode" x="320" y="180" text-anchor="middle" fill="#64748b" font-size="11"></text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Q3: Selbsttest -->
+    <section class="card">
+      <div class="card-hdr"><h2>Selbsttest (BIST)</h2><span class="sub">derselbe Kern · 1 Vektor/Takt · Vorhersage aus alu_model.py</span></div>
+      <div class="row"><span class="sub">OP-Maske</span><button id="mask-all">alle</button><button id="mask-none">keine</button></div>
+      <div id="mask" class="mask"></div>
+      <div class="row" style="margin-top:7px"><span class="sub">Injektion</span>
+        <select id="inj-sel"></select>
+        <select id="inj-mode"><option value="1">stuck-at-0</option><option value="2">stuck-at-1</option></select>
+        <button id="btn-st-start" class="accent">Start</button><button id="btn-st-abort" class="danger">Abbruch</button>
+        <div class="prog"><div id="st-prog"></div></div><span id="st-state" class="sub">--</span></div>
+      <div class="kv">
+        <span class="h"></span><span class="h">gemessen</span><span class="h">vorhergesagt</span><span class="h"></span>
+        <span>Vektoren</span><span id="st-vec">--</span><span id="st-vec-e">--</span><span id="st-vec-ok"></span>
+        <span>Fehler</span><span id="st-err">--</span><span id="st-err-e">--</span><span id="st-err-ok"></span>
+        <span>Signatur</span><span id="st-sig">--</span><span id="st-sig-e">--</span><span id="st-sig-ok"></span>
+        <span>erster Fehler</span><span id="st-first" style="grid-column:span 3">--</span>
+      </div>
+    </section>
+
+    <!-- Q4: Event-Log -->
+    <section class="card">
+      <div class="card-hdr"><h2>Hardware-Event-Log</h2>
+        <div class="row" style="margin:0">
+          <span id="evt-ovf" class="chk bad" style="display:none">FIFO voll</span>
+          <button id="btn-clr-evt">Log löschen</button><button id="btn-soft-rst" class="danger">Soft-Reset</button></div></div>
+      <div class="tbl-wrap">
+        <table><thead><tr><th>#</th><th>t (ms)</th><th>dt (µs)</th><th>OP</th><th>R</th><th>N Z C V</th></tr></thead>
+          <tbody id="evt-tbody"></tbody></table>
+      </div>
+      <div class="sub" style="margin-top:6px">Ein Event je Änderung von {Flags, OP, R}; während des BIST ruht das Log.</div>
+    </section>
+  </main>
+  <script>
+    window.state = { st: {}, lastId: 0, pending: 0, init: false, mask: 0xFFFF, frozen: false };
+    const state = window.state;
+    const $ = (id) => document.getElementById(id);
+    const hex = (v, n = 2) => Number(v).toString(16).toUpperCase().padStart(n, "0");
+    const s8 = (v) => (v & 0x80 ? v - 256 : v);
+    const OPS = ["ADD", "ADC", "SUB", "SBC", "AND", "OR", "XOR", "NOT", "LSL", "LSR", "ASR", "ROL", "ROR", "INC", "DEC", "PASS"];
+    const DESC = [
+      "A + B (Cin ignoriert) · Scheiben: B, ci=0", "A + B + Cin · Scheiben: B, ci=Cin",
+      "A − B = A + ~B + 1 · C = kein Borgen", "A − B − ¬Cin = A + ~B + Cin",
+      "A AND B · Logikmodus (74181: M=1)", "A OR B · Logikmodus", "A XOR B · Logikmodus", "NOT A · Logikmodus",
+      "A + A (wie 74181 ‚A plus A‘) · V maskiert", "Rechtsverbindung, Einschub 0 · C = A0",
+      "Rechtsverbindung, Einschub A7 · C = A0", "A + A + Cin · V maskiert", "Rechtsverbindung, Einschub Cin · C = A0",
+      "A + 00 + 1 · V bei 7F", "A + FF + 0 (‚A minus 1‘) · C = 0 nur bei A=00", "A + 00 + 0",
+    ];
+    const INJ = ["R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "N", "Z", "C", "V"];
+
+    // ALU-EVAL-BEGIN
+    function aluEval(a, b, op, cin) {
+      let r, c = 0, v = 0, u = 0b1100;
+      const add = (y, k) => { const t = a + y + k; r = t & 255; c = t > 255 ? 1 : 0;
+        const sv = s8(a) + s8(y) + k; v = sv > 127 || sv < -128 ? 1 : 0; u = 0b1111; };
+      const sub = (y, bw) => { const t = a - y - bw; r = t & 255; c = t >= 0 ? 1 : 0;
+        const sv = s8(a) - s8(y) - bw; v = sv > 127 || sv < -128 ? 1 : 0; u = 0b1111; };
+      switch (op) {
+        case 0: add(b, 0); break;          case 1: add(b, cin); break;
+        case 2: sub(b, 0); break;          case 3: sub(b, 1 - cin); break;
+        case 4: r = a & b; break;          case 5: r = a | b; break;
+        case 6: r = a ^ b; break;          case 7: r = ~a & 255; break;
+        case 8: r = (a << 1) & 255; c = a >> 7; u = 0b1110; break;
+        case 9: r = a >> 1; c = a & 1; u = 0b1110; break;
+        case 10: r = (a >> 1) | (a & 0x80); c = a & 1; u = 0b1110; break;
+        case 11: r = ((a << 1) | cin) & 255; c = a >> 7; u = 0b1110; break;
+        case 12: r = (a >> 1) | (cin << 7); c = a & 1; u = 0b1110; break;
+        case 13: add(1, 0); break;         case 14: sub(1, 0); break;
+        default: r = a;
+      }
+      const f = ((r >> 7) << 3) | ((r === 0 ? 1 : 0) << 2) | (c << 1) | v;
+      return { r, f, u };
+    }
+    function misrStep(sig, w) { return ((((sig << 1) >>> 0) ^ (sig >>> 31 ? 0x04C11DB7 : 0)) ^ w) >>> 0; }
+    // ALU-EVAL-END
+
+    function mkBtn(parent, txt, cls, fn) {
+      const b = document.createElement("button"); b.textContent = txt; if (cls) b.className = cls;
+      b.addEventListener("click", fn); parent.appendChild(b); return b;
+    }
+    ["a", "b"].forEach((k) => {
+      for (let i = 7; i >= 0; i--) {
+        const b = mkBtn($("bits-" + k), String(i), "bit" + (i === 3 ? " nib" : ""), () => {
+          const o = state.st.operands || {}; postJson("/api/operands", { [k]: (o[k] ?? 0) ^ (1 << i) });
+        });
+        b.id = `bit-${k}${i}`;
+      }
+    });
+    for (let i = 7; i >= 0; i--) {
+      const d = document.createElement("div"); d.className = "ledb" + (i === 3 ? " nib" : ""); d.id = `led-r${i}`;
+      d.textContent = String(i); $("leds-r").appendChild(d);
+    }
+    ["N", "Z", "C", "V", "H"].forEach((n) => {
+      const d = document.createElement("div"); d.className = "flag"; d.id = "flag-" + n.toLowerCase();
+      d.innerHTML = `${n}<small>${{ N: "negativ", Z: "null", C: "Übertrag", V: "Überlauf", H: "C4" }[n]}</small>`;
+      $("flags").appendChild(d);
+    });
+    OPS.forEach((n, i) => { mkBtn($("ops"), n, "", () => postJson("/api/operands", { op: i })).id = "op-" + i; });
+    OPS.forEach((n, i) => { mkBtn($("mask"), n, "on", () => { state.mask ^= 1 << i; renderMask(); }).id = "mask-" + i; });
+    INJ.forEach((n, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = n; $("inj-sel").appendChild(o); });
+    const off = document.createElement("option"); off.value = "-1"; off.textContent = "aus"; $("inj-sel").prepend(off);
+    $("inj-sel").value = "-1";
+
+    function renderMask() {
+      OPS.forEach((_, i) => $("mask-" + i).classList.toggle("on", !!((state.mask >> i) & 1)));
+    }
+    function wire(id, hi, col = "#22c55e") {
+      const el = $(id); el.setAttribute("stroke", hi ? col : "#475569");
+    }
+    function drawSlice(g, name, s, mode) {
+      const b4 = (v) => (v & 15).toString(2).padStart(4, "0");
+      const t = (x, y, txt, c = "#e2e8f0", w = 400) => `<text x="${x}" y="${y}" fill="${c}" font-weight="${w}">${txt}</text>`;
+      const pg = (k, v) => `<tspan fill="${v ? "#fde68a" : "#64748b"}">${k}=${v}</tspan>`;
+      $(g).innerHTML =
+        `<rect width="240" height="140" rx="8" fill="#132033" stroke="#334155" stroke-width="1.5"/>` +
+        t(12, 20, name, "#38bdf8", 700) +
+        t(12, 44, `A  ${b4(s.a)}  ${hex(s.a, 1)}`) +
+        t(12, 62, `B' ${b4(s.b)}  ${hex(s.b, 1)}`, mode === "shr" ? "#64748b" : "#e2e8f0") +
+        t(12, 86, `F  ${b4(s.f)}  ${hex(s.f, 1)}`, "#86efac", 700) +
+        `<text x="12" y="110">${pg("P", s.p)}  ${pg("G", s.g)}  ${pg("Z", s.z)}</text>` +
+        t(12, 130, `ci=${s.cin}  co=${s.cout}`, "#94a3b8");
+    }
+    const MODE_TXT = { add: "Addierer-Modus (Ripple zwischen den Scheiben)", log: "Logikmodus: kein Übertrag", shr: "Rechtsschieben über sr_in/sr_out (Am2901-Prinzip)" };
+
+    function renderSlices(st) {
+      const sl = st.slices || {}; if (!sl.lo) return;
+      drawSlice("sl-hi", "HI · Bit 7..4", sl.hi, sl.mode);
+      drawSlice("sl-lo", "LO · Bit 3..0", sl.lo, sl.mode);
+      const add = sl.mode === "add", shr = sl.mode === "shr";
+      wire("w-c4", add && sl.h, "#f59e0b"); $("t-c4").textContent = add ? `C4 = ${sl.h}` : "C4 –";
+      wire("w-cin", add && sl.lo.cin, "#f59e0b"); $("t-cin").textContent = add ? `ci=${sl.lo.cin}` : "";
+      wire("w-c8", add && sl.hi.cout, "#f59e0b"); $("t-c8").textContent = add ? `C8=${sl.hi.cout}` : "";
+      wire("w-sr", shr, "#a78bfa"); $("t-sr").textContent = shr ? `sr: A4=${(st.operands.a >> 4) & 1} →` : "";
+      $("t-mode").textContent = MODE_TXT[sl.mode] || "";
+    }
+
+    function renderSelftest(t) {
+      const busy = !!t.busy;
+      $("st-prog").style.width = `${busy ? Math.round((t.progress || 0) * 100) : t.done ? 100 : 0}%`;
+      $("st-state").textContent = busy ? `läuft ${Math.round((t.progress || 0) * 100)} %` :
+        t.aborted ? "abgebrochen" : t.done ? (t.pass ? "PASS" : "FEHLER gefunden") : "bereit";
+      $("st-state").className = "sub " + (t.done && !busy ? (t.pass ? "ok" : "bad") : "");
+      const e = t.expected || {}, fin = t.done && !busy;
+      const mark = (ok) => (fin ? (ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>') : "");
+      $("st-vec").textContent = fin ? String(t.vec_cnt) : "--";
+      $("st-vec-e").textContent = String(e.vec_cnt ?? "--");
+      $("st-vec-ok").innerHTML = mark(t.vec_cnt === e.vec_cnt);
+      $("st-err").textContent = fin ? String(t.err_cnt) : "--";
+      $("st-err-e").textContent = String(e.err_cnt ?? "--");
+      $("st-err-ok").innerHTML = mark(t.err_ok);
+      $("st-sig").textContent = fin ? "0x" + hex(t.sig, 8) : "--";
+      $("st-sig-e").textContent = "0x" + hex(e.sig ?? 0, 8);
+      $("st-sig-ok").innerHTML = mark(t.sig_ok);
+      if (fin && t.err_cnt) {
+        const fi = t.first_in, fo = t.first_out;
+        $("st-first").innerHTML = `${OPS[fi.op]} a=${hex(fi.a)} b=${hex(fi.b)} cin=${fi.cin}: erwartet R=${hex(fo.exp.r)}, Kern R=${hex(fo.got.r)}` +
+          ` · Flags NZCV ${["n", "z", "c", "v"].map((k) => fo.exp.flags[k]).join("")} / ${["n", "z", "c", "v"].map((k) => fo.got.flags[k]).join("")}`;
+      } else $("st-first").textContent = fin ? "keiner" : "--";
+      OPS.forEach((_, i) => $("mask-" + i).classList.toggle("err", fin && !!((t.err_map >> i) & 1)));
+      $("btn-st-start").disabled = busy; $("btn-st-abort").disabled = !busy;
+    }
+
+    function interp(o, r) {   // warum C und V verschieden sind: dieselben 8 Bit, zwei Lesarten
+      const k = { 0: [o.b, 0, 1], 1: [o.b, o.cin, 1], 2: [o.b, 0, -1], 3: [o.b, 1 - o.cin, -1], 13: [1, 0, 1], 14: [1, 0, -1] }[o.op];
+      if (!k) return `${OPS[o.op]}: kein Addierer-Ergebnis mit Vorzeichen; C = ${r.flags.c} (herausgeschobenes Bit oder 0), V = 0`;
+      const [y, kk, sg] = k, op = sg > 0 ? "+" : "−", ks = kk ? ` ${op} ${kk}` : "";
+      const u = sg > 0 ? o.a + y + kk : o.a - y - kk, sv = sg > 0 ? s8(o.a) + s8(y) + kk : s8(o.a) - s8(y) - kk;
+      const cTxt = sg > 0 ? (u > 255 ? "zu groß → C=1" : "passt → C=0") : (u < 0 ? "Borgen → C=0" : "kein Borgen → C=1");
+      const vTxt = sv > 127 || sv < -128 ? "außerhalb −128..127 → V=1" : "passt in −128..127 → V=0";
+      return `ohne Vorzeichen: ${o.a} ${op} ${y}${ks} = ${u} → ${cTxt}<br>mit Vorzeichen:&nbsp; ${s8(o.a)} ${op} ${s8(y)}${ks} = ${sv} → ${vTxt}` +
+        `<br><span class="mut">8-Bit-Ergebnis 0x${hex(r.r)} = ${r.r} bzw. ${r.r_signed}</span>`;
+    }
+
+    function applyStatus(st) {
+      state.st = st;
+      $("hw-badge").textContent = `HW: ${st.version || "--"}`;
+      $("hw-badge").className = "badge" + (st.hw_ok ? "" : " bad");
+      $("sw-badge").textContent = `SW: ${st.sw_version || "--"}`;
+      $("ts-badge").textContent = `Build: ${st.build_ts || "--"}`;
+      $("mock-badge").textContent = st.mock ? "MOCK MODE" : "LIVE 100 MHz";
+      $("mock-badge").className = "badge " + (st.mock ? "mock" : "live");
+      const o = st.operands || {}, r = st.result || {}, t = st.selftest || {};
+      for (let i = 0; i < 8; i++) {
+        $(`bit-a${i}`).classList.toggle("on", !!((o.a >> i) & 1));
+        $(`bit-b${i}`).classList.toggle("on", !!((o.b >> i) & 1));
+        $(`led-r${i}`).classList.toggle("hi", !!((r.r >> i) & 1));
+      }
+      $("num-a").textContent = `0x${hex(o.a)} = ${o.a} / ${s8(o.a)}`;
+      $("num-b").textContent = `0x${hex(o.b)} = ${o.b} / ${s8(o.b)}`;
+      $("num-r").textContent = `0x${hex(r.r)} = ${r.r} / ${r.r_signed}`;
+      $("btn-cin").textContent = String(o.cin); $("btn-cin").classList.toggle("on", !!o.cin);
+      OPS.forEach((_, i) => $("op-" + i).classList.toggle("sel", i === o.op));
+      $("op-desc").textContent = `${OPS[o.op] || ""}: ${DESC[o.op] || ""}`;
+      $("interp").innerHTML = interp(o, r);
+      ["n", "z", "c", "v"].forEach((k) => {
+        $("flag-" + k).classList.toggle("hi", !!r.flags[k]);
+        $("flag-" + k).classList.toggle("noupd", !r.upd[k]);
+      });
+      $("flag-h").classList.toggle("hi", !!r.h);
+      const mc = st.model_check || { ok: 1, diff: [] };
+      $("model-check").textContent = mc.ok ? "Modell ✓" : `Abweichung: ${mc.diff.join(", ")}`;
+      $("model-check").className = "chk " + (mc.ok ? "ok" : "bad");
+      const js = aluEval(o.a, o.b, o.op, o.cin);
+      const jsOk = t.busy || (js.r === r.r && js.f === ((r.flags.n << 3) | (r.flags.z << 2) | (r.flags.c << 1) | r.flags.v));
+      $("js-check").textContent = jsOk ? "JS ✓" : `JS: R=${hex(js.r)}`;
+      $("js-check").className = "chk " + (jsOk ? "ok" : "bad");
+      $("model-pill").textContent = `MODELL ${st.model ?? 0}: VERHALTEN`;
+      if (!state.init) { state.mask = t.opmask ?? 0xFFFF; state.init = true; renderMask(); }
+      renderSlices(st); renderSelftest(t);
+    }
+
+    async function postJson(url, body) {
+      state.pending += 1;
+      try {
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const st = await res.json();
+        if (!res.ok) { $("op-desc").textContent = `Fehler: ${st.error || res.status}`; return null; }
+        applyStatus(st);
+        return st;
+      } finally { state.pending = Math.max(0, state.pending - 1); }
+    }
+
+    async function poll() {
+      if (state.frozen || state.pending > 0) return;
+      try {
+        const st = await (await fetch("/api/status")).json();
+        if (state.pending === 0) applyStatus(st);
+        const evRes = await (await fetch(`/api/events?since_id=${state.lastId}&limit=80`)).json();
+        const ovf = $("evt-ovf");
+        ovf.style.display = evRes.overflow ? "" : "none";
+        ovf.textContent = `FIFO voll: ${Number(evRes.dropped || 0)} verworfen`;
+        const tb = $("evt-tbody");
+        (evRes.events || []).forEach((ev) => {
+          state.lastId = Math.max(state.lastId, ev.id || 0);
+          const f = ev.flags || {};
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${ev.id}</td><td>${(ev.t_us / 1000).toFixed(2)}</td><td>${Number(ev.dt_us || 0).toFixed(1)}</td>` +
+            `<td>${ev.op_name}</td><td>${hex(ev.r)}</td><td>${f.n} ${f.z} ${f.c} ${f.v}</td>`;
+          tb.insertBefore(tr, tb.firstChild);
+          while (tb.children.length > 80) tb.removeChild(tb.lastChild);
+        });
+      } catch (_err) {}
+    }
+
+    $("btn-cin").addEventListener("click", () => postJson("/api/operands", { cin: (state.st.operands?.cin ?? 0) ^ 1 }));
+    document.querySelectorAll("button.pre").forEach((b) => b.addEventListener("click", () =>
+      postJson("/api/operands", { a: Number(b.dataset.a), b: Number(b.dataset.b), op: Number(b.dataset.op), cin: 0 })));
+    $("mask-all").addEventListener("click", () => { state.mask = 0xFFFF; renderMask(); });
+    $("mask-none").addEventListener("click", () => { state.mask = 0; renderMask(); });
+    $("btn-st-start").addEventListener("click", () => {
+      const sel = Number($("inj-sel").value);
+      postJson("/api/selftest", { action: "start", opmask: state.mask,
+        inject: sel < 0 ? { mode: 0, sel: 0 } : { mode: Number($("inj-mode").value), sel } });
+    });
+    $("btn-st-abort").addEventListener("click", () => postJson("/api/selftest", { action: "abort" }));
+    $("btn-clr-evt").addEventListener("click", () => { $("evt-tbody").innerHTML = ""; postJson("/api/ctrl", { clear_events: 1 }); });
+    $("btn-soft-rst").addEventListener("click", () => { $("evt-tbody").innerHTML = ""; postJson("/api/ctrl", { soft_reset: 1 }); });
+
+    $("btn-freeze").addEventListener("click", () => {
+      state.frozen = !state.frozen;
+      $("btn-freeze").textContent = state.frozen ? "Weiter" : "Freeze";
+      $("btn-freeze").classList.toggle("on", state.frozen);
+    });
+
+    poll();
+    setInterval(poll, 250);
+  </script>
+</body>
+</html>
