@@ -1,4 +1,4 @@
-<!-- source: README.md sha256:cce612a296e1fd5c -->
+<!-- source: README.md sha256:3b64997f874e4ab9 -->
 # 21_alu8_slice — 8-bit ALU built from two 4-bit slices (MYD-C7Z020-V2)
 
 An 8-bit ALU in the style of the **74181** (ALU slice) and the **Am2901** (shift link between slices) on the **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 MHz `FCLK_CLK0`, AXI4-Lite at `0x43C00000`). Opcodes and flags follow `04_alu_8bit`. A built-in self-test (BIST) runs on the same core instance and checks all 2,097,152 input vectors in ≈ 21 ms; a web dashboard runs at `http://192.168.50.2:8080`.
@@ -30,6 +30,7 @@ The MISR signature `0x4E254190` over all 2 M words `{UPD, N Z C V, R}` comes out
 - [02 — Verilog deep dive & AXI4-Lite register map](docs/en/02_verilog_deep_dive.md)
 - [03 — Web dashboard & REST API](docs/en/03_web_dashboard.md) (with screenshots)
 - [04 — Build, deploy & test workflow](docs/en/04_workflow.md)
+- [05 — Core and slice line by line](docs/en/05_alu8_slice_core_line_by_line.md) (what each line does and why it is written that way)
 - [Image list](docs/images/README.md) · [RTL schematics](docs/schematics/)
 
 ## Known limitations

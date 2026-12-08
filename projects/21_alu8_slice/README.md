@@ -29,6 +29,7 @@ Die MISR-Signatur `0x4E254190` über alle 2 M Wörter `{UPD, N Z C V, R}` liefer
 - [02 — Verilog Deep Dive & AXI4-Lite Register-Map](docs/02_verilog_deep_dive.md)
 - [03 — Web-Dashboard & REST-API](docs/03_web_dashboard.md) (mit Screenshots)
 - [04 — Build-, Deploy- & Test-Workflow](docs/04_workflow.md)
+- [05 — Kern und Scheibe Zeile für Zeile](docs/05_alu8_slice_core_zeile_fuer_zeile.md) (was jede Zeile tut und warum sie so geschrieben ist)
 - [Bildliste](docs/images/README.md) · [RTL-Schematics](docs/schematics/)
 
 ## Bekannte Grenzen
