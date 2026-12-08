@@ -1,4 +1,4 @@
-<!-- source: README.md sha256:bead0b2544f8a827 -->
+<!-- source: README.md sha256:e3b762dbae7a1db0 -->
 # 19_ttl_7474 — 74x74 as a 6-NAND gate model vs. a behavioral model (MYD-C7Z020-V2)
 
 *Deutsche Fassung: [README.md](README.md)*
@@ -7,7 +7,7 @@ Interactive FPGA project on the **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100 M
 
 ![Dashboard: metastability statistics](docs/images/06_19_ttl_7474.png)
 
-## Verified figures (`HW 0x19040000` / `SW v0.4.0`, Vivado 2026.2)
+## Verified figures (`HW 0x19040000` / `SW v0.4.2`, Vivado 2026.2)
 
 Build `2026-12-07 15:11:57` (`USR_ACCESSE2` = `0x3E34F2F9`).
 
@@ -20,7 +20,7 @@ Build `2026-12-07 15:11:57` (`USR_ACCESSE2` = `0x3E34F2F9`).
 | **Slice LUTs** | `1853 / 53200` (`3.48 %`) | `1705` logic, `148` LUT as memory (event FIFO, `88` RAMD64E) |
 | **Slice registers** | `1590 / 106400` (`1.49 %`) | `1338` FDRE, `252` FDSE, **`0` FDCE/FDPE** |
 | **Latches** | none | `build.tcl` aborts on any latch or FDCE/FDPE |
-| **Simulation** | `81/81` (`tb_ttl7474_nand`), `49/49` (`tb_ttl_7474`), `38/38` (`tb_axi_ttl_7474`) | `test_sw.sh`: 59 checks, plus `hw_smoke.py` against the cycle-accurate mock |
+| **Simulation** | `81/81` (`tb_ttl7474_nand`), `49/49` (`tb_ttl_7474`), `38/38` (`tb_axi_ttl_7474`) | `test_sw.sh`: 62 checks, plus `hw_smoke.py` against the cycle-accurate mock |
 | **Board** | `hw_smoke.sh`: `ALL_OK` | gate-model setup/hold table identical to simulation (sweep D→1: `NNNNXAAA`, at delay 4 `N×13 X×7 A×9` or `N×16 X A×12`, per gate G4 1/4 `N×5 X A×11`, G3 1/4 without race window; unrest profile of a clean D → 1 bit-exact `TG 0x02108021 T 0x000C000A LO 2`), 10 live screenshots with the same checks as the mock |
 
 Compared with project 18 (`0x18050000`): +230 LUTs, +137 registers for 2 × 6 gate registers, 2 behavioral models, xorshift64 jitter, settle counters and the comparison. The configurable delay (`0x1902`) adds +427 LUTs and +230 registers: a 14-bit shift register and a 4-bit counter per gate. Delay per gate and edge (`0x1903`): +375 LUTs, +271 registers (`nr`, `nf`, `mask` per gate, 48-bit compare `cfg_q`). Unrest profile (`0x1904`): +62 LUTs, +71 registers (incl. 6 × 5-bit change counters, 2 × 9-bit timestamps, 16-bit counter G2 = 0, 6 bits `g1_q`); WNS drops from +1.676 to +1.387 ns.

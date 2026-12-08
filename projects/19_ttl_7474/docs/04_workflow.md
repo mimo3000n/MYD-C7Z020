@@ -9,7 +9,7 @@ Bearbeitet wird nur in der WSL-Arbeitskopie `~/FPGA/myd_c7z020_v2/19_ttl_7474`. 
 ~~~bash
 cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
 ./scripts/sim.sh        # tb_ttl7474_nand 81/81, tb_ttl_7474 49/49, tb_axi_ttl_7474 38/38
-./scripts/test_sw.sh    # SW_TEST_OK (59 Checks), HW_SMOKE_MOCK_OK
+./scripts/test_sw.sh    # SW_TEST_OK (62 Checks), HW_SMOKE_MOCK_OK
 ~~~
 
 `test_sw.sh` startet das Backend mit dem taktgenauen Mock, prüft die REST-API und die Seite und lässt danach `sw/hw_smoke.py` gegen das Mock laufen.

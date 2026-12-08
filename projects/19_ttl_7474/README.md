@@ -6,7 +6,7 @@ Interaktives FPGA-Projekt auf dem **MYIR MYD-C7Z020-V2** (`xc7z020clg400-1`, 100
 
 ![Dashboard: Metastabilitäts-Statistik](docs/images/06_19_ttl_7474.png)
 
-## Verifizierte Kennzahlen (`HW 0x19040000` / `SW v0.4.0`, Vivado 2026.2)
+## Verifizierte Kennzahlen (`HW 0x19040000` / `SW v0.4.2`, Vivado 2026.2)
 
 Build `2026-12-07 15:11:57` (`USR_ACCESSE2` = `0x3E34F2F9`).
 
@@ -19,7 +19,7 @@ Build `2026-12-07 15:11:57` (`USR_ACCESSE2` = `0x3E34F2F9`).
 | **Slice LUTs** | `1853 / 53200` (`3.48 %`) | `1705` Logik, `148` LUT as Memory (Event-FIFO, `88` RAMD64E) |
 | **Slice Registers** | `1590 / 106400` (`1.49 %`) | `1338` FDRE, `252` FDSE, **`0` FDCE/FDPE** |
 | **Latches** | keine | `build.tcl` bricht bei Latch oder FDCE/FDPE ab |
-| **Simulation** | `81/81` (`tb_ttl7474_nand`), `49/49` (`tb_ttl_7474`), `38/38` (`tb_axi_ttl_7474`) | `test_sw.sh`: 59 Prüfungen, dazu `hw_smoke.py` gegen das taktgenaue Mock |
+| **Simulation** | `81/81` (`tb_ttl7474_nand`), `49/49` (`tb_ttl_7474`), `38/38` (`tb_axi_ttl_7474`) | `test_sw.sh`: 62 Prüfungen, dazu `hw_smoke.py` gegen das taktgenaue Mock |
 | **Board** | `hw_smoke.sh`: `ALL_OK` | Setup/Hold-Tabelle des Gattermodells wie in der Simulation (Sweep D→1: `NNNNXAAA`, bei Laufzeit 4 `N×13 X×7 A×9` bzw. `N×16 X A×12`, je Gatter G4 1/4 `N×5 X A×11`, G3 1/4 ohne Rennfenster; Unruhe-Profil eines sauberen D → 1 bitgenau `TG 0x02108021 T 0x000C000A LO 2`), 10 Live-Screenshots mit denselben Prüfungen wie im Mock |
 
 Gegenüber Projekt 18 (`0x18050000`): +230 LUTs, +137 Register für 2 × 6 Gatterregister, 2 Verhaltensmodelle, xorshift64-Jitter, Einschwingzähler und Vergleich. Die einstellbare Laufzeit (`0x1902`) kostet weitere +427 LUTs und +230 Register: je Gatter ein 14-Bit-Schieberegister und ein 4-Bit-Zähler. Laufzeit je Gatter und Flanke (`0x1903`): +375 LUTs, +271 Register (`nr`, `nf`, `mask` je Gatter, 48-Bit-Vergleich `cfg_q`). Unruhe-Profil (`0x1904`): +62 LUTs, +71 Register (u. a. 6 × 5-Bit-Wechselzähler, 2 × 9-Bit-Zeitstempel, 16-Bit-Zähler G2 = 0, 6 Bit `g1_q`); WNS sinkt von +1,676 auf +1,387 ns.

@@ -15,9 +15,9 @@
 | oben links | 6-NAND-Schaltbild für FF1 oder FF2: Eingänge mit Pegel, an jedem Gattereingang Netzname und Wert (`G4=0`), Ausgänge Q/Q̄. **Orange umrandet sind die Gatter, die im nächsten Schritt schalten** (berechnet aus denselben Gleichungen wie `ttl7474_nand.v`). Darunter Q des Verhaltensmodells und der Zustand ruhig / unruhig / schwingt. „Gatter eingefroren“ plus „1 Schritt“ / „3 Schritte“ zeigt die Ausbreitung Schritt für Schritt |
 | oben rechts | 8 Pin-Schalter, CP1-Puls, „Rennen: D1 + CP1 zugleich“, „PRE + CLR los“, Kette, Jitter mit p, Laufzeit (1 … 15 Schritte) und „Trägheit“ (beide lösen soft_reset aus, die Laufzeit stellt den Sweep auf −4n … +3n), Policy, Setup/Hold-Fenster, soft_reset. Darunter ab HW `0x1903` „je Gatter“ mit ↑/↓ für G1 … G6 (je 1 … 4 Schritte; jede Änderung schaltet die Laufzeit je Gatter ein und löst soft_reset aus, Sweep −16 … +12). Ist „je Gatter“ aus, sind die Auswahlen abgeblendet: Sie zeigen die gespeicherten Werte, die erst beim Einschalten wirken. „alle 1/1“ setzt alle Gatter zurück, ohne „je Gatter“ umzuschalten. Funktionstabelle des 74x74 mit markierter aktiver Zeile, 8 Kennzahlen |
 | unten links | Stimulus-Sweep: je Offset neu / alt / schwingt (bei ×8/×32 Anteil „neu“ in %), zweite Zeile Verhaltensmodell. Metastabilität: 200/1000/3000 Rennen, Histogramm der unruhigen Schritte mit logarithmischer Achse und gestrichelter τ-Fit-Geraden (Fit ab k = 5n, ab Laufzeit 2 auch τ in Laufzeiten). Die Messung läuft in der Mitte des Rennfensters aus dem letzten Sweep D → 1; ohne schwingenden Offset beim Standard-Offset. Ab HW `0x1904` steht darunter das Unruhe-Profil: mittlere Wechsel je Gatter, wann Eingangs- und Ausgangslatch ruhig werden, und P(Q = 1), wenn G2 während der Unruhe meist 0 war |
-| unten rechts | Event-Log: Q1/Q2 je Gatter und Verhalten, Flags B (unruhig), O (schwingt), M (Abweichung), S (Setup/Hold), Statuswort |
+| unten rechts | Event-Log: Q1/Q2 je Gatter und Verhalten, Flags B (unruhig), O (schwingt), M (Abweichung), S (Setup/Hold), Statuswort. Ab SW 0.4.2 pausiert das Log während Metastabilitäts-Läufen und Sweeps: Ein Lauf erzeugt rund 16 Events je Rennen, das FIFO mit 64 Einträgen lief dabei sofort über. Danach steht dort eine Zeile wie „Meta 1000 Rennen: 15751 Events nicht protokolliert“; ein einzelner Stimulus wird weiter protokolliert |
 
-## Screenshots (live, HW `0x19040000`, SW `v0.4.1`)
+## Screenshots (live, HW `0x19040000`, SW `v0.4.2`)
 
 ### 01 — Ruhezustand
 
@@ -84,7 +84,7 @@ Laufzeit je Gatter, G5 steigt und fällt in 3 Schritten. 1000 Rennen mit p = 1/4
 | Methode | Pfad | Inhalt |
 | :---: | :--- | :--- |
 | GET | `/api/status` | Version, CTRL-Felder, `pins`, Fenster, `status` (dekodiert), `g1`/`g2`, `stable1/2`, `eff`, Zähler, `settle_last/max`, `gate_dly`, `gate_inert`, `gate_n` (Zeitbasis: Laufzeit, mit „je Gatter“ 4), ab `0x1903` `gate_gd_en` und `gate_gd` (6 Paare [↑, ↓]) |
-| GET | `/api/events?since_id=N&limit=M` | Ereignisse mit `t_us`, `dt_us`, dekodiertem Statuswort, `overflow`, `dropped` |
+| GET | `/api/events?since_id=N&limit=M` | Ereignisse mit `t_us`, `dt_us`, dekodiertem Statuswort, `overflow`, `dropped`; ab SW 0.4.2 nach `/api/meta` und `/api/sweep` eine Zeile mit `note` und `suppressed` statt der Events des Laufs |
 | POST | `/api/ctrl` | `viol_policy`, `chain`, `jit_en`, `jit_p`, `gate_run`, `gate_dly` (0–15), `gate_inert`, ab `0x1903` `gate_gd_en` und `gate_gd` (6 Paare [↑, ↓], je 1–4; sonst 400); `soft_reset`, `clear_cnt`, `step_clk`, `gate_steps` (1–64), `clear_events` |
 | POST | `/api/pins` | `d1` … `clr2_n`, `setup_win`, `hold_win`. Mehrere Pins einzeln in der Reihenfolge PRE/CLR → D → CP; `together: 1` schreibt sie in einem Zugriff |
 | POST | `/api/stim` | `offset`, `d`, `prep` (Standard 1: vorher Q1 = 1 − d) → `gate` (`new`/`old`/`osc`), `beh`, `setup`, `hold`, `settle`, ab `0x1904` `prof` (`tg` je Gatter, `t_in`/`t_out` in Takten nach der CP-Flanke, `g2lo`; `profile: 0` lässt es aus, Sweeps lesen es nicht) |

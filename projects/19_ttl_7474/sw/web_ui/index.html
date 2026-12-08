@@ -72,6 +72,7 @@
     .flg { display:inline-block; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:700; margin-right:3px; }
     .flg.b { background:#2c1d07; color:#fde68a; border:1px solid #854d0e; }
     .flg.o { background:#3b1818; color:#fca5a5; border:1px solid #991b1b; }
+    td.evt-note { color:var(--muted); font-style:italic; }
     .flg.m { background:#2a1a3d; color:#d8b4fe; border:1px solid #6d28d9; }
     .flg.v { background:#102a43; color:#7dd3fc; border:1px solid #0369a1; }
   </style>
@@ -416,9 +417,14 @@
           (evRes.events || []).forEach((ev) => {
             state.lastId = Math.max(state.lastId, ev.id || 0);
             const tr = document.createElement("tr");
-            tr.innerHTML = `<td>${ev.id}</td><td>${Number(ev.t_us).toFixed(2)}</td><td>${Number(ev.dt_us || 0).toFixed(2)}</td>`
-              + `<td>${ev.q1s}/${ev.q1b}</td><td>${ev.q2s}/${ev.q2b}</td><td>${flags(ev) || "-"}</td>`
-              + `<td>0x${Number(ev.status_16).toString(16).toUpperCase().padStart(4, "0")}</td>`;
+            if (ev.note) {
+              tr.innerHTML = `<td>${ev.id}</td><td>${Number(ev.t_us).toFixed(2)}</td><td>–</td><td class="evt-note" colspan="4"></td>`;
+              tr.lastChild.textContent = ev.note;
+            } else {
+              tr.innerHTML = `<td>${ev.id}</td><td>${Number(ev.t_us).toFixed(2)}</td><td>${Number(ev.dt_us || 0).toFixed(2)}</td>`
+                + `<td>${ev.q1s}/${ev.q1b}</td><td>${ev.q2s}/${ev.q2b}</td><td>${flags(ev) || "-"}</td>`
+                + `<td>0x${Number(ev.status_16).toString(16).toUpperCase().padStart(4, "0")}</td>`;
+            }
             tb.insertBefore(tr, tb.firstChild);
             while (tb.children.length > 120) tb.removeChild(tb.lastChild);
           });

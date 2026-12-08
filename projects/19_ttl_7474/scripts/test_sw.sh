@@ -165,6 +165,23 @@ try:
     ok(evs[i]["q1s"] == 0 and evs[i]["busy1"] == 1, ("PRE: Verhalten zuerst, Gatter noch unruhig", evs[i]))
     ok(any(e["q1s"] == 1 and e["busy1"] == 0 for e in evs[i:]), "PRE: Gatter folgt in Ruhe")
     ok(all(e["t_us"] < 1000.0 for e in evs), ("Zeitbasis nach soft_reset", [e["t_us"] for e in evs[:3]]))
+    # Event-Log-Pause (SW 0.4.2): meta/sweep schreiben statt der Events eine Zeile "nicht protokolliert"
+    post("/api/ctrl", {"soft_reset": 1, "clear_events": 1})
+    post("/api/meta", {"runs": 20})
+    ev = get("/api/events?limit=50")
+    notes = [e for e in ev["events"] if "note" in e]
+    ok(len(notes) == 1 and ev["events"][-1] is notes[0] and notes[0]["note"].startswith("Meta 20 Rennen: ")
+       and notes[0]["suppressed"] > 20 and ev["overflow"] == 0 and ev["dropped"] == 0,
+       ("meta: nur eine Zeile, FIFO danach leer", ev))
+    last = notes[0]["id"]
+    post("/api/sweep", {"from": -2, "to": 2, "repeat": 2})
+    ev = get(f"/api/events?since_id={last}&limit=50")["events"]
+    ok(len(ev) == 1 and ev[0]["note"].startswith("Sweep -2 … 2 ×2: "), ("sweep: eine Zeile", ev))
+    last = ev[0]["id"]
+    post("/api/stim", {"offset": -8, "d": 1})
+    ev = get(f"/api/events?since_id={last}&limit=50")["events"]
+    ok(ev and all("note" not in e for e in ev) and get("/api/status")["evt_dropped"] == 0,
+       ("einzelner Stimulus wird weiter protokolliert", ev))
 finally:
     srv.shutdown()
     b.close()

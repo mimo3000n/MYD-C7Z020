@@ -13,6 +13,7 @@ import math
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -137,6 +138,7 @@ class Ttl7474Backend:
         self._evt_lock = threading.Lock()
         self._events: list[dict[str, Any]] = []
         self._next_id = 1
+        self._log_pause = 0             # > 0: meta/sweep laufen, Poller liest das FIFO nicht
         self._evt_overflow = 0
         self._evt_dropped = 0
         self._closed = False
@@ -163,7 +165,7 @@ class Ttl7474Backend:
 
     # ---------------- Event-Log ----------------
     def drain_hw_fifo(self) -> int:
-        if self._closed or not self._hw_ok():
+        if self._closed or self._log_pause or not self._hw_ok():
             return 0
         n = 0
         with self._io_lock:
@@ -187,6 +189,35 @@ class Ttl7474Backend:
                         del self._events[: len(self._events) - 2000]
                 n += 1
         return n
+
+    @contextmanager
+    def _log_paused(self, label: str):
+        """Event-Log waehrend eines Laufs anhalten: Ein Lauf erzeugt ~16 Events je Rennen, das FIFO
+        (64) laeuft sofort ueber und das Abholen kostet den Lauf ueber das GIL ein Drittel Zeit.
+        Danach FIFO loeschen und eine Zeile 'N Events nicht protokolliert' ins Log schreiben."""
+        self.drain_hw_fifo()                      # was vor dem Lauf anfiel, bleibt im Log
+        with self._evt_lock:
+            self._log_pause += 1
+        with self._io_lock:
+            d0 = decode_evt_status(self._rd(EVT_STATUS))[2]
+        try:
+            yield
+        finally:
+            with self._io_lock:
+                occ, _ovf, d1 = decode_evt_status(self._rd(EVT_STATUS))
+                self._wr(EVT_CTRL, 0x02)          # clr_log: FIFO, overflow und dropped auf 0
+                now = self._poller.note_now(self._rd(TIME_NOW))
+            n = occ + max(0, d1 - d0)
+            with self._evt_lock:
+                self._log_pause -= 1
+                self._evt_overflow = self._evt_dropped = 0
+                if n:
+                    ge = "mindestens " if d1 == 0xFFFF else ""
+                    self._events.append({"id": self._next_id, "t_us": now * 1e6 / CLK_HZ, "dt_us": 0.0,
+                                         "note": f"{label}: {ge}{n} Events nicht protokolliert",
+                                         "suppressed": n})
+                    self._next_id += 1
+            self._poller.reset_delta()
 
     def _poll_once(self) -> None:
         if not self._closed:
@@ -348,8 +379,10 @@ class Ttl7474Backend:
         if (hi - lo + 1) * rep > 4096:
             raise ValueError("Sweep zu gross: (to - from + 1) * repeat > 4096")
         res = []
-        for o in range(lo, hi + 1):
-            runs = [self.stim({"offset": o, "d": d, "profile": 0}) for _ in range(rep)]
+        with self._log_paused(f"Sweep {lo} … {hi} ×{rep}"):
+            sw_runs = [[self.stim({"offset": o, "d": d, "profile": 0}) for _ in range(rep)]
+                       for o in range(lo, hi + 1)]
+        for o, runs in zip(range(lo, hi + 1), sw_runs):
             res.append({"offset": o, "n": rep,
                         "new": sum(x["gate"] == "new" for x in runs),
                         "old": sum(x["gate"] == "old" for x in runs),
@@ -372,8 +405,9 @@ class Ttl7474Backend:
         hist: dict[int, int] = {}
         q1 = osc = 0
         profs = []
-        for _ in range(n):
-            r = self.stim({"offset": off, "d": d})
+        with self._log_paused(f"Meta {n} Rennen"):
+            runs = [self.stim({"offset": off, "d": d}) for _ in range(n)]
+        for r in runs:
             hist[r["settle"]] = hist.get(r["settle"], 0) + 1
             q1 += r["qg"]
             osc += r["osc"]

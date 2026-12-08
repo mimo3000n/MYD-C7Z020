@@ -1,4 +1,4 @@
-<!-- source: ../03_web_dashboard.md sha256:595918714c8ff65b -->
+<!-- source: ../03_web_dashboard.md sha256:28b244918153300d -->
 # 19_ttl_7474 — Web dashboard & REST API
 
 *Deutsche Fassung: [../03_web_dashboard.md](../03_web_dashboard.md)*
@@ -18,9 +18,9 @@ The dashboard itself is in German; the screenshots below show the original UI.
 | top left | 6-NAND schematic for FF1 or FF2: inputs with level, net name and value at every gate input (`G4=0`), outputs Q/Q̄. **Gates outlined in orange switch in the next step** (computed from the same equations as `ttl7474_nand.v`). Below: Q of the behavioral model and the state settled / restless / oscillating. "Gatter eingefroren" (gates frozen) plus "1 Schritt" / "3 Schritte" (1 / 3 steps) shows the propagation step by step |
 | top right | 8 pin switches, CP1 pulse, "Rennen: D1 + CP1 zugleich" (race: D1 + CP1 at once), "PRE + CLR los" (release PRE + CLR), chain, jitter with p, delay (1 … 15 steps) and "Trägheit" (inertial; both trigger soft_reset, the delay sets the sweep to −4n … +3n), policy, setup/hold window, soft_reset. Below it, from HW `0x1903`, "je Gatter" (per gate) with ↑/↓ for G1 … G6 (1 … 4 steps each; every change switches the per-gate delay on and triggers soft_reset, sweep −16 … +12). While "je Gatter" is off, the selects are dimmed: they show the stored values, which only take effect when it is switched on. "alle 1/1" (all 1/1) resets all gates without switching "je Gatter" on or off. Function table of the 74x74 with the active row highlighted, 8 key figures |
 | bottom left | Stimulus sweep: per offset new / old / oscillates (with ×8/×32 share "new" in %), second row behavioral model. Metastability: 200/1000/3000 races, histogram of restless steps with logarithmic axis and dashed τ fit line (fit from k = 5n, from delay 2 on also τ in gate delays). The measurement runs in the middle of the race window from the last sweep D → 1; without an oscillating offset at the default offset. From HW `0x1904` the unrest profile follows below: mean changes per gate, when the input and output latches settle, and P(Q = 1) if G2 was mostly 0 during the unrest |
-| bottom right | Event log: Q1/Q2 per gate and behavior, flags B (restless), O (oscillates), M (mismatch), S (setup/hold), status word |
+| bottom right | Event log: Q1/Q2 per gate and behavior, flags B (restless), O (oscillates), M (mismatch), S (setup/hold), status word. From SW 0.4.2 the log pauses during metastability runs and sweeps: a run produces about 16 events per race, and the 64-entry FIFO used to overflow at once. Afterwards a line like "Meta 1000 Rennen: 15751 Events nicht protokolliert" (events not logged) appears; a single stimulus is still logged |
 
-## Screenshots (live, HW `0x19040000`, SW `v0.4.1`)
+## Screenshots (live, HW `0x19040000`, SW `v0.4.2`)
 
 ### 01 — Idle state
 
@@ -87,7 +87,7 @@ Per-gate delay, G5 rises and falls in 3 steps. 1000 races with p = 1/4 at offset
 | Method | Path | Content |
 | :---: | :--- | :--- |
 | GET | `/api/status` | version, CTRL fields, `pins`, window, `status` (decoded), `g1`/`g2`, `stable1/2`, `eff`, counters, `settle_last/max`, `gate_dly`, `gate_inert`, `gate_n` (time base: delay, with per-gate delay 4), from `0x1903` `gate_gd_en` and `gate_gd` (6 pairs [↑, ↓]) |
-| GET | `/api/events?since_id=N&limit=M` | events with `t_us`, `dt_us`, decoded status word, `overflow`, `dropped` |
+| GET | `/api/events?since_id=N&limit=M` | events with `t_us`, `dt_us`, decoded status word, `overflow`, `dropped`; from SW 0.4.2, after `/api/meta` and `/api/sweep` one line with `note` and `suppressed` instead of the run's events |
 | POST | `/api/ctrl` | `viol_policy`, `chain`, `jit_en`, `jit_p`, `gate_run`, `gate_dly` (0–15), `gate_inert`, from `0x1903` `gate_gd_en` and `gate_gd` (6 pairs [↑, ↓], 1–4 each; otherwise 400); `soft_reset`, `clear_cnt`, `step_clk`, `gate_steps` (1–64), `clear_events` |
 | POST | `/api/pins` | `d1` … `clr2_n`, `setup_win`, `hold_win`. Several pins one at a time in the order PRE/CLR → D → CP; `together: 1` writes them in one access |
 | POST | `/api/stim` | `offset`, `d`, `prep` (default 1: Q1 = 1 − d beforehand) → `gate` (`new`/`old`/`osc`), `beh`, `setup`, `hold`, `settle`, from `0x1904` `prof` (`tg` per gate, `t_in`/`t_out` in clocks after the CP edge, `g2lo`; `profile: 0` omits it, sweeps do not read it) |

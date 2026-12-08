@@ -1,4 +1,4 @@
-<!-- source: ../04_workflow.md sha256:0cbae359b4b95f59 -->
+<!-- source: ../04_workflow.md sha256:b22ca60b34957d35 -->
 # 19_ttl_7474 — Build, deploy & test workflow
 
 *Deutsche Fassung: [../04_workflow.md](../04_workflow.md)*
@@ -10,7 +10,7 @@ Editing happens only in the WSL working copy `~/FPGA/myd_c7z020_v2/19_ttl_7474`.
 ~~~bash
 cd ~/FPGA/myd_c7z020_v2/19_ttl_7474
 ./scripts/sim.sh        # tb_ttl7474_nand 81/81, tb_ttl_7474 49/49, tb_axi_ttl_7474 38/38
-./scripts/test_sw.sh    # SW_TEST_OK (59 checks), HW_SMOKE_MOCK_OK
+./scripts/test_sw.sh    # SW_TEST_OK (62 checks), HW_SMOKE_MOCK_OK
 ~~~
 
 `test_sw.sh` starts the backend with the cycle-accurate mock, checks the REST API and the page, and then runs `sw/hw_smoke.py` against the mock.
