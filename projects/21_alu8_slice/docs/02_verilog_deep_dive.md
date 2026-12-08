@@ -28,7 +28,24 @@ C = (mode == SHR) ? sr_out(lo) : c8          V = (c7 ^ c8) & ~vmask
 Z = z_hi & z_lo                              N = f_hi[3]
 ~~~
 
-Der Kern ist rein kombinatorisch. Yosys bildet die 4-Bit-Addierer der Scheiben als LUTs ab, nicht als CARRY4, weil die Auswahl davorliegt; Vivado braucht 51 LUTs für den ganzen Kern.
+Der Kern ist rein kombinatorisch. Vivado setzt dafür 60 LUT-Zellen und keinen CARRY4 ein, Yosys dagegen 5 CARRY4 (Vergleich mit der Referenz im nächsten Abschnitt).
+
+## Entwurfsentscheidungen und Alternativen
+
+**Warum Scheiben:** Ressourcen sind nicht der Grund. Im FPGA kostet ein Addierer mit vorgeschaltetem ~B-Mux so viel wie ein Subtrahierer. Die Scheibengrenze ist die Schnittstelle für die nächsten Stufen: Das Gattermodell (Stufe 2) und 74182 bzw. Carry-Select (Stufe 3) ersetzen `alu4_slice` oder die Verbindung C4, ohne Auswahl, Flags und Tests des Kerns anzufassen. Deshalb führt jede Scheibe schon jetzt P, G und Z heraus.
+
+**Die flache Alternative gibt es schon:** `alu8_ref`, die Referenz im BIST. Sie ist absichtlich anders formuliert: C als Vergleich (Ergebnis > 255 bzw. A >= y + Borgen), V als Bereichsprüfung, INC/DEC mit y = 1. Gemessen an HW `0x21010000` (Vivado: Zellen je Instanz nach der Implementierung; Yosys: `synth_xilinx` des einzelnen Moduls):
+
+| Modul | Vivado LUT | Vivado CARRY4 | Vivado MUXF7 | Yosys LUT | Yosys CARRY4 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `alu8_slice_core` (`u_core`) | 60 | 0 | 5 | 61 | 5 |
+| `alu8_ref` (`u_st/u_ref`) | 87 | 13 | 3 | 90 | 17 |
+
+Die Scheibenversion ist kleiner, weil alle Flags aus einem Übertragspfad abfallen (C = c8, V = c7 ^ c8). Die Referenz braucht für Vergleich und Bereichsprüfung eigene Addierer. Vivado setzt im Kern keinen CARRY4 (4 Bit breit, Auswahl davor), Yosys schon. `utilization_hier.rpt` meldet für `u_core` 51 LUTs: Es zählt belegte LUT-Plätze, hier sind Zellen gezählt, und zwei Zellen können sich einen LUT6-Platz teilen.
+
+**Fallen der flachen Form:** `sum = a - b; C = sum[8]` liefert das Borgen (Konvention von 11), nicht "kein Borgen" wie 04 und 21. LSL und LSR brauchen C aus A7 bzw. A0, nicht aus der Summe; ohne V-Maske meldet ROL Überläufe, die 04 nicht kennt. Ein schnell geschriebener Behavioral-Entwurf fällt in `tb_alu8_ref` sofort durch, dafür gibt es die Testbench.
+
+**Was Stufe 1 nicht zeigt:** Die Scheiben addieren mit `+`, und die Synthese löst die Grenze zwischen `u_lo` und `u_hi` auf (`keep_hierarchy` nur auf `u_core` und `u_st`). Laufzeitunterschiede zwischen Ripple und Lookahead werden erst mit dem Gattermodell bzw. einer eigenen Messinstanz sichtbar.
 
 ## `alu_selftest`
 

@@ -1,4 +1,4 @@
-<!-- source: ../02_verilog_deep_dive.md sha256:9ef104d82118b741 -->
+<!-- source: ../02_verilog_deep_dive.md sha256:89e85133d51cffc9 -->
 # 21_alu8_slice — Verilog deep dive & AXI4-Lite register map
 
 ## Module hierarchy
@@ -29,7 +29,24 @@ C = (mode == SHR) ? sr_out(lo) : c8          V = (c7 ^ c8) & ~vmask
 Z = z_hi & z_lo                              N = f_hi[3]
 ~~~
 
-The core is purely combinational. Yosys maps the slices' 4-bit adders to LUTs, not CARRY4, because the selection sits in front of them; Vivado needs 51 LUTs for the whole core.
+The core is purely combinational. Vivado uses 60 LUT cells and no CARRY4 for it, Yosys uses 5 CARRY4 (comparison with the reference in the next section).
+
+## Design decisions and alternatives
+
+**Why slices:** resources are not the reason. In an FPGA, an adder with a ~B mux in front costs as much as a subtractor. The slice boundary is the interface for the next stages: the gate model (stage 2) and the 74182 or carry-select (stage 3) replace `alu4_slice` or the C4 link without touching the core's selection, flags or tests. That is why each slice already exports P, G and Z.
+
+**The flat alternative already exists:** `alu8_ref`, the BIST reference. It is deliberately formulated differently: C as a comparison (result > 255, or A >= y + borrow), V as a range check, INC/DEC with y = 1. Measured on HW `0x21010000` (Vivado: cells per instance after implementation; Yosys: `synth_xilinx` of the module alone):
+
+| Module | Vivado LUT | Vivado CARRY4 | Vivado MUXF7 | Yosys LUT | Yosys CARRY4 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `alu8_slice_core` (`u_core`) | 60 | 0 | 5 | 61 | 5 |
+| `alu8_ref` (`u_st/u_ref`) | 87 | 13 | 3 | 90 | 17 |
+
+The slice version is smaller because all flags fall out of one carry path (C = c8, V = c7 ^ c8). The reference needs its own adders for the comparison and the range check. Vivado places no CARRY4 in the core (4 bits wide, selection in front), Yosys does. `utilization_hier.rpt` reports 51 LUTs for `u_core`: it counts occupied LUT sites, here cells are counted, and two cells can share one LUT6 site.
+
+**Pitfalls of the flat form:** `sum = a - b; C = sum[8]` yields the borrow (convention of 11), not "no borrow" as in 04 and 21. LSL and LSR need C from A7 or A0, not from the sum; without the V mask, ROL reports overflows that 04 does not know. A quickly written behavioral design fails `tb_alu8_ref` at once, which is what the testbench is for.
+
+**What stage 1 does not show:** the slices add with `+`, and synthesis dissolves the boundary between `u_lo` and `u_hi` (`keep_hierarchy` only on `u_core` and `u_st`). Delay differences between ripple and lookahead only become visible with the gate model or a dedicated measurement instance.
 
 ## `alu_selftest`
 
