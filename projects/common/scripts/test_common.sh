@@ -391,3 +391,13 @@ t3, dt3 = p.unwrap_us(9000)
 assert t3 == 90.0 and dt3 == 0.0, (t3, dt3)
 print("COMMON EVENTPOLLER RESET_DELTA: OK")
 PYEOF
+
+# Grundbaustein-Vorlage 99_bbtpl: geplante Namen muessen den Namenstest von new_project.sh bestehen
+# (NN 98, weil -n sonst an einem schon angelegten Projekt scheitert)
+if [[ -d "$COMMON_DIR/../99_bbtpl/rtl" ]]; then
+    for pn in mux decoder full_adder ripple_adder comparator shift_reg counter_lfsr fsm; do
+        "$COMMON_DIR/scripts/new_project.sh" -n --from 99_bbtpl 98 "$pn" >/dev/null \
+            || { echo "FAIL: Projektname '$pn' scheitert am Namenstest gegen 99_bbtpl" >&2; exit 1; }
+    done
+    echo "COMMON TEMPLATE NAME TESTS: OK (8 Namen gegen 99_bbtpl)"
+fi

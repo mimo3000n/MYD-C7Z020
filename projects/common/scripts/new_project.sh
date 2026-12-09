@@ -136,9 +136,9 @@ chmod +x "$DST"/scripts/*.sh
 LEFT=$(grep -rnI -e "$R_NAME" -e "$R_PREFIX" -e "${R_NN}_" "$DST" || true)
 [[ -z "$LEFT" ]] || { echo "$LEFT"; echo "FEHLER: Reste der Vorlage in $DST" >&2; exit 1; }
 echo "OK: keine Namen der Vorlage mehr"
-OLD=$(grep -rnoI "0x${R_NN}[0-9A-Fa-f]\{6\}\|0x${R_NN}[0-9A-Fa-f]\{2\}_[0-9A-Fa-f]\{4\}" "$DST" | wc -l)
+OLD=$( (grep -rnoI "0x${R_NN}[0-9A-Fa-f]\{6\}\|0x${R_NN}[0-9A-Fa-f]\{2\}_[0-9A-Fa-f]\{4\}" "$DST" || true) | wc -l)
 echo "Hinweis: ${OLD} versionsabhaengige Stellen (0x${R_NN}......) aus der Vorlage - beim Umbau entfernen:"
-grep -rlI "0x${R_NN}[0-9A-Fa-f]\{2\}" "$DST" | sed "s|^$BASE/|  |"
+grep -rlI "0x${R_NN}[0-9A-Fa-f]\{2\}" "$DST" | sed "s|^$BASE/|  |" || true   # keine Treffer: grep = 1, mit pipefail sonst Abbruch
 if [[ $TEST -eq 1 ]]; then
     (cd "$DST" && ./scripts/sim.sh | grep -E '^Summary' && ./scripts/test_sw.sh | tail -1) \
         || { echo "FEHLER: Tests in $DST fehlgeschlagen (Logs: $DST/build/)" >&2; exit 1; }
