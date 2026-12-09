@@ -1,0 +1,43 @@
+name: 99_bbtpl CI (Sim, SW/UI & Mock Screenshots)
+on:
+  push:
+    branches: [main]
+    paths: ["projects/99_bbtpl/**", "projects/common/**", ".github/workflows/99_bbtpl_ci.yml"]
+  pull_request:
+    paths: ["projects/99_bbtpl/**", "projects/common/**", ".github/workflows/99_bbtpl_ci.yml"]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/99_bbtpl
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install Icarus Verilog & Playwright Chromium
+        run: |
+          sudo apt-get update && sudo apt-get install -y iverilog python3-venv
+          PW_VENV="$RUNNER_TEMP/pw-venv"
+          python3 -m venv "$PW_VENV"
+          "$PW_VENV/bin/python" -m pip install --upgrade pip playwright
+          "$PW_VENV/bin/playwright" install --with-deps chromium
+          echo "PW_VENV=$PW_VENV" >> "$GITHUB_ENV"
+          echo "$PW_VENV/bin" >> "$GITHUB_PATH"
+      - name: Run common tests
+        run: ../common/scripts/test_common.sh
+      - name: Run common RTL simulation
+        run: ../common/scripts/sim_common.sh
+      - name: Run RTL simulation
+        run: ./scripts/sim.sh
+      - name: Run SW tests
+        run: ./scripts/test_sw.sh
+      - name: Generate & verify mock screenshots
+        run: ./scripts/make_screenshots.sh --mock
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 99_bbtpl-mock-screenshots
+          path: projects/99_bbtpl/docs/images/
