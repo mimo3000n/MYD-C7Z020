@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>22_mux - MYD-C7Z020-V2</title>
+<style>
+  :root { --bg:#0b1220; --card:#111a2b; --line:#24324a; --txt:#e2e8f0; --dim:#94a3b8; --on:#22c55e; --acc:#38bdf8; --warn:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.4 "Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 18px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0 12px 0 0; }
+  .badge { padding:3px 9px; border:1px solid var(--line); border-radius:12px; font:12px Consolas,monospace; color:var(--dim); }
+  .badge.live { color:var(--on); border-color:#166534; } .badge.mock { color:var(--warn); border-color:#854d0e; }
+  main { display:grid; grid-template-columns:1.25fr 1fr; gap:14px; padding:14px 18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--acc); }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; }
+  .fld { font:12px Consolas,monospace; color:var(--dim); min-width:140px; }
+  .bits { display:flex; gap:4px; }
+  .bit { display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .bit button { width:30px; height:30px; border-radius:6px; border:1px solid var(--line); background:#132033; color:var(--txt); font:600 13px Consolas,monospace; cursor:pointer; }
+  .bit button.one { background:#14532d; border-color:var(--on); }
+  .bit .auto { width:30px; height:16px; font:10px Consolas,monospace; padding:0; }
+  .bit .auto.on { background:#1e3a8a; border-color:var(--acc); }
+  .bit small { color:var(--dim); font:10px Consolas,monospace; }
+  .led { width:22px; height:22px; border-radius:50%; background:#334155; border:1px solid var(--line); }
+  .led.one { background:var(--on); box-shadow:0 0 8px var(--on); }
+  button.act { padding:5px 12px; border-radius:6px; border:1px solid var(--line); background:#1e293b; color:var(--txt); cursor:pointer; }
+  button.act.on { background:#1e3a8a; border-color:var(--acc); }
+  select, input[type=number] { background:#0f172a; color:var(--txt); border:1px solid var(--line); border-radius:5px; padding:3px 6px; }
+  table { width:100%; border-collapse:collapse; font:12px Consolas,monospace; }
+  th, td { padding:3px 6px; border-bottom:1px solid var(--line); text-align:left; }
+  th { color:var(--dim); font-weight:600; }
+  .scroll { max-height:290px; overflow:auto; }
+  .val { font:600 14px Consolas,monospace; }
+  .err { color:#f87171; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">22_mux</h1>
+  <span id="mock-badge" class="badge">--</span>
+  <span id="hw-badge" class="badge">HW: --</span>
+  <span id="sw-badge" class="badge">SW: --</span>
+  <span id="ts-badge" class="badge">Build: --</span>
+  <span style="flex:1"></span>
+  <button id="btn-freeze" class="act">Freeze</button>
+</header>
+<main>
+  <section class="card">
+    <h2>Eingänge <small class="fld">(Knopf = Bit, A = vom Auto-Zähler)</small></h2>
+    <div id="in-bits"></div>
+  </section>
+  <section class="card">
+    <h2>Blockdiagramm <small class="fld">(grün = 1, grau = 0; Schalterstellung = gewählter Eingang)</small></h2>
+    <svg id="schem-svg" viewBox="0 0 720 300" width="100%" height="300" font-family="Consolas" font-size="13">
+      <style>#schem-svg text{fill:#cbd5e1}#schem-svg .lbl{fill:#94a3b8;font-size:11px}#schem-svg .w{stroke-width:3;fill:none}</style>
+      <text x="14" y="54">d3</text><circle id="sc-in-d3" cx="48" cy="50" r="7" fill="#475569"/>
+      <path id="sc-w-d3" class="w" d="M55 50 H250" stroke="#475569"/>
+      <text class="lbl" x="238" y="46" text-anchor="end">3</text>
+      <text x="14" y="84">d2</text><circle id="sc-in-d2" cx="48" cy="80" r="7" fill="#475569"/>
+      <path id="sc-w-d2" class="w" d="M55 80 H250" stroke="#475569"/>
+      <text class="lbl" x="238" y="76" text-anchor="end">2</text>
+      <text x="14" y="114">d1</text><circle id="sc-in-d1" cx="48" cy="110" r="7" fill="#475569"/>
+      <path id="sc-w-d1" class="w" d="M55 110 H250" stroke="#475569"/>
+      <text class="lbl" x="238" y="106" text-anchor="end">1</text>
+      <text x="14" y="144">d0</text><circle id="sc-in-d0" cx="48" cy="140" r="7" fill="#475569"/>
+      <path id="sc-w-d0" class="w" d="M55 140 H250" stroke="#475569"/>
+      <text class="lbl" x="238" y="136" text-anchor="end">0</text>
+      <text x="6" y="254">sel0</text><circle id="sc-in-s0" cx="48" cy="250" r="7" fill="#475569"/>
+      <path id="sc-w-s0" class="w" d="M55 250 H300 V158" stroke="#475569"/>
+      <text x="6" y="229">sel1</text><circle id="sc-in-s1" cx="48" cy="225" r="7" fill="#475569"/>
+      <path id="sc-w-s1" class="w" d="M55 225 H280 V158" stroke="#475569"/>
+      <path d="M250 30 L330 58 L330 132 L250 160 Z" fill="#0f1d2e" stroke="#38bdf8" stroke-width="2"/>
+      <text x="290" y="24" text-anchor="middle">mux4</text>
+      <text class="lbl" x="268" y="173">s1</text><text class="lbl" x="304" y="173">s0</text>
+      <line id="sc-sw4" x1="252" y1="140" x2="328" y2="95" stroke="#475569" stroke-width="3"/>
+      <path id="sc-o4" class="w" d="M330 95 H370" stroke="#475569"/>
+      <path d="M370 50 V140" stroke="#334155" stroke-width="2"/>
+      <path id="sc-o-tern" class="w" d="M370 50 H440" stroke="#475569"/>
+      <circle id="sc-l-tern" cx="452" cy="50" r="8" fill="#475569"/><text x="468" y="54">tern</text><text class="lbl" x="520" y="54">? : verschachtelt</text>
+      <path id="sc-o-case" class="w" d="M370 80 H440" stroke="#475569"/>
+      <circle id="sc-l-case" cx="452" cy="80" r="8" fill="#475569"/><text x="468" y="84">case</text><text class="lbl" x="520" y="84">case</text>
+      <path id="sc-o-idx" class="w" d="M370 110 H440" stroke="#475569"/>
+      <circle id="sc-l-idx" cx="452" cy="110" r="8" fill="#475569"/><text x="468" y="114">idx</text><text class="lbl" x="520" y="114">d[sel]</text>
+      <path id="sc-o-gate" class="w" d="M370 140 H440" stroke="#475569"/>
+      <circle id="sc-l-gate" cx="452" cy="140" r="8" fill="#475569"/><text x="468" y="144">gate</text><text class="lbl" x="520" y="144">UND-ODER</text>
+      <circle id="sc-err" cx="640" cy="95" r="8" fill="#334155"/><text x="654" y="99">err</text>
+      <text id="sc-errcnt" class="lbl" x="620" y="120">ERR_CNT 0</text>
+      <path d="M560 190 L620 210 L620 260 L560 280 Z" fill="#0f1d2e" stroke="#38bdf8" stroke-width="2"/>
+      <text x="590" y="184" text-anchor="middle">mux2</text>
+      <text class="lbl" x="506" y="209">d1</text><path id="sc-m2-d1" class="w" d="M525 205 H560" stroke="#475569"/>
+      <text class="lbl" x="506" y="269">d0</text><path id="sc-m2-d0" class="w" d="M525 265 H560" stroke="#475569"/>
+      <text class="lbl" x="578" y="296">sel0</text><path id="sc-m2-s" class="w" d="M590 282 V272" stroke="#475569"/>
+      <line id="sc-sw2" x1="562" y1="265" x2="618" y2="235" stroke="#475569" stroke-width="3"/>
+      <path id="sc-o2" class="w" d="M620 235 H650" stroke="#475569"/><circle id="sc-l-mux2" cx="662" cy="235" r="8" fill="#475569"/>
+      <text id="svg-x" x="14" y="292" class="lbl">x</text><text id="svg-y" x="180" y="292" class="lbl">y</text>
+    </svg>
+  </section>
+  <section class="card">
+    <h2>Auto-Zähler</h2>
+    <div class="row">
+      <button id="btn-run" class="act">Run</button>
+      <span class="fld">Teiler 2^n:</span><select id="div-sel"></select>
+      <button id="btn-step" class="act">Step</button>
+      <button id="btn-clear" class="act">Zähler/Fehler 0</button>
+      <button id="btn-reset" class="act">soft_reset</button>
+    </div>
+    <div class="row"><span class="fld">Zähler</span><span id="auto-val" class="val">0</span>
+      <span class="fld">ERR_CNT</span><span id="err-val" class="val">0</span>
+      <span class="fld">AUX</span><span id="aux-val" class="val">0x00000000</span></div>
+  </section>
+  <section class="card">
+    <h2>Ausgänge</h2>
+    <div id="out-bits"></div>
+    <h2 style="margin-top:12px">Konfiguration / J13</h2>
+    <div id="cfg-box"></div>
+  </section>
+  <section class="card">
+    <h2>Wahrheitstabelle <small class="fld">(gesehene Eingänge, neueste oben)</small></h2>
+    <div class="scroll"><table><thead id="tt-head"></thead><tbody id="tt-body"></tbody></table></div>
+  </section>
+  <section class="card">
+    <h2>Event-Log <small id="ev-info" class="fld"></small> <button id="btn-evclr" class="act">leeren</button></h2>
+    <div class="scroll"><table><thead><tr><th>#</th><th>t [µs]</th><th>Δt [µs]</th><th>Ausgänge</th></tr></thead><tbody id="ev-body"></tbody></table></div>
+  </section>
+</main>
+<script>
+const state = { st: null, frozen: false, lastEv: 0, tt: new Map(), events: [] };
+let histCount = 0;
+const $ = id => document.getElementById(id);
+const hex = (v, w) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(Math.max(1, Math.ceil(w / 4)), '0');
+const bin = (v, w) => (v >>> 0).toString(2).padStart(w, '0');
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error(path + ' ' + r.status);
+  return r.json();
+}
+function fieldVal(word, f) { return (word >>> f.lsb) & ((1 << f.width) - 1); }
+
+function buildInputs(spec) {
+  const box = $('in-bits'); box.innerHTML = '';
+  for (const f of spec.inputs) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<span class="fld">${f.label || f.name}</span><div class="bits"></div><span class="val" id="inv-${f.name}"></span>`;
+    const bits = row.querySelector('.bits');
+    for (let i = f.width - 1; i >= 0; i--) {
+      const b = f.lsb + i, d = document.createElement('div'); d.className = 'bit';
+      d.innerHTML = `<button id="ib-${b}">0</button><button class="auto" id="ia-${b}">A</button><small>${f.width > 1 ? i : ''}</small>`;
+      bits.appendChild(d);
+      d.children[0].onclick = () => state.st && api('/api/inputs', { x: state.st.x_in ^ (1 << b) }).then(render);
+      d.children[1].onclick = () => state.st && api('/api/inputs', { mask: state.st.mask ^ (1 << b) }).then(render);
+    }
+    box.appendChild(row);
+  }
+}
+function buildOutputs(spec) {
+  const box = $('out-bits'); box.innerHTML = '';
+  for (const f of spec.outputs) {
+    const row = document.createElement('div'); row.className = 'row';
+    let leds = '';
+    for (let i = f.width - 1; i >= 0; i--) leds += `<div class="led" id="ob-${f.lsb + i}" title="${f.name}[${i}]"></div>`;
+    row.innerHTML = `<span class="fld">${f.label || f.name}</span><div class="bits">${leds}</div><span class="val" id="outv-${f.name}"></span>`;
+    box.appendChild(row);
+  }
+  const cb = $('cfg-box'); cb.innerHTML = '';
+  for (const f of spec.cfg) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = f.width === 1
+      ? `<label><input type="checkbox" id="cfg-${f.name}"> ${f.label || f.name}</label>`
+      : `<span class="fld">${f.label || f.name}</span><input type="number" min="0" max="${(1 << f.width) - 1}" id="cfg-${f.name}">`;
+    cb.appendChild(row);
+    const el = row.querySelector('input');
+    el.onchange = () => api('/api/cfg', { [f.name]: f.width === 1 ? (el.checked ? 1 : 0) : Number(el.value) }).then(render);
+  }
+  const ins = spec.inputs.map(f => `<th>${f.name}</th>`).join(''), outs = spec.outputs.map(f => `<th>${f.name}</th>`).join('');
+  $('tt-head').innerHTML = `<tr>${ins}<th>→</th>${outs}</tr>`;
+}
+
+function drawSchem(st) {
+  const ON = '#22c55e', OFF = '#475569', col = v => (v ? ON : OFF);
+  const d = st.in.d, sel = st.in.sel, o = st.out;
+  const set = (id, attr, v) => { const e = document.getElementById(id); if (e) e.setAttribute(attr, v); };
+  for (let i = 0; i < 4; i++) { const b = (d >> i) & 1; set('sc-in-d' + i, 'fill', col(b)); set('sc-w-d' + i, 'stroke', col(b)); }
+  for (let i = 0; i < 2; i++) { const b = (sel >> i) & 1; set('sc-in-s' + i, 'fill', col(b)); set('sc-w-s' + i, 'stroke', col(b)); }
+  const pinY = [140, 110, 80, 50], m4 = (d >> sel) & 1;
+  set('sc-sw4', 'y1', pinY[sel]); set('sc-sw4', 'stroke', col(m4)); set('sc-o4', 'stroke', col(m4));
+  for (const n of ['tern', 'case', 'idx', 'gate']) { set('sc-o-' + n, 'stroke', col(o[n])); set('sc-l-' + n, 'fill', col(o[n])); }
+  const d0 = d & 1, d1 = (d >> 1) & 1, s0 = sel & 1;
+  set('sc-m2-d0', 'stroke', col(d0)); set('sc-m2-d1', 'stroke', col(d1)); set('sc-m2-s', 'stroke', col(s0));
+  set('sc-sw2', 'y1', s0 ? 205 : 265); set('sc-sw2', 'stroke', col(o.mux2));
+  set('sc-o2', 'stroke', col(o.mux2)); set('sc-l-mux2', 'fill', col(o.mux2));
+  const bad = st.err_cnt > 0 || !(o.tern === o['case'] && o.tern === o.idx && o.tern === o.gate);
+  set('sc-err', 'fill', bad ? '#ef4444' : '#334155');
+  const ec = document.getElementById('sc-errcnt'); if (ec) ec.textContent = 'ERR_CNT ' + st.err_cnt;
+}
+function render(st) {
+  state.st = st; histCount++;
+  if (state.frozen) return;
+  const spec = st.spec;
+  if (!state.built) { buildInputs(spec); buildOutputs(spec); state.built = true; $('title').textContent = '22_mux - ' + spec.title; }
+  $('mock-badge').textContent = st.mock ? 'MOCK' : 'LIVE 100 MHz';
+  $('mock-badge').className = 'badge ' + (st.mock ? 'mock' : 'live');
+  $('hw-badge').textContent = 'HW: ' + st.version;
+  $('sw-badge').textContent = 'SW: v' + st.sw_version;
+  $('ts-badge').textContent = 'Build: ' + st.build_ts;
+  for (const f of spec.inputs) {
+    for (let i = 0; i < f.width; i++) {
+      const b = f.lsb + i, v = (st.x >>> b) & 1, a = (st.mask >>> b) & 1;
+      const btn = $('ib-' + b); btn.textContent = v; btn.className = v ? 'one' : '';
+      $('ia-' + b).className = 'auto' + (a ? ' on' : '');
+    }
+    $('inv-' + f.name).textContent = `${st.in[f.name]} = ${hex(st.in[f.name], f.width)}`;
+  }
+  for (const f of spec.outputs) {
+    for (let i = 0; i < f.width; i++) $('ob-' + (f.lsb + i)).className = 'led' + (((st.y >>> (f.lsb + i)) & 1) ? ' one' : '');
+    $('outv-' + f.name).textContent = `${st.out[f.name]} = ${hex(st.out[f.name], f.width)}`;
+  }
+  for (const f of spec.cfg) {
+    const el = $('cfg-' + f.name); if (document.activeElement === el) continue;
+    if (f.width === 1) el.checked = !!st.cfg_fields[f.name]; else el.value = st.cfg_fields[f.name];
+  }
+  $('svg-x').textContent = 'x = ' + hex(st.x, 16); $('svg-y').textContent = 'y = ' + hex(st.y, 16);
+  drawSchem(st);
+  $('btn-run').className = 'act' + (st.run ? ' on' : ''); $('btn-run').textContent = st.run ? 'Run: an' : 'Run: aus';
+  if ($('div-sel').value !== String(st.div) && document.activeElement !== $('div-sel')) $('div-sel').value = st.div;
+  $('auto-val').textContent = st.auto_cnt; $('err-val').textContent = st.err_cnt;
+  $('err-val').className = 'val' + (st.err_cnt ? ' err' : ''); $('aux-val').textContent = hex(st.aux, 32);
+  state.tt.delete(st.x); state.tt.set(st.x, st.y);
+  while (state.tt.size > 64) state.tt.delete(state.tt.keys().next().value);
+  const rows = [...state.tt.entries()].reverse().map(([x, y]) =>
+    '<tr>' + spec.inputs.map(f => `<td>${bin(fieldVal(x, f), f.width)}</td>`).join('') + '<td>→</td>' +
+    spec.outputs.map(f => `<td>${bin(fieldVal(y, f), f.width)}</td>`).join('') + '</tr>');
+  $('tt-body').innerHTML = rows.join('');
+  $('ev-info').textContent = `(${st.event_count} Einträge, Überlauf ${st.evt_overflow}, verworfen ${st.evt_dropped})`;
+  $('ev-body').innerHTML = state.events.slice(-20).reverse().map(e =>
+    `<tr><td>${e.seq}</td><td>${e.t_us.toFixed(1)}</td><td>${e.dt_us.toFixed(1)}</td><td>${spec.outputs.map(f => f.name + '=' + hex(e[f.name], f.width)).join(' ')}</td></tr>`).join('');
+}
+async function poll() {
+  try {
+    const ev = await api('/api/events?since_id=' + state.lastEv + '&limit=200');
+    for (const e of ev.events) { state.events.push(e); state.lastEv = Math.max(state.lastEv, e.id); }
+    if (state.events.length > 500) state.events.splice(0, state.events.length - 500);
+    render(await api('/api/status'));
+  } catch (e) { console.log(e); }
+  setTimeout(poll, 250);
+}
+for (let n = 0; n <= 27; n++) {
+  const o = document.createElement('option'); o.value = n;
+  const f = 100e6 / 2 ** n; o.textContent = `${n}: ${f >= 1e6 ? (f / 1e6).toFixed(3) + ' MHz' : f >= 1e3 ? (f / 1e3).toFixed(2) + ' kHz' : f.toFixed(2) + ' Hz'}`;
+  $('div-sel').appendChild(o);
+}
+$('div-sel').onchange = () => api('/api/ctrl', { div: Number($('div-sel').value) }).then(render);
+$('btn-run').onclick = () => state.st && api('/api/ctrl', { run: state.st.run ? 0 : 1 }).then(render);
+$('btn-step').onclick = () => api('/api/ctrl', { step: 1 }).then(render);
+$('btn-clear').onclick = () => api('/api/ctrl', { clear_cnt: 1 }).then(render);
+$('btn-reset').onclick = () => { state.tt.clear(); api('/api/ctrl', { soft_reset: 1 }).then(render); };
+$('btn-evclr').onclick = () => { state.events = []; api('/api/ctrl', { clear_events: 1 }).then(render); };
+$('btn-freeze').onclick = () => { state.frozen = !state.frozen; $('btn-freeze').className = 'act' + (state.frozen ? ' on' : '');
+  $('btn-freeze').textContent = state.frozen ? 'Frozen' : 'Freeze'; if (!state.frozen && state.st) render(state.st); };
+poll();
+</script>
+</body>
+</html>

@@ -19,6 +19,7 @@ module tb_axi_bbtpl;
     integer             pass_cnt = 0;
     integer             fail_cnt = 0;
     integer             trig_seen;
+    integer             k, n_bad, n_sep, n_x;
 
     axi_bbtpl #(.C_S_AXI_DATA_WIDTH(DATA_W), .C_S_AXI_ADDR_WIDTH(ADDR_W)) dut (
         .S_AXI_ACLK(aclk), .S_AXI_ARESETN(aresetn),
@@ -225,6 +226,24 @@ module tb_axi_bbtpl;
         axi_write(6'h00, 32'h0000_0000, 4'hF);
         wait_clks(3);
         axi_read(6'h20, rd_val);  check_cond(rd_val[14:0] == 15'd3, "run: nur 3 Events (mask, run an, run aus), keine Flut");
+
+        // 6b. Schnappschuss SNAP (0x3C): x und y aus einem Wort, waehrend der Zaehler laeuft
+        axi_write(6'h04, 32'h003F_0000, 4'hF);   // alle 6 Kern-Eingaenge vom Zaehler
+        axi_write(6'h00, 32'h0000_0001, 4'hF);   // run, div 0: x wechselt jeden Takt
+        n_bad = 0; n_sep = 0; n_x = 0; v1 = 32'hFFFF_FFFF;
+        for (k = 0; k < 20; k = k + 1) begin
+            axi_read(6'h3C, rd_val);
+            if (rd_val[15:0] !== ~rd_val[31:16]) n_bad = n_bad + 1;
+            if (rd_val[31:16] != v1[31:16]) n_x = n_x + 1;
+            v1 = rd_val;
+            axi_read(6'h08, v0);                 // zum Vergleich: getrennt gelesen
+            axi_read(6'h10, rd_val);
+            if (v0[15:0] !== ~rd_val[15:0]) n_sep = n_sep + 1;
+        end
+        axi_write(6'h00, 32'h0000_0000, 4'hF);
+        $display("  getrennt gelesen (STATUS, APPLIED): %0d von 20 inkonsistent", n_sep);
+        check_cond(n_x >= 10, "SNAP: x aendert sich waehrend run");
+        check_cond(n_bad == 0, "SNAP: y passt in jedem Lesezugriff zu x");
 
         // 7. soft_reset
         axi_write(6'h14, 32'h0000_0001, 4'hF);

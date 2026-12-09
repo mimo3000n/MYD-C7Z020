@@ -9,6 +9,8 @@ set EXPECT_LATCH  0
 set EXPECT_CELLS  {}
 # Zellzaehlung je Instanz (cells.rpt) fuer alle Zellen unter diesem Muster
 set CELL_SCOPE    "*/u_core/*"
+# FFs je Register (ffs.rpt) im Geruest einschliesslich Kern
+set FF_SCOPE      "*/axi_*_0/inst/*"
 # ---------------------------------------------------------------------------
 
 set proj_name "bbtpl_proj"
@@ -68,6 +70,7 @@ report_utilization -file [file join $build_dir "utilization.rpt"]
 report_utilization -hierarchical -file [file join $build_dir "utilization_hier.rpt"]
 source [file join $build_dir "vivado" "cell_count.tcl"]
 cell_count $CELL_SCOPE [file join $build_dir "cells.rpt"]
+ff_count $FF_SCOPE [file join $build_dir "ffs.rpt"]
 
 # Harte Checks: kein Bitstream-Export bei Timing-, Latch-, FDCE- oder Zellabweichung
 set wns [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]]

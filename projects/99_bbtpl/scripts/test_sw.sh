@@ -73,6 +73,7 @@ try:
     a0 = st["auto_cnt"]
     st = get("/api/status")
     ok(st["run"] == 1 and st["div"] == 20 and st["auto_cnt"] > a0, "run zaehlt im Mock")
+    ok(st["y"] == mod.core_model(st["x"], st["cfg"])[0], "run: x und y aus SNAP passen zusammen")
     nev = len(get("/api/events?since_id=0&limit=2000")["events"])
     get("/api/status")
     ok(len(get("/api/events?since_id=0&limit=2000")["events"]) == nev, "run: keine Events aus y")

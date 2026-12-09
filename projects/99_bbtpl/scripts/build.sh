@@ -32,6 +32,7 @@ if [[ "${1:-}" != "--sw-only" ]]; then
         [[ -f "$WIN_BUILD_WSL/$r.rpt" ]] && cp -f "$WIN_BUILD_WSL/$r.rpt" "$OUT_DIR/"
     done
     [[ -f "$WIN_BUILD_WSL/cells.rpt" ]] && cp -f "$WIN_BUILD_WSL/cells.rpt" "$OUT_DIR/"
+    [[ -f "$WIN_BUILD_WSL/ffs.rpt" ]] && cp -f "$WIN_BUILD_WSL/ffs.rpt" "$OUT_DIR/"
     grep -h '^CHECK' "$WIN_BUILD_WSL/vivado.log" 2>/dev/null || true
 fi
 

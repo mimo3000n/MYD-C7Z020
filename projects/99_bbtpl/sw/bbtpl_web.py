@@ -28,7 +28,7 @@ AXI_SPAN = 0x10000
 REG_CTRL, REG_INPUTS, REG_STATUS, REG_ERR_CNT = 0x00, 0x04, 0x08, 0x0C
 REG_APPLIED, REG_LA_CFG, REG_VERSION, REG_BUILD_TS = 0x10, 0x14, 0x18, 0x1C
 EVT_STATUS, EVT_TS, EVT_DATA, EVT_CTRL, TIME_NOW = 0x20, 0x24, 0x28, 0x2C, 0x30
-REG_AUX, REG_AUTO_CNT = 0x34, 0x38
+REG_AUX, REG_AUTO_CNT, REG_SNAP = 0x34, 0x38, 0x3C
 CLK_HZ = 100_000_000.0
 MIN_HW_VERSION = 0x99000000
 
@@ -139,6 +139,7 @@ class CoreBackend:
             REG_APPLIED: ((m["auto"] & 0xFFFF) << 16) | m["x"], REG_LA_CFG: m["cfg"],
             REG_VERSION: self._mock_version, REG_BUILD_TS: 0x0E34C826,
             TIME_NOW: m["ticks"], REG_AUX: core_model(m["x"], m["cfg"])[2], REG_AUTO_CNT: m["auto"],
+            REG_SNAP: (m["x"] << 16) | m["y"],
         }
         return regs.get(off, 0)
 
@@ -226,10 +227,10 @@ class CoreBackend:
         if not self.mock:
             self.drain_hw_fifo()
         ctrl, inputs = self._rd32(REG_CTRL), self._rd32(REG_INPUTS)
-        status, applied = self._rd32(REG_STATUS), self._rd32(REG_APPLIED)
+        status, snap = self._rd32(REG_STATUS), self._rd32(REG_SNAP)
         cfg, ticks = self._rd32(REG_LA_CFG), self._rd32(TIME_NOW)
         self._poller.note_now(ticks)
-        x, y = applied & 0xFFFF, status & 0xFFFF
+        x, y = snap >> 16, snap & 0xFFFF   # ein Zugriff: x und y gehoeren zusammen
         return build_status_payload(
             ver_info=load_version_info(HERE),
             hw_ver_raw=self._rd32(REG_VERSION),

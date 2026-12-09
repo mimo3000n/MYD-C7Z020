@@ -10,6 +10,8 @@
 //   0x14 LA_CFG   [7:0] cfg an den Kern
 //   0x18 VERSION, 0x1C BUILD_TS, 0x20..0x2C EVT_*, 0x30 TIME_NOW (wie 18)
 //   0x34 AUX      Kern-Ausgang aux, 0x38 AUTO_CNT (32 Bit)
+//   0x3C SNAP     [31:16] x_d, [15:0] y_r - zusammengehoerig, in einem Zugriff
+//                 (y_r entsteht aus dem x_r des Vortakts = x_d)
 // Auto-Zaehler: tick alle 2^div Takte (run) oder einmal per step. Die Bits
 // des Zaehlers werden der Reihe nach auf die gesetzten mask-Bits verteilt
 // (wie PDEP): mask = 0x0030 -> Zaehler[1:0] landet auf x[5:4].
@@ -57,7 +59,7 @@ module axi_bbtpl #(
 
     // Datenpfad
     reg  [31:0] pre_cnt, auto_cnt, err_cnt;
-    reg  [15:0] x_r, y_r;
+    reg  [15:0] x_r, y_r, x_d;
     reg         err_r, trig_r;
     reg  [2:0]  arm_sr;          // Events erst 3 Takte nach (soft_)reset
     reg  [1:0]  run_d;           // run + 2 Takte: Zaehler -> x_r -> y_r laeuft nach
@@ -164,7 +166,7 @@ module axi_bbtpl #(
     always @(posedge clk) begin
         if (!S_AXI_ARESETN || soft_reset_p) begin
             pre_cnt <= 32'd0; auto_cnt <= 32'd0; err_cnt <= 32'd0;
-            x_r <= 16'd0; y_r <= 16'd0; err_r <= 1'b0; trig_r <= 1'b0;
+            x_r <= 16'd0; y_r <= 16'd0; x_d <= 16'd0; err_r <= 1'b0; trig_r <= 1'b0;
             event_seq_r <= 16'd0; arm_sr <= 3'd0; run_d <= 2'd0;
         end else begin
             arm_sr  <= {arm_sr[1:0], 1'b1};
@@ -173,6 +175,7 @@ module axi_bbtpl #(
             if (clear_cnt_p)  auto_cnt <= 32'd0;
             else if (tick)    auto_cnt <= auto_cnt + 32'd1;
             x_r    <= x_next;
+            x_d    <= x_r;               // gleicher Takt wie y_r <= y_w(x_r)
             trig_r <= (x_next != x_r);   // steigt mit der Aenderung von x_r
             y_r    <= y_w;
             err_r  <= err_w;
@@ -206,6 +209,7 @@ module axi_bbtpl #(
                     4'hC: axi_rdata <= evt_time_now_w;
                     4'hD: axi_rdata <= aux_w;
                     4'hE: axi_rdata <= auto_cnt;
+                    4'hF: axi_rdata <= {x_d, y_r};
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (S_AXI_RREADY && axi_rvalid) begin
